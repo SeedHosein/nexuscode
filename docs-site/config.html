@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nexuscode — configuration</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><span class="brand">nexuscode</span>
+<nav><a href="index.html">Overview</a><a href="cli.html">CLI</a><a href="config.html" class="active">Configuration</a><a href="architecture.html">Architecture</a><a href="coverage.html">SRS coverage</a><a href="roadmap.html">Roadmap</a></nav>
+</header>
+<main>
+<h1>Configuration</h1>
+
+<h2 id="hierarchy">Hierarchy (lowest → highest)</h2>
+<ol>
+<li>built-in defaults</li>
+<li>global file <code>~/.config/nexuscode/config.json</code></li>
+<li>project file <code>.nexuscode/config.json</code></li>
+<li><code>$NEXUSCODE_CONFIG</code></li>
+<li>env vars: <code>NEXUSCODE_PROVIDER</code>, <code>NEXUSCODE_MODEL</code>, <code>NEXUSCODE_PERMISSION</code>, <code>NEXUSCODE_MAX_STEPS</code>, <code>NEXUSCODE_DATA_DIR</code>, <code>NEXUSCODE_CONFIG</code>, <code>NEXUSCODE_DISABLE_AUTOCOMPACT</code>, <code>NEXUSCODE_PLUGIN_HUB</code>, <code>NEXUSCODE_DESKTOP_DIR</code>, <code>NEXUSCODE_ENABLE_TELEMETRY</code>, <code>DO_NOT_TRACK</code></li>
+</ol>
+<p><code>config show</code> lists the merged document plus contributing files; malformed sections produce actionable hints pointing at <code>examples/</code>; <code>config set &lt;key&gt; &lt;value&gt;</code> validates types and enumerates valid keys/modes on mistakes.</p>
+
+<h2 id="sections">Sections</h2>
+<table>
+<tr><th>Key</th><th>Shape</th><th>Notes</th></tr>
+<tr><td><code>provider</code> / <code>model</code></td><td>string</td><td>active selection; every provider declares a default model</td></tr>
+<tr><td><code>providers{}</code></td><td>name → {type, model, base_url, api_key_env, models_url, headers, fallback_providers, prompt_cache}</td><td>types: openai · anthropic · gemini · openai-compatible · anthropic-compatible · mock; <code>prompt_cache: true</code> adds Anthropic <code>cache_control</code> on the system prompt</td></tr>
+<tr><td><code>max_steps</code></td><td>int</td><td>loop bound (default 25), per-agent override</td></tr>
+<tr><td><code>compaction{}</code></td><td>{enabled, threshold_chars, keep_recent}</td><td>defaults: true / 60,000 / 6; token-aware sizing when the context window is known</td></tr>
+<tr><td><code>permission</code> + <code>permission_rules{allow,ask,deny}</code></td><td>mode string + glob lists</td><td>rules keyed <code>&lt;op&gt;:&lt;pattern&gt;</code>, last-match-wins</td></tr>
+<tr><td><code>permissions.protect[]</code></td><td>globs</td><td>hard-deny writes even under auto/bypassPermissions</td></tr>
+<tr><td><code>redaction</code></td><td>off | warn | redact</td><td>secret-scanning pass over tool output (default redact)</td></tr>
+<tr><td><code>mcp{}</code></td><td>name → {command, args, env, env_pass, cwd} or {url, headers, allowed_tools, auth{}}</td><td>stdio + remote; auth: bearer · client_credentials · authorization_code (+ PKCE, refresh)</td></tr>
+<tr><td><code>hooks{}</code></td><td>event → [{type: command|webhook, command|url, timeout_ms}]</td><td>events: session_start · user_prompt · pre_tool · post_tool · session_end · on_error · on_compaction · on_approval</td></tr>
+<tr><td><code>lsp{}</code></td><td>name → {command, args, root, filetypes[]}</td><td>powers the <code>lsp</code> tool</td></tr>
+<tr><td><code>git_snapshots</code></td><td>bool</td><td>write commits under <code>refs/nexuscode/auto</code> per write/edit</td></tr>
+<tr><td><code>plugin_hubs[]</code> / <code>plugin_trust[]</code></td><td>paths / base64 ed25519 keys</td><td>extra hubs checked before the official in-repo one; trust keys verify signed manifests</td></tr>
+<tr><td><code>telemetry{}</code></td><td>{enabled, otlp_endpoint}</td><td>opt-in; <code>DO_NOT_TRACK=1</code> always wins</td></tr>
+<tr><td><code>sandbox{}</code></td><td>{enabled, profile}</td><td>seatbelt (macOS) · bubblewrap (Linux); doctor warns when unavailable</td></tr>
+<tr><td><code>search{}</code></td><td>{backend, headers}</td><td>allowlisted POST endpoint for <code>web_search</code> returning [{title,url,snippet}]</td></tr>
+<tr><td><code>pricing{}</code></td><td>"provider/model" → {input_per_mtok, output_per_mtok}</td><td>cost analytics in <code>stats</code> / <code>/cost</code>; feeds <code>--max-cost</code> budgets</td></tr>
+<tr><td><code>serve{}</code></td><td>{port, hostname, cors, user, pass}</td><td>HTTP API defaults; user/pass enable Basic auth</td></tr>
+<tr><td><code>orchestration{}</code></td><td>{provider, model, model_plan, model_review, model_fix}</td><td>per-stage routing defaults</td></tr>
+<tr><td><code>memory_enabled</code></td><td>bool</td><td>inject MEMORY.md top entries into every run</td></tr>
+</table>
+<p>Full samples: <code>examples/config.json</code> (minimal) and <code>examples/config.full.json</code> (every section).</p>
+
+<h2 id="workspace">Workspace layout</h2>
+<table>
+<tr><th>Directory</th><th>Purpose</th><th>Committed</th></tr>
+<tr><td><code>.nexuscode/</code></td><td>portable: config.json, agents/, skills/, modes/, plugins/, ui/ (installed web/GUI surfaces)</td><td>yes</td></tr>
+<tr><td><code>.nexuscode.hiden/</code></td><td>machine-local: snapshots/, history/, scratch/, gui-profile/</td><td>no (gitignored on first run)</td></tr>
+<tr><td><code>~/.config/nexuscode/</code></td><td>global agents/skills/plugins + config.json</td><td>—</td></tr>
+<tr><td><code>~/.local/share/nexuscode/</code></td><td>session store, index.json, credentials, telemetry</td><td>—</td></tr>
+</table>
+<p>Keys are resolved env → <code>&lt;NAME&gt;_FILE</code> → credential store (<code>auth login</code>); keys never appear in logs or transcripts.</p>
+</main>
+<footer class="site">nexuscode v1.6 · <a href="index.html">overview</a></footer>
+</body>
+</html>

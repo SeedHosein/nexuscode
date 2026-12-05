@@ -6,18 +6,31 @@ This tree implements the unified SRS through **v1.6**: every shipped subsystem (
 
 ## Highlights
 
-- **Agentic engine** (FR-1): provider-neutral `<tool>{…}</tool>` text protocol, JSON-Schema validated arguments, hook chain, token accounting, prompt-cache-stable system prompt, request budgets.
+- **Agentic engine** (FR-1): provider-neutral `<tool>{…}</tool>` text protocol, JSON-Schema validated arguments, hook chain, token accounting, prompt-cache-stable system prompt (+ Anthropic `cache_control` with cache-hit usage), request budgets.
 - **Five modes + agents + skills** (FR-2/10): planner/agent/architect/coder/ask, 8 built-in agents, markdown-defined agents/skills/modes with shadowing, inheritance and `{{placeholder}}` skill args.
-- **Tool subsystem** (FR-3): bash, read/write/edit, gitignore-aware glob/grep/list, fetch, web_search, LSP bridge, todo_write, apply_patch (multi-file unified diff), memory, plugin/MCP bridges.
+- **Tool subsystem** (FR-3): bash, read/write/edit, gitignore-aware glob/grep/list, fetch, web_search, LSP bridge, todo_write, apply_patch (multi-file unified diff), memory, plugin/MCP bridges, `--attach` file attachments.
 - **Providers** (FR-4): openai, anthropic, gemini, openai/anthropic-compatible, offline mock — SSE streaming, retry/backoff, live model discovery, failover chains, proxy env support, key resolution env → `<NAME>_FILE` → credential store.
 - **Context management** (FR-5): auto-compaction with token-aware sizing against the model context window, hierarchical era digests, durable MEMORY.md, history capped at 60 messages, full transcript always on disk.
 - **Sessions** (FR-6): durable JSON store with index.json, fork/tag/pin/search/export/import/reindex, per-session JSONL journal, `/rewind`.
 - **Orchestration** (FR-7): plan → 1–8 parallel subagents (isolated tool environments, per-subtask provider/model, path-scoped writes) → mandatory reviewer verdict gate → fix loop; fixed `team` runs; dynamic replan; shared scratchpad.
 - **Safety** (FR-8): six permission modes, last-match-wins glob rules, protected paths, OS sandbox profiles (Seatbelt/Bubblewrap), secret redaction, deny-by-ask in non-interactive runs.
 - **Snapshots** (FR-9): portable before/after snapshots powering undo/redo, and git-native snapshots — real blob/tree/commit objects written with stdlib zlib+sha1 under `refs/nexuscode/auto`.
-- **Extensions** (FR-11/12): MCP client (stdio + remote HTTP/SSE, OAuth 2.0 incl. PKCE, allowlists, spawn hardening), plugin hubs with sha256-verified manifests, ed25519 signing/pinning, executable plugin tools over JSON-stdio, self-contained lifecycle (install/remove hooks leave no trace).
-- **Surfaces** (FR-13/14/15): 26-command CLI, classic REPL + fullscreen v2 TUI (sidebar panels, menu overlay, background model discovery), HTTP API with SSE + Basic auth/CORS + first-party dashboard + remote runner, ACP over ndjson stdio, headless `--json` / `--stream-json` / `--json-schema`.
-- **Ops** (FR-16–20): lifecycle hooks (8 points), layered config with typed `set` and hints, opt-in telemetry honoring `DO_NOT_TRACK`, stats + cost analytics, doctor, first-run wizard, golden-session eval harness, 11-platform release pipeline.
+- **Extensions** (FR-11/12): MCP client (stdio + remote HTTP/SSE, OAuth 2.0 incl. PKCE + refresh grants, allowlists, spawn hardening), plugin hubs with sha256-verified manifests, ed25519 signing/pinning, executable plugin tools over JSON-stdio, self-contained lifecycle (install/remove hooks leave no trace).
+- **Surfaces** (FR-13/14/15): four UIs (below), full CLI, HTTP API with SSE + Basic auth/CORS + first-party dashboard + remote runner, ACP over ndjson stdio, headless `--json` / `--stream-json` / `--json-schema`.
+- **Ops** (FR-16–20): lifecycle hooks (8 points), layered config with typed `set` and hints, opt-in telemetry honoring `DO_NOT_TRACK` (flushed on every exit path), stats + cost analytics, doctor, first-run wizard, golden-session eval harness, 11-platform release pipeline.
+
+## Four UI surfaces
+
+Two are built-in defaults; two are optional surfaces that install and uninstall cleanly:
+
+| # | Surface | Availability | Launch |
+|---|---|---|---|
+| 1 | **TUI** (classic REPL) | built-in default | `nexuscode` / `nexuscode tui` |
+| 2 | **Fullscreen TUI** | built-in default | `nexuscode tui --fullscreen` or `/tui fullscreen` |
+| 3 | **Web** (HTTP API + SSE + dashboard) | `nexuscode installui web` | `nexuscode web` (opens your browser) |
+| 4 | **GUI** (native app window + desktop launcher) | `nexuscode installui gui` | `nexuscode gui` (Chromium-family `--app` frame, isolated profile) |
+
+`nexuscode ui` shows the status; `nexuscode uninstallui web|gui` removes assets, launchers and state markers — a self-contained UI leaves no trace. Installing the web UI writes an editable SPA copy to `.nexuscode/ui/web/index.html`; `serve` prefers it over the embedded page.
 
 ## Quickstart
 
@@ -25,21 +38,24 @@ This tree implements the unified SRS through **v1.6**: every shipped subsystem (
 # build (Go ≥ 1.27, standard library only)
 go build -trimpath -ldflags "-s -w" -o nexuscode .
 
-# interactive TUI (classic REPL; /tui fullscreen for v2)
+# interactive TUI (built-in default)
 ./nexuscode
 
 # one-shot run against the offline mock provider
 ./nexuscode run --provider mock "create hello.txt with a greeting"
 
-# structured output
+# structured output + file attachments
 ./nexuscode run --json-schema '{"type":"object","properties":{"title":{"type":"string"}}}' \
   "return a JSON object with a title"
+./nexuscode run --attach notes.md,screenshot.png "review these"
 
 # multi-agent orchestration with the reviewer gate
 ./nexuscode orchestrate --reviewer review "refactor the auth module"
 
-# headless HTTP API with SSE (dashboard at /)
-./nexuscode serve --port 8787
+# optional UI surfaces
+./nexuscode installui web gui
+./nexuscode web            # browser UI on a free port
+./nexuscode gui            # native app window + backend
 
 # Agent Client Protocol for editor integrations
 ./nexuscode acp

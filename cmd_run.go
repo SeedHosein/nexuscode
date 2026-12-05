@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/SeedHosein/nexuscode/internal/app"
@@ -26,6 +27,7 @@ type runFlags struct {
 	worktree                                   string
 	maxCost                                    float64
 	maxRequests                                int
+	attach                                     string
 }
 
 func parseRunFlags(fs *flag.FlagSet, r *runFlags) {
@@ -52,6 +54,42 @@ func parseRunFlags(fs *flag.FlagSet, r *runFlags) {
 	fs.StringVar(&r.worktree, "w", "", "run inside a linked git worktree (short)")
 	fs.Float64Var(&r.maxCost, "max-cost", 0, "abort the run when estimated spend crosses this USD limit")
 	fs.IntVar(&r.maxRequests, "max-requests", 0, "abort the run after this many requests")
+	fs.StringVar(&r.attach, "attach", "", "comma-separated files to attach to the prompt (FR-3.8: images noted as path references, text inlined capped)")
+}
+
+// attachmentsBlock renders attached files as prompt material (FR-3.8).
+// Text files are inlined (8 KB cap each, 48 KB total); images and oversized
+// files become absolute-path references the model can read with `read`.
+func attachmentsBlock(paths []string) (string, error) {
+	var b strings.Builder
+	total := 0
+	for _, p := range paths {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		abs := p
+		if !filepath.IsAbs(abs) {
+			wd, _ := os.Getwd()
+			abs = filepath.Join(wd, abs)
+		}
+		data, err := os.ReadFile(abs)
+		if err != nil {
+			return "", fmt.Errorf("attach %s: %w", p, err)
+		}
+		ext := strings.ToLower(filepath.Ext(abs))
+		isImage := ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".gif" || ext == ".webp"
+		switch {
+		case isImage:
+			fmt.Fprintf(&b, "[attachment: %s — image, %d bytes; provider-native image blocks are planned, read it from %s]\n", p, len(data), abs)
+		case len(data) > 8*1024 || total > 48*1024:
+			fmt.Fprintf(&b, "[attachment: %s — %d bytes too large to inline; read it from %s]\n", p, len(data), abs)
+		default:
+			fmt.Fprintf(&b, "[attachment: %s]\n%s\n", p, string(data))
+			total += len(data)
+		}
+	}
+	return strings.TrimSpace(b.String()), nil
 }
 
 func (r *runFlags) engineOpts(events func(engine.Event)) app.EngineOpts {
@@ -141,6 +179,15 @@ func cmdRun(args []string, readOnly bool) int {
 	if prompt == "" {
 		fmt.Fprintln(os.Stderr, "usage: nexuscode run [flags] \"prompt\"")
 		return 2
+	}
+	if r.attach != "" {
+		block, aerr := attachmentsBlock(strings.Split(r.attach, ","))
+		if aerr != nil {
+			return fail(aerr)
+		}
+		if block != "" {
+			prompt = block + "\n\n" + prompt
+		}
 	}
 	root, err := os.Getwd()
 	if err != nil {

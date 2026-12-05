@@ -8,12 +8,17 @@ One static binary, standard library only (C-1), plugin-agnostic core (C-3). All 
 main.go + cmd_*.go            CLI dispatch (FR-13.1): run/ask/orchestrate/team,
                               agent/skill/mcp/plugin/market/auth/stats/worktree,
                               session/config/provider/model, undo/redo/snapshot,
-                              serve/acp/tui/init/doctor/eval
+                              serve/acp/tui/init/doctor/eval,
+                              installui/uninstallui/ui/web/gui (four-UI model)
 internal/
   app/                        shared runtime wiring used by every surface:
                               config load, stores, registries, credential store,
                               engine factory, redaction, stats/cost, workspace
                               bootstrap (.nexuscode vs .nexuscode.hiden), doctor
+  ui/                         four-UI model: built-in tui + fullscreen tui;
+                              optional web/GUI surfaces via installui|uninstallui
+                              (state markers, editable SPA asset, desktop
+                              launchers, Chromium --app window helpers)
   engine/                     agentic core loop (FR-1), tool-call protocol
                               parsing (balanced JSON), permission+hook gated
                               execution, system-prompt composition per mode/agent

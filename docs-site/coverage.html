@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nexuscode — SRS coverage</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><span class="brand">nexuscode</span>
+<nav><a href="index.html">Overview</a><a href="cli.html">CLI</a><a href="config.html">Configuration</a><a href="architecture.html">Architecture</a><a href="coverage.html" class="active">SRS coverage</a><a href="roadmap.html">Roadmap</a></nav>
+</header>
+<main>
+<h1>SRS requirement coverage</h1>
+<p>Status legend: <span class="badge ok">implemented</span> (this tree, tested where testable) · <span class="badge">partial</span> (core path works) · <span class="badge">planned</span> (specified, not built). The complete FR-by-FR table lives in <code>docs/reference-coverage.md</code>; this page summarizes.</p>
+
+<h2 id="shipped">Shipped set (v1.0 → v1.5)</h2>
+<table>
+<tr><th>Subsystem</th><th>Highlights</th><th>Status</th></tr>
+<tr><td>FR-1 Engine</td><td>loop, tool protocol + parse_error, Stop sequence, token-economical requests, empty prompt/response handling, streaming events, hook chain, git snapshots per write, token accounting</td><td><span class="badge ok">implemented</span></td></tr>
+<tr><td>FR-2 Modes</td><td>five built-ins + invalid→coder, prompt composition, replace/append, AGENTS.md injection, custom markdown modes</td><td><span class="badge ok">implemented</span></td></tr>
+<tr><td>FR-3 Tools</td><td>18 builtin tools, JSON-Schema pre-validation, gitignore-aware glob/grep/list, apply_patch multi-file diff, web_search backend, tool-output redaction; attachments as path references + <code>--attach</code></td><td><span class="badge ok">implemented</span> <span class="badge">attachments: native image blocks planned</span></td></tr>
+<tr><td>FR-4 Providers</td><td>five types, key resolution env → FILE → store, SSE + retry/backoff, model discovery, proxy env, failover chains, per-stage routing</td><td><span class="badge ok">implemented</span></td></tr>
+<tr><td>FR-5 Context</td><td>auto-compaction + hierarchical eras, MEMORY.md + memory tools + <code>/memory</code>, 60-message cap; semantic index not built</td><td><span class="badge ok">implemented</span> <span class="badge">FR-5.7 planned</span></td></tr>
+<tr><td>FR-6 Sessions</td><td>full suite (list/show/fork/tag/pin/search/export/import/reindex), JSONL journal, auto-titles, project partitioning, <code>/rewind</code>; git-remote sync planned</td><td><span class="badge ok">implemented</span> <span class="badge">FR-6.8 planned</span></td></tr>
+<tr><td>FR-7 Orchestration</td><td>plan → parallel subagents → reviewer gate → fix loop, team runs, protocols + balanced JSON, paths scope, phases, fix rounds, scratchpad, dynamic replan</td><td><span class="badge ok">implemented</span></td></tr>
+<tr><td>FR-8 Safety</td><td>six modes, last-match-wins rules, DENIED results, base rules, sandbox profiles, secret scanning, protected paths</td><td><span class="badge ok">implemented</span></td></tr>
+<tr><td>FR-9 Snapshots</td><td>portable snapshots + undo/redo, git-native objects (fsck-validated), worktrees, timeline incl. point-in-time undo by id</td><td><span class="badge ok">implemented</span></td></tr>
+<tr><td>FR-10 Agents/Skills</td><td>8 built-ins, markdown registries with shadowing, CLI + assistant tools, prompt injection, reload-on-access, inheritance, skill args</td><td><span class="badge ok">implemented</span></td></tr>
+<tr><td>FR-11 MCP</td><td>stdio + remote transports, OAuth 2.0 with PKCE + refresh grants, manager, allowlists, spawn hardening</td><td><span class="badge ok">implemented</span></td></tr>
+<tr><td>FR-12 Plugins</td><td>manifests + checksums, executable JSON-stdio tools with lazy builds, lifecycle hooks, hub install/pin/call, marketplace sources with guards, provenance + updates, ed25519 signing, curated index schema; the flagship browser plugin ships as a hub payload pattern</td><td><span class="badge ok">implemented</span> <span class="badge">FR-12.7 payload pattern</span></td></tr>
+<tr><td>FR-13 CLI</td><td>full command set + bare-prompt fallthrough, run flag set, headless JSON modes, structured-output retry, auth/provider/stats/init/doctor</td><td><span class="badge ok">implemented</span></td></tr>
+<tr><td>FR-14 TUI</td><td>classic REPL (slash set, @file, !, streaming, NO_COLOR) + fullscreen v2 (sidebar panels, menu overlay, async models, command parity); diff viewer and task pane partial/planned</td><td><span class="badge ok">implemented</span> <span class="badge">FR-14.5 partial · FR-14.6 planned</span></td></tr>
+<tr><td>FR-15 Server/ACP</td><td>full route table + SSE, Basic auth + CORS, ACP ndjson, compiled-in dashboard (installed copy wins), remote runner with worktree isolation + webhooks</td><td><span class="badge ok">implemented</span></td></tr>
+<tr><td>FR-16 Hooks</td><td>5 core points + on_error/on_compaction/on_approval, injectable post_tool stdout, timeout = warn</td><td><span class="badge ok">implemented</span></td></tr>
+<tr><td>FR-17 Config</td><td>hierarchy + contributing files + actionable hints, all sections, credential store; embedded schema validation partial</td><td><span class="badge ok">implemented</span> <span class="badge">FR-17.4 partial</span></td></tr>
+<tr><td>FR-18 Workspace</td><td>two-directory layout, first-run wizard + migration + gitignore ask, AGENTS.md scaffolding, <code>init --template</code> packs</td><td><span class="badge ok">implemented</span></td></tr>
+<tr><td>FR-19 Telemetry</td><td>opt-in JSONL + OTLP-style export, DO_NOT_TRACK, flush on exit, 30-day stats, pricing/cost analytics</td><td><span class="badge ok">implemented</span></td></tr>
+<tr><td>FR-20 Quality</td><td>17 package suites / 90+ tests, CI gofmt/build/vet, 11-platform releases + SHA256SUMS, eval harness, budget plumbing</td><td><span class="badge ok">implemented</span></td></tr>
+</table>
+
+<h2 id="ui">UI surfaces (product requirement)</h2>
+<table>
+<tr><th>Surface</th><th>Status</th></tr>
+<tr><td>TUI (classic REPL)</td><td><span class="badge ok">built-in default</span></td></tr>
+<tr><td>Fullscreen TUI</td><td><span class="badge ok">built-in default</span></td></tr>
+<tr><td>Web UI — <code>installui web</code> / <code>uninstallui web</code> / <code>nexuscode web</code></td><td><span class="badge ok">implemented</span></td></tr>
+<tr><td>GUI — <code>installui gui</code> / <code>uninstallui gui</code> / <code>nexuscode gui</code> (native app window + desktop launcher)</td><td><span class="badge ok">implemented</span></td></tr>
+</table>
+
+<h2 id="nonfunctional">Non-functional requirements</h2>
+<p>NFR-1 portability · NFR-2 startup latency (async model loading) · NFR-3 plain-file determinism · NFR-4 reliability (atomic saves, graceful degradation) · NFR-5 security (guards, deny-by-ask, redaction) · NFR-6 performance envelopes · NFR-7 usability (verbose listings, key hints) · NFR-8 observability · NFR-9 maintainability (package-per-concern, in-repo docs) · NFR-10 extension boundaries — all addressed; see <code>docs/reference-coverage.md</code> for the module-level mapping.</p>
+</main>
+<footer class="site">nexuscode v1.6 · <a href="index.html">overview</a></footer>
+</body>
+</html>

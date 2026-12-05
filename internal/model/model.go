@@ -35,10 +35,12 @@ type Request struct {
 	MaxTokens int
 }
 
-// Usage carries token accounting (FR-1.9).
+// Usage carries token accounting (FR-1.9); CacheRead reports prompt-cache
+// hits when the provider supports them (FR-1.11).
 type Usage struct {
 	Prompt     int `json:"prompt_tokens"`
 	Completion int `json:"completion_tokens"`
+	CacheRead  int `json:"cache_read_tokens,omitempty"`
 }
 
 // Response is one completion.
@@ -83,7 +85,8 @@ type ProviderCfg struct {
 	ModelsURL         string            `json:"models_url,omitempty"`
 	FallbackProviders []string          `json:"fallback_providers,omitempty"`
 	Headers           map[string]string `json:"headers,omitempty"`
-	Script            string            `json:"script,omitempty"` // mock provider fixture
+	Script            string            `json:"script,omitempty"`       // mock provider fixture
+	PromptCache       bool              `json:"prompt_cache,omitempty"` // Anthropic cache_control on the system prompt (FR-1.11)
 }
 
 // --- openai-compatible -------------------------------------------------
@@ -266,6 +269,7 @@ type anthropicProvider struct {
 	headers                      map[string]string
 	hc                           *http.Client
 	status                       StatusFn
+	caching                      bool // FR-1.11: cache_control on the system prompt
 }
 
 // NewAnthropic builds an Anthropic-compatible provider.
@@ -273,20 +277,41 @@ func NewAnthropic(name, baseURL, apiKey, model string, headers map[string]string
 	return &anthropicProvider{name: name, baseURL: strings.TrimRight(baseURL, "/"), apiKey: apiKey, model: model, headers: headers, hc: http.DefaultClient, status: status}
 }
 
+// SetCaching enables Anthropic prompt-cache headers on the system prompt.
+func (p *anthropicProvider) SetCaching(on bool) { p.caching = on }
+
 func (p *anthropicProvider) Name() string { return p.name }
 func (p *anthropicProvider) Type() string { return "anthropic" }
 
 type anReq struct {
-	Model     string   `json:"model"`
-	System    string   `json:"system,omitempty"`
-	Messages  []oaMsg  `json:"messages"`
-	MaxTokens int      `json:"max_tokens"`
-	StopSeqs  []string `json:"stop_sequences,omitempty"`
-	Stream    bool     `json:"stream"`
+	Model     string          `json:"model"`
+	System    json.RawMessage `json:"system,omitempty"`
+	Messages  []oaMsg         `json:"messages"`
+	MaxTokens int             `json:"max_tokens"`
+	StopSeqs  []string        `json:"stop_sequences,omitempty"`
+	Stream    bool            `json:"stream"`
+}
+
+// systemBlock wraps the system prompt with cache_control when caching is on
+// so the byte-stable system prompt hits the provider's prompt cache (FR-1.11).
+func (p *anthropicProvider) systemBlock(system string) json.RawMessage {
+	if system == "" {
+		return nil
+	}
+	if !p.caching {
+		b, _ := json.Marshal(system)
+		return b
+	}
+	b, _ := json.Marshal([]map[string]any{{
+		"type":          "text",
+		"text":          system,
+		"cache_control": map[string]string{"type": "ephemeral"},
+	}})
+	return b
 }
 
 func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken func(string)) (Response, error) {
-	body := anReq{Model: p.model, System: req.System, StopSeqs: req.Stop, Stream: onToken != nil, MaxTokens: req.MaxTokens}
+	body := anReq{Model: p.model, System: p.systemBlock(req.System), StopSeqs: req.Stop, Stream: onToken != nil, MaxTokens: req.MaxTokens}
 	if body.MaxTokens == 0 {
 		body.MaxTokens = 8192
 	}
@@ -347,8 +372,9 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken f
 				Text string `json:"text"`
 			} `json:"content"`
 			Usage struct {
-				Input  int `json:"input_tokens"`
-				Output int `json:"output_tokens"`
+				Input     int `json:"input_tokens"`
+				Output    int `json:"output_tokens"`
+				CacheRead int `json:"cache_read_input_tokens"`
 			} `json:"usage"`
 		}
 		if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&out); err != nil {
@@ -358,7 +384,7 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken f
 		for _, c := range out.Content {
 			sb.WriteString(c.Text)
 		}
-		return Response{Content: sb.String(), Usage: Usage{Prompt: out.Usage.Input, Completion: out.Usage.Output}}, nil
+		return Response{Content: sb.String(), Usage: Usage{Prompt: out.Usage.Input, Completion: out.Usage.Output, CacheRead: out.Usage.CacheRead}}, nil
 	}
 	var content strings.Builder
 	var usage Usage
@@ -377,13 +403,15 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken f
 			} `json:"delta"`
 			Message struct {
 				Usage struct {
-					Input  int `json:"input_tokens"`
-					Output int `json:"output_tokens"`
+					Input     int `json:"input_tokens"`
+					Output    int `json:"output_tokens"`
+					CacheRead int `json:"cache_read_input_tokens"`
 				} `json:"usage"`
 			} `json:"message"`
 			Usage *struct {
-				Input  int `json:"input_tokens"`
-				Output int `json:"output_tokens"`
+				Input     int `json:"input_tokens"`
+				Output    int `json:"output_tokens"`
+				CacheRead int `json:"cache_read_input_tokens"`
 			} `json:"usage"`
 		}
 		if err := json.Unmarshal([]byte(payload), &ev); err != nil {
@@ -397,9 +425,13 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken f
 			}
 		case "message_start":
 			usage.Prompt = ev.Message.Usage.Input
+			usage.CacheRead = ev.Message.Usage.CacheRead
 		case "message_delta":
 			if ev.Usage != nil {
 				usage.Completion = ev.Usage.Output
+				if ev.Usage.CacheRead > 0 {
+					usage.CacheRead = ev.Usage.CacheRead
+				}
 			}
 		}
 	}
@@ -525,7 +557,13 @@ func (r *Registry) Build(name string) (Provider, error) {
 		if base == "" {
 			base = "https://api.anthropic.com"
 		}
-		return NewAnthropic(name, base, key, model, c.Headers, r.Status), nil
+		p := NewAnthropic(name, base, key, model, c.Headers, r.Status)
+		if c.PromptCache {
+			if ap, ok := p.(*anthropicProvider); ok {
+				ap.SetCaching(true) // FR-1.11 prompt-cache headers
+			}
+		}
+		return p, nil
 	case "openai", "gemini", "openai-compatible":
 		if base == "" {
 			base = "https://api.openai.com/v1"

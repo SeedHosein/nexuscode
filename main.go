@@ -9,9 +9,11 @@ import (
 	"strings"
 
 	"github.com/SeedHosein/nexuscode/internal/app"
+	"github.com/SeedHosein/nexuscode/internal/telemetry"
 )
 
 func main() {
+	defer telemetry.FlushDefault() // FR-19.1: flush on every exit path
 	args := os.Args[1:]
 	if len(args) == 0 {
 		os.Exit(runTUI([]string{}))
@@ -67,6 +69,16 @@ func main() {
 		os.Exit(cmdDoctor(args[1:]))
 	case "eval":
 		os.Exit(cmdEval(args[1:]))
+	case "installui":
+		os.Exit(cmdInstallUI(args[1:]))
+	case "uninstallui":
+		os.Exit(cmdUninstallUI(args[1:]))
+	case "ui":
+		os.Exit(cmdUIStatus(args[1:]))
+	case "web":
+		os.Exit(cmdWeb(args[1:]))
+	case "gui":
+		os.Exit(cmdGUI(args[1:]))
 	case "version", "--version", "-v":
 		fmt.Printf("nexuscode %s (%s/%s, %s)\n", app.Version, runtime.GOOS, runtime.GOARCH, runtime.Version())
 	case "help", "--help", "-h":
@@ -84,7 +96,13 @@ func printUsage() {
 const usageText = `nexuscode — portable Go AI coding agent
 
 Usage:
-  nexuscode [tui]                     interactive TUI (fullscreen via /tui fullscreen)
+  nexuscode [tui]                     interactive TUI (built-in default)
+  nexuscode tui --fullscreen          fullscreen TUI (built-in default)
+  nexuscode installui web|gui         install an optional UI surface
+  nexuscode uninstallui web|gui       uninstall it (no trace left)
+  nexuscode ui                        show the four-UI status
+  nexuscode web                       launch the installed web UI (browser)
+  nexuscode gui                       launch the installed GUI (app window)
   nexuscode run [flags] "prompt"      one-shot agentic run
   nexuscode ask "question"            read-only run
   nexuscode orchestrate [flags] "task"   plan → parallel agents → review → fix loop
@@ -95,10 +113,10 @@ Usage:
   nexuscode plugin search|info|install|enable|disable|remove|outdated|update|call
   nexuscode market list|install
   nexuscode session list|show|continue|fork|rename|tag|pin|delete|export|search|import|reindex
-  nexuscode snapshot <files…> | undo [id|list] | redo
+  nexuscode snapshot <files…> | snapshot timeline | undo [id|list] | redo
   nexuscode serve | acp | stats | worktree add|list|remove | config show|path|set|init
   nexuscode provider list|test|models [name] | model list | auth login|list|logout
-  nexuscode init | doctor | eval run <fixture> | version | help
+  nexuscode init [--template name] | doctor | eval run <fixture> | version | help
 `
 
 func fail(err error) int {

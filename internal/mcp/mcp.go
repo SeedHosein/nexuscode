@@ -430,7 +430,8 @@ func (m *Manager) Close() {
 
 // resolveToken obtains a bearer token per the server auth config: static
 // token, env var, client-credentials flow, or authorization-code + PKCE with
-// a local callback listener. Tokens persist under the data dir.
+// a local callback listener. Tokens persist under the data dir; when only a
+// refresh token remains, the refresh grant renews the access token (FR-11.3).
 func (m *Manager) resolveToken(name string, cfg config.MCPServerCfg) (string, error) {
 	auth := cfg.Auth
 	if auth == nil || auth.Type == "" || auth.Type == "none" {
@@ -439,12 +440,30 @@ func (m *Manager) resolveToken(name string, cfg config.MCPServerCfg) (string, er
 		}
 		return "", nil
 	}
-	if cached, ok := m.loadToken(name); ok {
-		return cached, nil
+	if pair, ok := m.loadToken(name); ok {
+		if pair.AccessToken != "" {
+			return pair.AccessToken, nil
+		}
+		if pair.RefreshToken != "" && auth.TokenURL != "" {
+			access, refresh, err := tokenRequest(auth.TokenURL, url.Values{
+				"grant_type":    {"refresh_token"},
+				"refresh_token": {pair.RefreshToken},
+				"client_id":     {auth.ClientID},
+				"client_secret": {auth.ClientSecret},
+			})
+			if err == nil {
+				if refresh == "" {
+					refresh = pair.RefreshToken // some servers keep the refresh token
+				}
+				m.saveToken(name, tokenPair{AccessToken: access, RefreshToken: refresh})
+				return access, nil
+			}
+			// refresh failed → fall through to a fresh interactive flow
+		}
 	}
 	if auth.TokenEnv != "" {
 		if v := os.Getenv(auth.TokenEnv); v != "" {
-			m.saveToken(name, v)
+			m.saveToken(name, tokenPair{AccessToken: v})
 			return v, nil
 		}
 	}
@@ -454,43 +473,50 @@ func (m *Manager) resolveToken(name string, cfg config.MCPServerCfg) (string, er
 	switch auth.Type {
 	case "client_credentials":
 		form := url.Values{"grant_type": {"client_credentials"}, "client_id": {auth.ClientID}, "client_secret": {auth.ClientSecret}}
-		tok, err := tokenRequest(auth.TokenURL, form)
+		access, refresh, err := tokenRequest(auth.TokenURL, form)
 		if err != nil {
 			return "", err
 		}
-		m.saveToken(name, tok)
-		return tok, nil
+		m.saveToken(name, tokenPair{AccessToken: access, RefreshToken: refresh})
+		return access, nil
 	case "authorization_code":
-		tok, err := authCodePKCE(auth)
+		access, refresh, err := authCodePKCE(auth)
 		if err != nil {
 			return "", err
 		}
-		m.saveToken(name, tok)
-		return tok, nil
+		m.saveToken(name, tokenPair{AccessToken: access, RefreshToken: refresh})
+		return access, nil
 	}
 	return "", fmt.Errorf("unsupported MCP auth type %q", auth.Type)
 }
 
-func tokenRequest(tokenURL string, form url.Values) (string, error) {
+// tokenPair is the persisted OAuth state for one server.
+type tokenPair struct {
+	AccessToken  string `json:"access_token"`
+	RefreshToken string `json:"refresh_token,omitempty"`
+}
+
+func tokenRequest(tokenURL string, form url.Values) (string, string, error) {
 	resp, err := http.PostForm(tokenURL, form)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
 	var out struct {
-		AccessToken string `json:"access_token"`
-		Error       string `json:"error"`
+		AccessToken  string `json:"access_token"`
+		RefreshToken string `json:"refresh_token"`
+		Error        string `json:"error"`
 	}
 	if json.Unmarshal(body, &out) != nil || out.AccessToken == "" {
-		return "", fmt.Errorf("token endpoint failed: HTTP %d %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return "", "", fmt.Errorf("token endpoint failed: HTTP %d %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
-	return out.AccessToken, nil
+	return out.AccessToken, out.RefreshToken, nil
 }
 
 // authCodePKCE runs authorization-code with PKCE: print the authorize URL,
 // listen on a local port for the redirect, exchange the code.
-func authCodePKCE(auth *config.MCPAuthCfg) (string, error) {
+func authCodePKCE(auth *config.MCPAuthCfg) (string, string, error) {
 	verifier := randB64(48)
 	sum := sha256.Sum256([]byte(verifier))
 	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
@@ -501,7 +527,7 @@ func authCodePKCE(auth *config.MCPAuthCfg) (string, error) {
 	state := randB64(12)
 	authorize, err := url.Parse(auth.AuthorizeURL)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	q := authorize.Query()
 	q.Set("response_type", "code")
@@ -515,7 +541,7 @@ func authCodePKCE(auth *config.MCPAuthCfg) (string, error) {
 	errCh := make(chan error, 1)
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer ln.Close()
 	go func() {
@@ -537,9 +563,9 @@ func authCodePKCE(auth *config.MCPAuthCfg) (string, error) {
 	select {
 	case code = <-codeCh:
 	case err := <-errCh:
-		return "", err
+		return "", "", err
 	case <-time.After(5 * time.Minute):
-		return "", fmt.Errorf("OAuth authorization timed out")
+		return "", "", fmt.Errorf("OAuth authorization timed out")
 	}
 	form := url.Values{
 		"grant_type":    {"authorization_code"},
@@ -564,17 +590,26 @@ func (m *Manager) tokenPath(name string) string {
 	return filepath.Join(m.dataDir, "mcp-tokens", sanitize(name)+".token")
 }
 
-func (m *Manager) loadToken(name string) (string, bool) {
+func (m *Manager) loadToken(name string) (tokenPair, bool) {
 	b, err := os.ReadFile(m.tokenPath(name))
 	if err != nil || len(b) == 0 {
-		return "", false
+		return tokenPair{}, false
 	}
-	return strings.TrimSpace(string(b)), true
+	var pair tokenPair
+	// legacy plain-text files still load (access token only)
+	if json.Unmarshal(b, &pair) != nil {
+		return tokenPair{AccessToken: strings.TrimSpace(string(b))}, true
+	}
+	if pair.AccessToken == "" && pair.RefreshToken == "" {
+		return tokenPair{}, false
+	}
+	return pair, true
 }
 
-func (m *Manager) saveToken(name, tok string) {
+func (m *Manager) saveToken(name string, pair tokenPair) {
 	_ = os.MkdirAll(filepath.Dir(m.tokenPath(name)), 0o700)
-	_ = os.WriteFile(m.tokenPath(name), []byte(tok+"\n"), 0o600)
+	b, _ := json.Marshal(pair)
+	_ = os.WriteFile(m.tokenPath(name), append(b, '\n'), 0o600)
 }
 
 func sanitize(s string) string {
@@ -594,6 +629,24 @@ func (m *Manager) Auth(name string) error {
 	}
 	if cfg.Auth == nil {
 		return fmt.Errorf("server %q has no auth config", name)
+	}
+	// force a fresh interactive run by ignoring any stored access token
+	if pair, ok := m.loadToken(name); ok && pair.RefreshToken != "" {
+		access, refresh, err := tokenRequest(cfg.Auth.TokenURL, url.Values{
+			"grant_type":    {"refresh_token"},
+			"refresh_token": {pair.RefreshToken},
+			"client_id":     {cfg.Auth.ClientID},
+			"client_secret": {cfg.Auth.ClientSecret},
+		})
+		if err != nil {
+			return err
+		}
+		if refresh == "" {
+			refresh = pair.RefreshToken
+		}
+		m.saveToken(name, tokenPair{AccessToken: access, RefreshToken: refresh})
+		fmt.Printf("authorized %s via refresh grant (token stored under %s)\n", name, filepath.Dir(m.tokenPath(name)))
+		return nil
 	}
 	tok, err := m.resolveToken(name, cfg)
 	if err != nil {

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nexuscode — CLI reference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><span class="brand">nexuscode</span>
+<nav><a href="index.html">Overview</a><a href="cli.html" class="active">CLI</a><a href="config.html">Configuration</a><a href="architecture.html">Architecture</a><a href="coverage.html">SRS coverage</a><a href="roadmap.html">Roadmap</a></nav>
+</header>
+<main>
+<h1>CLI reference</h1>
+<p>A bare prompt without a subcommand falls through to <code>run</code> (FR-13.1).</p>
+
+<h2 id="surfaces">Surfaces</h2>
+<pre><code>nexuscode [tui]                          interactive TUI (built-in default)
+nexuscode tui --fullscreen               fullscreen TUI (built-in default)
+nexuscode installui web|gui              install an optional UI surface
+nexuscode uninstallui web|gui            uninstall it (no trace left)
+nexuscode ui                             four-UI status
+nexuscode web [--port p] [--hostname h] [--cors] [--open|--no-browser]
+nexuscode gui [--port p] [--no-browser]</code></pre>
+
+<h2 id="runs">Runs</h2>
+<pre><code>nexuscode run [flags] "prompt"           one-shot agentic run
+nexuscode ask "question"                 read-only run
+nexuscode orchestrate [flags] "task"     plan → parallel agents → review → fix loop
+nexuscode team [flags] "task"            fixed parallel team + single review</code></pre>
+<table>
+<tr><th>Flag</th><th>Effect</th></tr>
+<tr><td><code>--mode</code></td><td>planner | agent | architect | coder | ask (invalid falls back to coder)</td></tr>
+<tr><td><code>--agent</code></td><td>agent persona (built-in or markdown-defined)</td></tr>
+<tr><td><code>--provider</code> / <code>--model m[/model]</code></td><td>provider + model selection, shorthand supported</td></tr>
+<tr><td><code>--permission</code></td><td>default | acceptEdits | plan | auto | dontAsk | bypassPermissions</td></tr>
+<tr><td><code>--json</code> / <code>--stream-json</code></td><td>one structured result / typed event stream</td></tr>
+<tr><td><code>--json-schema</code></td><td>validate the final output against a draft-07 subset schema (inline or <code>@file</code>), bounded retry on failure</td></tr>
+<tr><td><code>--attach a.png,notes.md</code></td><td>attach files to the prompt (text inlined ≤ 8 KB each; images noted as path references)</td></tr>
+<tr><td><code>-y</code></td><td>auto-approve permission asks in headless runs</td></tr>
+<tr><td><code>--max-steps</code> / <code>--max-turns</code></td><td>loop bound (config default 25)</td></tr>
+<tr><td><code>--max-cost</code> / <code>--max-requests</code></td><td>abort when estimated spend / request count crosses the limit</td></tr>
+<tr><td><code>--session id</code> / <code>-c</code> / <code>--no-session</code></td><td>resume exact / resume latest / ephemeral</td></tr>
+<tr><td><code>--system-prompt(-file)</code> / <code>--append-system-prompt(-file)</code></td><td>replace / append the composed prompt</td></tr>
+<tr><td><code>--worktree name</code></td><td>run inside a linked git worktree</td></tr>
+</table>
+
+<h2 id="registries">Agents, skills, MCP</h2>
+<pre><code>nexuscode agent list|add|show|remove|edit
+nexuscode skill list|add|show|remove
+nexuscode mcp add|list|remove|tools|call|auth</code></pre>
+<p>Agents/skills are markdown + frontmatter files under <code>.nexuscode/</code> (project) or <code>~/.config/nexuscode/</code> (global); frontmatter keys: <code>description, mode, provider, model, tools, max_steps, read_only, extends</code>. Names match <code>[A-Za-z0-9_-]+</code>; project shadows global shadows built-in.</p>
+
+<h2 id="plugins">Plugins &amp; marketplace</h2>
+<pre><code>nexuscode plugin search|info|install|enable|disable|remove|outdated|update|call
+nexuscode market list|install
+nexuscode plugin install name@v1.2.0     # version pinning
+nexuscode plugin call plugin tool args…  # shell passthrough to a plugin tool</code></pre>
+
+<h2 id="sessions">Sessions &amp; snapshots</h2>
+<pre><code>nexuscode session list [--all] [-v] | show | continue | fork | rename | tag | pin | delete | export | search | import | reindex
+nexuscode snapshot &lt;files…&gt; | snapshot timeline | undo [id|list] | redo
+nexuscode worktree add|list|remove</code></pre>
+
+<h2 id="ops">Operations</h2>
+<pre><code>nexuscode serve [--port p] [--hostname h] [--cors] [--runner]
+nexuscode acp                            # Agent Client Protocol over ndjson stdio
+nexuscode config show|path|set|init
+nexuscode provider list|test|models [name] | model list
+nexuscode auth login|list|logout
+nexuscode stats | init [--template name] | doctor | eval run &lt;fixture&gt; | version | help</code></pre>
+
+<h2 id="tui-commands">TUI slash commands</h2>
+<p><code>/orchestrate "task"</code> · <code>fix &lt;instruction&gt;</code> · <code>/retry</code> · <code>/copy</code> (OSC 52) · <code>/cost [n]</code> · <code>/stats</code> · <code>/export [path]</code> · <code>/fork [n]</code> · <code>/rewind n</code> · <code>/sessions [--all] [-v]</code> · <code>/tag</code> · <code>/pin</code> · <code>/delete</code> · <code>/history [n]</code> · <code>/memory [add &lt;fact&gt;]</code> · <code>/agent</code> · <code>/mode</code> · <code>/provider</code> · <code>/model</code> · <code>/set key=value</code> · <code>/doctor</code> · <code>/sidebar</code> · <code>/menu</code> · <code>/tui fullscreen</code> · <code>/help</code> · <code>/quit</code> · <code>!cmd</code> passthrough · <code>@file</code> mentions.</p>
+<p>In fullscreen: <code>Ctrl+B</code> toggles the sidebar (SESSIONS / PROVIDERS / MODELS / AGENTS / SKILLS / PLUGINS / FILES panels), <code>Ctrl+O</code> opens the two-level menu overlay; model discovery loads in the background, never blocking repaint.</p>
+</main>
+<footer class="site">nexuscode v1.6 · <a href="index.html">overview</a></footer>
+</body>
+</html>

@@ -2,6 +2,10 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -102,10 +106,37 @@ func TestUnknownServerErrors(t *testing.T) {
 	}
 }
 
-func TestTokenPersistence(t *testing.T) {
+func TestTokenPersistenceAndRefresh(t *testing.T) {
 	m := NewManager(map[string]config.MCPServerCfg{}, t.TempDir())
-	m.saveToken("srv", "tok-1")
-	if tok, ok := m.loadToken("srv"); !ok || tok != "tok-1" {
-		t.Fatalf("token persistence: %q %v", tok, ok)
+	m.saveToken("srv", tokenPair{AccessToken: "tok-1", RefreshToken: "ref-1"})
+	pair, ok := m.loadToken("srv")
+	if !ok || pair.AccessToken != "tok-1" || pair.RefreshToken != "ref-1" {
+		t.Fatalf("token persistence: %+v %v", pair, ok)
+	}
+	// refresh grant: a lapsed access token renews from the stored refresh
+	// token instead of a fresh interactive flow (FR-11.3)
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(body), "grant_type=refresh_token") {
+			t.Errorf("expected refresh grant, got %s", body)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"access_token": "tok-2", "refresh_token": ""})
+	}))
+	defer ts.Close()
+	cfg := config.MCPServerCfg{URL: "http://mcp.invalid", Auth: &config.MCPAuthCfg{Type: "authorization_code", TokenURL: ts.URL}}
+	m.saveToken("srv2", tokenPair{RefreshToken: "ref-2"})
+	tok, err := m.resolveToken("srv2", cfg)
+	if err != nil || tok != "tok-2" {
+		t.Fatalf("refresh grant: %q %v", tok, err)
+	}
+	if pair, _ := m.loadToken("srv2"); pair.RefreshToken != "ref-2" {
+		t.Fatal("servers that keep the refresh token must retain it")
+	}
+	// legacy plain-text token files still load as access tokens
+	legacy := filepath.Join(m.dataDir, "mcp-tokens", "legacy.token")
+	os.MkdirAll(filepath.Dir(legacy), 0o700)
+	os.WriteFile(legacy, []byte("plain-token\n"), 0o600)
+	if pair, ok := m.loadToken("legacy"); !ok || pair.AccessToken != "plain-token" {
+		t.Fatalf("legacy token file: %+v %v", pair, ok)
 	}
 }

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nexuscode — portable Go AI coding agent</title>
+<meta name="description" content="nexuscode: a portable, single-binary, plugin-extensible AI coding agent for the terminal, headless APIs and desktop.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site">
+  <span class="brand">nexuscode</span>
+  <nav>
+    <a href="index.html" class="active">Overview</a>
+    <a href="cli.html">CLI</a>
+    <a href="config.html">Configuration</a>
+    <a href="architecture.html">Architecture</a>
+    <a href="coverage.html">SRS coverage</a>
+    <a href="roadmap.html">Roadmap</a>
+  </nav>
+</header>
+<main>
+<section class="hero">
+  <h1>nexuscode</h1>
+  <p class="lead">A portable, single-binary, plugin-extensible AI coding agent. One static Go binary — standard library only — embeds the engine, tools, registries and TUI; every model, MCP server, language server and browser stays an external process the binary orchestrates. The core is dependency-free and plugin-agnostic.</p>
+  <p>
+    <span class="badge ok">Go ≥ 1.27</span>
+    <span class="badge ok">zero third-party modules</span>
+    <span class="badge ok">11 release targets</span>
+    <span class="badge">plain-file persistence</span>
+    <span class="badge">Apache-style in-repo hub</span>
+  </p>
+</section>
+
+<h2 id="four-uis">Four UI surfaces</h2>
+<p>Two of them are built-in defaults, always present; the other two are optional surfaces that install and uninstall cleanly (a self-contained UI leaves no trace):</p>
+<div class="grid">
+  <div class="card"><h3>1 · TUI <span class="badge ok">default</span></h3><p>The classic REPL: slash commands, <code>@file</code> mentions, <code>!</code> shell passthrough, streaming render. <code>nexuscode</code> or <code>nexuscode tui</code>.</p></div>
+  <div class="card"><h3>2 · Fullscreen TUI <span class="badge ok">default</span></h3><p>Alternate-screen UI with status bar, sidebar panels (sessions, providers, models, agents, skills, plugins, files) and a two-level menu overlay. <code>nexuscode tui --fullscreen</code> or <code>/tui fullscreen</code>.</p></div>
+  <div class="card"><h3>3 · Web <span class="badge">installable</span></h3><p>HTTP API + SSE with a first-party dashboard and Basic auth/CORS. <code>nexuscode installui web</code> then <code>nexuscode web</code>.</p></div>
+  <div class="card"><h3>4 · GUI <span class="badge">installable</span></h3><p>Native app window (Chromium-family <code>--app</code> frame) over a local server with an isolated profile, plus a desktop launcher. <code>nexuscode installui gui</code> then <code>nexuscode gui</code>.</p></div>
+</div>
+<pre><code>nexuscode ui                    # show the four-UI status
+nexuscode installui web gui     # install both optional surfaces
+nexuscode uninstallui web       # remove one — no trace left</code></pre>
+
+<h2 id="quickstart">Quickstart</h2>
+<pre><code>go build -trimpath -ldflags "-s -w" -o nexuscode .
+
+./nexuscode                                   # interactive TUI (default)
+./nexuscode run --provider mock "create hello.txt with a greeting"
+./nexuscode orchestrate --reviewer review "refactor the auth module"
+./nexuscode serve --port 8787                 # headless HTTP API + SSE
+./nexuscode doctor                            # connectivity & config report</code></pre>
+
+<h2 id="features">What's inside</h2>
+<div class="grid">
+  <div class="card"><h3>Agentic engine</h3><p>Provider-neutral <code>&lt;tool&gt;{…}&lt;/tool&gt;</code> protocol, JSON-Schema validated args, hook chain, token accounting, request budgets, structured-output retry.</p></div>
+  <div class="card"><h3>Providers</h3><p>openai, anthropic (with prompt-cache headers), gemini, compatible endpoints, offline mock. SSE streaming, retry/backoff, failover chains, live model discovery.</p></div>
+  <div class="card"><h3>Multi-agent orchestration</h3><p>Plan → 1–8 parallel subagents with isolated tool environments → mandatory reviewer verdict gate → fix loop, dynamic replan, shared scratchpad.</p></div>
+  <div class="card"><h3>Safety</h3><p>Six permission modes, last-match-wins glob rules, protected paths, secret redaction, OS sandbox profiles, deny-by-ask in headless runs.</p></div>
+  <div class="card"><h3>Snapshots</h3><p>Portable before/after snapshots power undo/redo; git-native snapshots write real commits under <code>refs/nexuscode/auto</code> — browsable with plain <code>git log</code>.</p></div>
+  <div class="card"><h3>Extensions</h3><p>MCP (stdio + remote + OAuth PKCE + refresh), plugin hubs with sha256-verified manifests and ed25519 signing, JSON-stdio plugin tools, 8 lifecycle hook points.</p></div>
+</div>
+
+<p>Deep dives: <a href="architecture.html">architecture</a> · <a href="cli.html">CLI reference</a> · <a href="config.html">configuration</a> · <a href="coverage.html">SRS requirement coverage</a> · <a href="roadmap.html">roadmap</a>.</p>
+</main>
+<footer class="site">nexuscode v1.6 · built with the Go standard library only · docs kept in-repo</footer>
+</body>
+</html>

@@ -14,7 +14,7 @@ Status legend: **implemented** (this tree, with tests where testable) · **parti
 | FR-1.8 | write/edit trigger git snapshots when enabled | implemented | `app.NewEngine` PostSnapshot → `gitsnap` |
 | FR-1.9 | token usage accumulated on session + telemetry | implemented | `engine.go`, `internal/telemetry` |
 | FR-1.10 | token-aware compaction sizing | implemented | `compact.go` (`contextWindows`, `overBudget`) |
-| FR-1.11 | prompt-cache-friendly requests | implemented | byte-stable system prompt + catalog |
+| FR-1.11 | prompt-cache-friendly requests | implemented | byte-stable system prompt + catalog; Anthropic `cache_control` (`prompt_cache: true`) with cache-read usage parsed |
 | FR-1.12 | request budget | implemented | `--max-cost` / `--max-requests`, `estimateCost` |
 | FR-2.1 | five built-in modes, invalid → coder | implemented | `modes.go` (`builtinModePrompts`, `ResolveMode`) |
 | FR-2.2 | system prompt composition order | implemented | `modes.go` (`composeSystem`) |
@@ -28,7 +28,7 @@ Status legend: **implemented** (this tree, with tests where testable) · **parti
 | FR-3.5 | fetch honors proxies, size cap | implemented | `web.go` (default transport honors proxy env) |
 | FR-3.6 | apply_patch multi-file unified diff | implemented | `patch.go` |
 | FR-3.7 | web_search with allowlisted backend | implemented | `web.go` + `search.backend` config |
-| FR-3.8 | multimodal attachments | partial | `@file` path references in prompts; `--attach` planned |
+| FR-3.8 | multimodal attachments | implemented | `run --attach` (text inlined ≤8 KB, images/oversize as path references); TUI `@file` chips; native provider image blocks planned |
 | FR-3.9 | tool-output redaction | implemented | `app/redact.go` |
 | FR-4.1 | provider types + keyed `providers{}` | implemented | `model.Registry`, config defaults |
 | FR-4.2 | key resolution env → `<NAME>_FILE` → store; never logged | implemented | `model.EnvResolver`, `app.resolveKey` |
@@ -42,7 +42,7 @@ Status legend: **implemented** (this tree, with tests where testable) · **parti
 | FR-5.3 | compaction disable via config/env; 60-msg cap independent | implemented | `NEXUSCODE_DISABLE_AUTOCOMPACT`, `bounded` |
 | FR-5.4 | full transcript on disk; compaction view-only | implemented | session JSON untouched; `transcriptView` |
 | FR-5.5 | hierarchical compaction eras | implemented | `compactionCache.eras` |
-| FR-5.6 | MEMORY.md + memory_add/list + prompt injection | implemented | `tools/extend.go`, workspace section |
+| FR-5.6 | MEMORY.md + memory_add/list + prompt injection | implemented | `tools/extend.go`, workspace section, TUI `/memory [add <fact>]` |
 | FR-5.7 | semantic code index | planned | needs embedding endpoint |
 | FR-6.1 | durable JSON sessions in one shared store | implemented | `session.Store` |
 | FR-6.2 | index.json powering stats/listings; reindex | implemented | `Store.indexUpdate/Reindex` |
@@ -80,7 +80,7 @@ Status legend: **implemented** (this tree, with tests where testable) · **parti
 | FR-10.7 | skill args `{{placeholder}}` | implemented | `skill.Fill` |
 | FR-11.1 | MCP stdio: initialize/tools/list/tools/call/resources/list; manager | implemented | `internal/mcp` |
 | FR-11.2 | remote streamable-HTTP / HTTP+SSE, interchangeable | implemented | `callHTTP` (JSON + SSE parse) |
-| FR-11.3 | OAuth 2.0 (auth-code+PKCE, client-credentials, refresh, persistence) | implemented | `mcp.resolveToken` (refresh grant via token persistence) |
+| FR-11.3 | OAuth 2.0 (auth-code+PKCE, client-credentials, refresh, persistence) | implemented | `mcp.resolveToken` — stored refresh tokens renew access tokens; legacy plain-text token files still load |
 | FR-11.4 | mcp_add/mcp_call tools + CLI | implemented | `tools/extend.go`, CLI |
 | FR-11.5 | allowed_tools filter + spawn hardening | implemented | `Client.allowed`, `hardenedEnv` |
 | FR-12.1 | plugin.json manifests extending registries on install | implemented | `plugin.Install` + `ExtendRegistries` |
@@ -98,7 +98,7 @@ Status legend: **implemented** (this tree, with tests where testable) · **parti
 | FR-13.4 | structured-output retry loop (default 2) | implemented | `engine.loop` validation branch |
 | FR-13.5 | config show/path/set/init; SetKey hints | implemented | `cmd_registry.go`, `config.SetKey` |
 | FR-13.6 | auth login/list/logout, provider test/models, stats, init, doctor | implemented | CLI |
-| FR-14.1 | classic REPL: slash commands, @file, `!`, streaming, themes/NO_COLOR | implemented | `tui/tui.go` |
+| FR-14.1 | classic REPL: slash commands, @file, `!`, streaming, themes/NO_COLOR | implemented | `tui/tui.go` (spinner for non-streaming phases remains cosmetic-only) |
 | FR-14.2 | slash command set (orchestrate/fix/copy/cost/export/fork/…) | implemented | `tui.slash` |
 | FR-14.3 | fullscreen v2: status bar, sidebar panels, menu, async models | implemented | `tui/fullscreen.go` (unix raw mode; graceful fallback) |
 | FR-14.4 | fullscreen command parity | implemented | same `slash` dispatcher |
@@ -120,11 +120,22 @@ Status legend: **implemented** (this tree, with tests where testable) · **parti
 | FR-18.1 | two-directory layout, first-run creation, migration, gitignore ask | implemented | `app.EnsureWorkspace`, `migrateLegacy` |
 | FR-18.2 | init wizard + AGENTS.md scaffolding; doctor | implemented | `ScaffoldAGENTS`, `app.Doctor` |
 | FR-18.3 | init --template packs | implemented | hub `template:*` plugins |
-| FR-19.1 | opt-in telemetry, DO_NOT_TRACK, flush on exit | implemented | `internal/telemetry` |
+| FR-19.1 | opt-in telemetry, DO_NOT_TRACK, flush on exit | implemented | `internal/telemetry` (package-level `FlushDefault` deferred in `main`) |
 | FR-19.2 | stats 30-day report | implemented | `app.Stats` |
 | FR-19.3 | pricing table + cost analytics | implemented | `pricing` config, `EstimateCost`, `/cost` |
-| FR-20.1 | per-package test suites; CI gofmt/build/vet; 11-platform releases | implemented | 16 suites / 90 tests; `.github/workflows/release.yml` |
+| FR-20.1 | per-package test suites; CI gofmt/build/vet; 11-platform releases | implemented | 17 suites / 90+ tests; `.github/workflows/release.yml` |
 | FR-20.2 | eval harness (fixtures → tool sequence/permission/final diffs) | implemented | `internal/eval` + `evals/` |
 | FR-20.3 | pricing/budget plumbing shared by engine + stats | implemented | `estimateCost`, `EstimateCost` |
+
+## UI surfaces (product requirement, beyond the SRS FR set)
+
+| Surface | Availability | Implementation |
+|---|---|---|
+| TUI (classic REPL) | built-in default | `internal/tui` (`nexuscode tui`) |
+| Fullscreen TUI | built-in default | `internal/tui/fullscreen.go` (`nexuscode tui --fullscreen`, `/tui fullscreen`) |
+| Web UI | optional — `installui web` / `uninstallui web` / `nexuscode web` | `internal/ui` (state markers under `.nexuscode/ui/`, editable SPA asset, desktop launcher) + `internal/server` (prefers the installed page) |
+| GUI | optional — `installui gui` / `uninstallui gui` / `nexuscode gui` | `internal/ui/browser.go` (Chromium-family `--app` window, isolated profile under `.nexuscode.hiden/ui/gui-profile`, default-browser fallback, desktop launcher) |
+
+State is plain JSON (C-6); uninstall removes assets, launchers and markers — no trace left. `nexuscode ui` prints the four-surface status.
 
 Constraints: C-1 stdlib-only ✔ (module graph has zero third-party requires) · C-2 single static binary, `-trimpath -ldflags "-s -w"` ✔ · C-3 plugin-agnostic core ✔ · C-4 destructive actions gated ✔ · C-5 provider-neutral ✔ · C-6 plain-file persistence ✔ · C-7 user-language replies ✔ (docs/logs English).

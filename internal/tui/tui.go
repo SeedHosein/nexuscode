@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/SeedHosein/nexuscode/internal/app"
 	"github.com/SeedHosein/nexuscode/internal/engine"
@@ -371,6 +372,8 @@ func (u *UI) slash(rest string) int {
 		fmt.Println("copied last response to clipboard (OSC 52)")
 	case "doctor":
 		fmt.Print(u.a.Doctor())
+	case "memory":
+		u.memoryCmd(args)
 	case "orchestrate":
 		u.orchestrate(args)
 	case "fix":
@@ -455,6 +458,33 @@ func (u *UI) orchestrate(args string) {
 		return
 	}
 	fmt.Println(out)
+}
+
+// memoryCmd lists long-term memory or appends a fact (FR-5.6).
+func (u *UI) memoryCmd(args string) {
+	memFile := filepath.Join(u.a.Root, "MEMORY.md")
+	if rest, ok := strings.CutPrefix(args, "add "); ok && strings.TrimSpace(rest) != "" {
+		fact := strings.TrimSpace(rest)
+		line := fmt.Sprintf("- %s  (from session %s, %s)\n", fact, u.sess.ID, time.Now().UTC().Format("2006-01-02"))
+		f, err := os.OpenFile(memFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err != nil {
+			fmt.Println("memory:", err)
+			return
+		}
+		defer f.Close()
+		if _, err := f.WriteString(line); err != nil {
+			fmt.Println("memory:", err)
+			return
+		}
+		fmt.Println("remembered:", fact)
+		return
+	}
+	b, err := os.ReadFile(memFile)
+	if err != nil || len(strings.TrimSpace(string(b))) == 0 {
+		fmt.Println("memory is empty — /memory add <fact> records one (injected into every run)")
+		return
+	}
+	fmt.Println(strings.TrimRight(string(b), "\n"))
 }
 
 // pluginCommand runs a plugin slash command body as a prompt.

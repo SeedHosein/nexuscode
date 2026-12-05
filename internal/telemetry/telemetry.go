@@ -39,7 +39,25 @@ func New(dataDir string, enabled bool, otlp string) *Recorder {
 			r.enabled = false
 		}
 	}
+	defaultMu.Lock()
+	Def = r
+	defaultMu.Unlock()
 	return r
+}
+
+// package-level handle so every exit path can flush (FR-19.1)
+var (
+	defaultMu sync.Mutex
+	Def       *Recorder
+)
+
+// FlushDefault syncs and closes the process-wide recorder, if any.
+func FlushDefault() {
+	defaultMu.Lock()
+	r := Def
+	Def = nil
+	defaultMu.Unlock()
+	r.Flush()
 }
 
 // Enabled reports whether events are recorded.
