@@ -1,0 +1,538 @@
+// Package tui implements the interactive surfaces (FR-14): the classic REPL
+// with the full slash-command suite and the fullscreen v2 alternate-screen UI
+// with sidebar panels and the two-level menu overlay.
+package tui
+
+import (
+	"bufio"
+	"context"
+	"encoding/base64"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+
+	"github.com/SeedHosein/nexuscode/internal/app"
+	"github.com/SeedHosein/nexuscode/internal/engine"
+	"github.com/SeedHosein/nexuscode/internal/session"
+)
+
+// loop outcomes
+const (
+	actionNone = iota
+	actionQuit
+	actionFullscreen
+)
+
+func newCtx() context.Context { return context.Background() }
+
+// Options configure the interactive run.
+type Options struct {
+	Root       string
+	Agent      string
+	Mode       string
+	Continue   bool
+	SessionID  string
+	Fullscreen bool
+	NoSession  bool
+	MaxSteps   int
+}
+
+// UI holds one interactive session's state.
+type UI struct {
+	a        *app.App
+	sess     *session.Session
+	store    *session.Store
+	reader   *bufio.Reader
+	agent    string
+	mode     string
+	provider string
+	model    string
+	last     string
+	color    bool
+	mu       sync.Mutex // guards sess during concurrent renders
+	render   func(engine.Event)
+}
+
+var atFileRe = regexp.MustCompile(`@([\w./\\-]+)`)
+
+// Run starts the interactive loop.
+func Run(o Options) error {
+	a, err := app.Load(o.Root)
+	if err != nil {
+		return err
+	}
+	tty := isTTY(os.Stdin)
+	if err := app.EnsureWorkspace(o.Root, tty); err != nil {
+		return err
+	}
+	sess, store, err := a.NewSession(app.EngineOpts{}, o.SessionID, o.Continue, o.NoSession)
+	if err != nil {
+		return err
+	}
+	u := &UI{
+		a: a, sess: sess, store: store,
+		reader:   bufio.NewReader(os.Stdin),
+		agent:    o.Agent,
+		mode:     o.Mode,
+		color:    os.Getenv("NO_COLOR") == "" && tty,
+		provider: a.Cfg.Provider,
+		model:    a.Cfg.Model,
+	}
+	u.render = u.renderClassic
+	if o.Fullscreen {
+		return u.fullscreen()
+	}
+	return u.classic()
+}
+
+func isTTY(f *os.File) bool {
+	st, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	return st.Mode()&os.ModeCharDevice != 0
+}
+
+func (u *UI) paint(s string) string {
+	if !u.color {
+		return s
+	}
+	return "\x1b[36m" + s + "\x1b[0m"
+}
+
+func (u *UI) banner() {
+	fmt.Printf("nexuscode %s — session %s (%s)\n", app.Version, u.sess.ID, u.sess.Name)
+	fmt.Println(u.paint("Type /help for commands, ! for shell passthrough, plain text to chat."))
+}
+
+func (u *UI) classic() error {
+	u.banner()
+	for {
+		fmt.Print(u.paint("\n❯ "))
+		line, err := u.reader.ReadString('\n')
+		if err != nil {
+			fmt.Println()
+			return nil
+		}
+		line = strings.TrimRight(line, "\r\n")
+		switch u.handle(line) {
+		case actionQuit:
+			fmt.Println("bye")
+			return nil
+		case actionFullscreen:
+			return u.fullscreen()
+		}
+	}
+}
+
+func (u *UI) handle(line string) int {
+	if strings.TrimSpace(line) == "" {
+		return actionNone
+	}
+	_ = session.HistoryAppend(u.a.Root, u.sess.ID, "command", line)
+	if strings.HasPrefix(line, "!") {
+		out, err := exec.Command("sh", "-c", strings.TrimPrefix(line, "!")).CombinedOutput()
+		fmt.Println(string(out))
+		if err != nil {
+			fmt.Println("[exit]", err)
+		}
+		return actionNone
+	}
+	if strings.HasPrefix(line, "/") {
+		return u.slash(strings.TrimSpace(line[1:]))
+	}
+	u.prompt(line)
+	return actionNone
+}
+
+// prompt runs one agentic turn with streaming render.
+func (u *UI) prompt(prompt string) {
+	prompt = atFileRe.ReplaceAllStringFunc(prompt, func(m string) string {
+		p := m[1:]
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(u.a.Root, p)
+		}
+		return p
+	})
+	u.last = prompt
+	eng, err := u.a.NewEngine(app.EngineOpts{
+		Agent:    u.agent,
+		Mode:     u.mode,
+		Provider: u.provider,
+		Model:    u.model,
+		Ask:      u.ask,
+		Events:   u.render,
+	}, u.sess)
+	if err != nil {
+		fmt.Println("engine error:", err)
+		return
+	}
+	_ = session.HistoryAppend(u.a.Root, u.sess.ID, "message", prompt)
+	final, err := eng.Run(newCtx(), prompt)
+	if err != nil {
+		fmt.Println("\n[error]", err)
+		return
+	}
+	if final != "" {
+		fmt.Println()
+	}
+}
+
+// ask is the interactive permission approval (FR-8.2 y/N).
+func (u *UI) ask(op, target string) bool {
+	fmt.Printf("\n%s[permission]%s allow %s %s? [y/N] ", u.paint(""), "", op, target)
+	line, _ := u.reader.ReadString('\n')
+	ans := strings.ToLower(strings.TrimSpace(line))
+	return ans == "y" || ans == "yes"
+}
+
+// renderClassic streams engine events to the classic REPL (FR-1.6).
+func (u *UI) renderClassic(ev engine.Event) {
+	switch ev.Type {
+	case "token":
+		fmt.Print(ev.Content)
+	case "tool_start":
+		fmt.Printf("\n→ %s\n", ev.Tool)
+	case "tool_end":
+		fmt.Printf("← %s [%s]\n", ev.Tool, ev.Data["status"])
+	case "phase":
+		fmt.Printf("\n◇ %s\n", ev.Content)
+	case "status":
+		// transport status stays quiet in the REPL; visible in --stream-json
+	case "step":
+	case "result":
+		fmt.Printf("\n%s\n", ev.Content)
+	case "info":
+	}
+}
+
+// slash handles the classic command set (FR-14.2).
+func (u *UI) slash(rest string) int {
+	fields := strings.Fields(rest)
+	cmd := fields[0]
+	args := strings.TrimSpace(strings.TrimPrefix(rest, cmd))
+	switch cmd {
+	case "help":
+		fmt.Println(strings.TrimSpace(helpText))
+	case "quit", "exit", "q":
+		return actionQuit
+	case "clear":
+		fmt.Print("\x1b[2J\x1b[H")
+	case "agent":
+		if args == "" {
+			for _, a := range u.a.Agents.List() {
+				fmt.Printf("%s (%s): %s\n", a.Name, a.Mode, a.Description)
+			}
+		} else if _, ok := u.a.Agents.Get(args); ok {
+			u.agent = args
+			fmt.Println("agent:", args)
+		} else {
+			fmt.Println("unknown agent:", args)
+		}
+	case "mode":
+		if args == "" {
+			fmt.Println("modes: planner agent architect coder ask (+custom)")
+		} else {
+			u.mode = args
+			fmt.Println("mode:", engine.ResolveMode(args, u.a.Root))
+		}
+	case "provider":
+		if args == "" {
+			for name := range u.a.Cfg.Providers {
+				fmt.Println("-", name)
+			}
+		} else {
+			u.provider = args
+			fmt.Println("provider:", args)
+		}
+	case "model":
+		if args != "" {
+			u.model = args
+			fmt.Println("model:", args)
+		} else {
+			fmt.Println("current model:", u.model)
+		}
+	case "set":
+		kv := strings.SplitN(args, "=", 2)
+		if len(kv) != 2 {
+			fmt.Println("usage: /set key=value")
+			return actionNone
+		}
+		if err := u.a.SetConfigKey(strings.TrimSpace(kv[0]), strings.TrimSpace(kv[1]), true); err != nil {
+			fmt.Println("/set:", err)
+		} else {
+			fmt.Printf("set %s=%s (persisted to .nexuscode/config.json)\n", kv[0], kv[1])
+		}
+	case "cost":
+		fmt.Print(u.a.CostBreakdown(u.sess.ID, atoiOr0(args)))
+	case "stats":
+		fmt.Print(u.a.Stats(30).String())
+	case "export":
+		path := args
+		if path == "" {
+			path = u.sess.ID + ".md"
+		}
+		f, err := os.Create(path)
+		if err != nil {
+			fmt.Println("export:", err)
+			return actionNone
+		}
+		if err := u.store.Export(u.sess.ID, f); err != nil {
+			fmt.Println("export:", err)
+		} else {
+			fmt.Println("exported to", path)
+		}
+		f.Close()
+	case "fork":
+		n := atoiOr0(args)
+		cp, err := u.store.Fork(u.sess.ID, n)
+		if err != nil {
+			fmt.Println("fork:", err)
+			return actionNone
+		}
+		u.sess = cp
+		fmt.Printf("forked to %s (kept %d messages)\n", cp.ID, len(cp.Messages))
+	case "sessions":
+		all := strings.Contains(args, "--all")
+		verbose := strings.Contains(args, "-v")
+		list, _ := u.store.List(all, u.a.Root)
+		for _, s := range list {
+			mark := " "
+			if s.Pin {
+				mark = "*"
+			}
+			if u.sess != nil && s.ID == u.sess.ID {
+				mark = "▸"
+			}
+			line := fmt.Sprintf("%s%s  %s", mark, s.ID, s.Name)
+			if verbose {
+				line += fmt.Sprintf("  %s/%s  [%s]  %d tok", s.Provider, s.Model, strings.Join(s.Tags, ","), s.Tokens)
+			}
+			fmt.Println(line)
+		}
+		if n := u.store.OthersCount(u.a.Root); n > 0 && !all {
+			fmt.Printf("+ %d other project(s) — /sessions --all to see\n", n)
+		}
+	case "tag":
+		u.tagCmd(args)
+	case "pin":
+		if err := u.store.TogglePin(firstOr(args, u.sess.ID)); err != nil {
+			fmt.Println("pin:", err)
+		} else {
+			fmt.Println("pin toggled")
+		}
+	case "delete":
+		id := firstOr(args, "")
+		if id == u.sess.ID {
+			fmt.Println("refusing to delete the active session")
+			return actionNone
+		}
+		if err := u.store.Delete(id); err != nil {
+			fmt.Println("delete:", err)
+		} else {
+			fmt.Println("deleted", id)
+		}
+	case "history":
+		n := atoiOr0(args)
+		if n <= 0 {
+			n = 20
+		}
+		for _, e := range session.HistoryList(u.a.Root, u.sess.ID, n, "") {
+			icon := "❯"
+			if e.Kind == "command" {
+				icon = "⌘"
+			}
+			fmt.Printf("%s %s\n", icon, e.Text)
+		}
+	case "rewind":
+		n := atoiOr0(args)
+		if n <= 0 {
+			fmt.Println("usage: /rewind <n> — keep the first n messages")
+			return actionNone
+		}
+		removed, err := u.store.Rewind(u.sess.ID, n)
+		if err != nil {
+			fmt.Println("rewind:", err)
+		} else {
+			fmt.Printf("rewound %d message(s); backup saved next to the session file\n", removed)
+		}
+	case "retry":
+		if u.last == "" {
+			fmt.Println("nothing to retry")
+		} else {
+			u.prompt(u.last)
+		}
+	case "copy":
+		osc52(u.lastOrFinal())
+		fmt.Println("copied last response to clipboard (OSC 52)")
+	case "doctor":
+		fmt.Print(u.a.Doctor())
+	case "orchestrate":
+		u.orchestrate(args)
+	case "fix":
+		if args == "" {
+			fmt.Println("usage: fix <instruction>")
+			return actionNone
+		}
+		eng, err := u.a.NewEngine(app.EngineOpts{Agent: u.agent, Mode: u.mode, Provider: u.provider, Model: u.model, Ask: u.ask, Events: u.render}, u.sess)
+		if err != nil {
+			fmt.Println("engine:", err)
+			return actionNone
+		}
+		out, err := eng.FixRound(newCtx(), args, engine.OrchestratorOpts{})
+		if err != nil {
+			fmt.Println("fix:", err)
+		} else {
+			fmt.Println(out)
+		}
+	case "sidebar":
+		fmt.Println("the sidebar lives in fullscreen: /tui fullscreen (or Ctrl+B there)")
+	case "menu":
+		fmt.Println("the menu lives in fullscreen: /tui fullscreen (or Ctrl+O there)")
+	case "tui":
+		if strings.Contains(args, "fullscreen") {
+			return actionFullscreen
+		}
+		fmt.Println("usage: /tui fullscreen")
+	case "browse":
+		u.pluginCommand("browse", args)
+	default:
+		if body, ok := u.pluginSlash(cmd); ok {
+			u.prompt(strings.ReplaceAll(body, "$ARGS", args))
+			return actionNone
+		}
+		fmt.Printf("unknown command /%s — /help lists commands\n", cmd)
+	}
+	return actionNone
+}
+
+func (u *UI) tagCmd(args string) {
+	fields := strings.Fields(args)
+	if len(fields) == 0 {
+		fmt.Println("usage: /tag <id> [+|-]tag")
+		return
+	}
+	id := firstOr(fields[0], u.sess.ID)
+	for _, t := range fields[1:] {
+		var err error
+		if strings.HasPrefix(t, "-") {
+			err = u.store.TagRemove(id, strings.TrimPrefix(t, "-"))
+		} else {
+			err = u.store.TagAdd(id, strings.TrimPrefix(t, "+"))
+		}
+		if err != nil {
+			fmt.Println("tag:", err)
+			return
+		}
+	}
+	fmt.Println("tags updated")
+}
+
+func (u *UI) orchestrate(args string) {
+	task := args
+	reviewer := "review"
+	if m := regexp.MustCompile(`--reviewer\s+(\S+)`).FindStringSubmatch(args); m != nil {
+		reviewer = m[1]
+		task = strings.TrimSpace(regexp.MustCompile(`\s*--reviewer\s+\S+`).ReplaceAllString(args, ""))
+	}
+	task = strings.Trim(task, `"`)
+	if task == "" {
+		fmt.Println(`usage: /orchestrate "task"`)
+		return
+	}
+	eng, err := u.a.NewEngine(app.EngineOpts{Agent: u.agent, Provider: u.provider, Model: u.model, Ask: u.ask, Events: u.render}, u.sess)
+	if err != nil {
+		fmt.Println("engine:", err)
+		return
+	}
+	out, err := eng.Orchestrate(newCtx(), task, engine.OrchestratorOpts{Reviewer: reviewer})
+	if err != nil {
+		fmt.Println("orchestrate:", err)
+		return
+	}
+	fmt.Println(out)
+}
+
+// pluginCommand runs a plugin slash command body as a prompt.
+func (u *UI) pluginCommand(name, args string) {
+	if body, ok := u.pluginSlash(name); ok {
+		u.prompt(strings.ReplaceAll(body, "$ARGS", args))
+		return
+	}
+	fmt.Printf("no plugin command %q installed\n", name)
+}
+
+// pluginSlash scans installed plugins' commands/ dirs (FR-12.7's /browse).
+func (u *UI) pluginSlash(name string) (string, bool) {
+	for _, p := range u.a.Plugins.Installed() {
+		if p.Disabled {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(p.Dir, "commands", name+".md"))
+		if err == nil {
+			return strings.TrimSpace(string(b)), true
+		}
+	}
+	return "", false
+}
+
+// osc52 copies text via the terminal clipboard escape (no external tools).
+func osc52(text string) {
+	enc := base64.StdEncoding.EncodeToString([]byte(text))
+	fmt.Printf("\x1b]52;c;%s\x07", enc)
+}
+
+func (u *UI) lastOrFinal() string {
+	for i := len(u.sess.Messages) - 1; i >= 0; i-- {
+		if u.sess.Messages[i].Role == "assistant" {
+			return u.sess.Messages[i].Content
+		}
+	}
+	return ""
+}
+
+const helpText = `
+nexuscode commands
+  plain text            chat with the agent (streaming)
+  !cmd                  shell passthrough
+  @file                 insert absolute file path
+  /orchestrate "task"   plan → parallel subagents → review gate → fix loop
+  fix <instruction>     run another fix round until the reviewer approves
+  /retry                re-run the last prompt
+  /copy                 copy last response (OSC 52)
+  /cost [n]             session tokens + per-turn breakdown
+  /stats                30-day usage report
+  /export [path]        export transcript as Markdown
+  /fork [n]             branch the session after n messages
+  /rewind n             trim the session to the first n messages
+  /sessions [--all] [-v]
+  /tag <id> [+|-]tag    /pin <id>    /delete <id>
+  /history [n]          recent prompts (❯) and commands (⌘)
+  /agent <name>         /mode <name>   /provider <name>   /model <name>
+  /set key=value        persist a config key
+  /doctor               diagnostics
+  /tui fullscreen       fullscreen UI (Ctrl+B sidebar, Ctrl+O menu)
+  /quit
+`
+
+func firstOr(s, def string) string {
+	if s == "" {
+		return def
+	}
+	return s
+}
+
+func atoiOr0(s string) int {
+	n := 0
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return 0
+		}
+		n = n*10 + int(r-'0')
+	}
+	return n
+}

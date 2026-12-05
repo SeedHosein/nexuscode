@@ -1,0 +1,6 @@
+# machine-local state must never be committed (FR-18.1)
+.nexuscode.hiden/
+
+# build artifacts
+nexuscode
+dist/

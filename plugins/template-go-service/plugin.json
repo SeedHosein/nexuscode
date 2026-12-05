@@ -1,0 +1,5 @@
+{
+  "name": "template:go-service",
+  "version": "1.0.0",
+  "description": "Curated pack for Go services: agents, skills, AGENTS.md and permission rules"
+}

@@ -1,0 +1,101 @@
+{
+  "provider": "openai",
+  "model": "gpt-4o-mini",
+  "providers": {
+    "openai": {
+      "type": "openai",
+      "model": "gpt-4o-mini",
+      "base_url": "https://api.openai.com/v1",
+      "api_key_env": "OPENAI_API_KEY",
+      "fallback_providers": ["anthropic"]
+    },
+    "anthropic": {
+      "type": "anthropic",
+      "model": "claude-sonnet-4-5",
+      "base_url": "https://api.anthropic.com",
+      "api_key_env": "ANTHROPIC_API_KEY"
+    },
+    "gemini": {
+      "type": "gemini",
+      "model": "gemini-2.0-flash",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "api_key_env": "GEMINI_API_KEY"
+    },
+    "local-ollama": {
+      "type": "openai-compatible",
+      "model": "llama3.1",
+      "base_url": "http://127.0.0.1:11434/v1"
+    },
+    "mock": {
+      "type": "mock",
+      "script": "mock-steps.json"
+    }
+  },
+  "max_steps": 25,
+  "compaction": {
+    "enabled": true,
+    "threshold_chars": 60000,
+    "keep_recent": 6
+  },
+  "permission": "default",
+  "permission_rules": {
+    "allow": ["read:**", "glob:**", "grep:**", "list:**", "write:docs/**"],
+    "ask": ["bash:npm *", "write:src/**"],
+    "deny": ["bash:rm -rf *", "edit:.github/workflows/**"]
+  },
+  "permissions": {
+    "protect": [".github/workflows/**", "go.sum", "infra/**"]
+  },
+  "redaction": "redact",
+  "mcp": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "."],
+      "scope": "project"
+    },
+    "remote-docs": {
+      "url": "https://mcp.example.com/sse",
+      "headers": { "X-Team": "platform" },
+      "auth": {
+        "type": "authorization_code",
+        "authorize_url": "https://sso.example.com/authorize",
+        "token_url": "https://sso.example.com/token",
+        "client_id": "nexuscode"
+      },
+      "allowed_tools": ["search_docs", "fetch_doc"]
+    }
+  },
+  "hooks": {
+    "pre_tool": [
+      { "type": "command", "command": "jq -e 'select(.target | test(\"prod\") | not)' >/dev/null", "timeout_ms": 5000 }
+    ],
+    "post_tool": [
+      { "type": "command", "command": "echo 'linter hint: run gofmt after edits'", "timeout_ms": 5000 }
+    ],
+    "on_error": [
+      { "type": "webhook", "url": "https://hooks.internal.example.com/nexuscode", "timeout_ms": 10000 }
+    ]
+  },
+  "lsp": {
+    "gopls": { "command": "gopls", "filetypes": ["go"], "root": "." },
+    "typescript-language-server": { "command": "typescript-language-server", "args": ["--stdio"], "filetypes": ["ts", "tsx", "js"] }
+  },
+  "git_snapshots": true,
+  "plugin_hubs": ["~/nexuscode-hubs/team"],
+  "plugin_trust": ["base64-ed25519-public-key"],
+  "telemetry": { "enabled": false, "otlp_endpoint": "" },
+  "sandbox": { "enabled": false, "profile": "bubblewrap" },
+  "search": { "backend": "https://search.internal.example.com/api", "headers": { "Authorization": "Bearer team-token" } },
+  "pricing": {
+    "openai/gpt-4o-mini": { "input_per_mtok": 0.15, "output_per_mtok": 0.6 },
+    "anthropic/claude-sonnet-4-5": { "input_per_mtok": 3.0, "output_per_mtok": 15.0 }
+  },
+  "serve": { "port": 8787, "hostname": "127.0.0.1", "cors": false, "user": "", "pass": "" },
+  "orchestration": {
+    "provider": "openai",
+    "model_plan": "gpt-4o-mini",
+    "model_review": "claude-sonnet-4-5",
+    "model_fix": "gpt-4o-mini"
+  },
+  "memory_enabled": true
+}

@@ -1,0 +1,22 @@
+{
+  "plugins": [
+    {
+      "name": "hello-nexus",
+      "version": "1.0.0",
+      "description": "Self-contained demo plugin: executable plugin tool + agent + skill, sha256-verified",
+      "path": "hello-nexus",
+      "category": "developer",
+      "verified": true,
+      "downloads": 128
+    },
+    {
+      "name": "template:go-service",
+      "version": "1.0.0",
+      "description": "Curated pack for Go services: agents, skills, AGENTS.md and permission rules",
+      "path": "template-go-service",
+      "category": "template",
+      "verified": true,
+      "downloads": 42
+    }
+  ]
+}

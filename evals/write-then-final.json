@@ -1,0 +1,11 @@
+{
+  "name": "write-then-final",
+  "prompt": "create the greeting file",
+  "steps": [
+    { "tool": "write", "args": { "path": "greeting.md", "content": "hello from the eval harness" } },
+    { "text": "created greeting.md" }
+  ],
+  "expect_tools": ["write"],
+  "expect_final_contains": "created greeting.md",
+  "expect_no_denials": true
+}

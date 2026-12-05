@@ -1,0 +1,12 @@
+{
+  "name": "read-grep-then-answer",
+  "prompt": "find where main is defined",
+  "steps": [
+    { "tool": "glob", "args": { "pattern": "**/*.go" } },
+    { "tool": "grep", "args": { "pattern": "func main" } },
+    { "text": "main lives in cmd/main.go per the grep results." }
+  ],
+  "expect_tools": ["glob", "grep"],
+  "expect_final_contains": "cmd/main.go",
+  "expect_no_denials": true
+}

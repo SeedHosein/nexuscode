@@ -1,0 +1,92 @@
+package tools
+
+// bash (FR-3.1): shell execution with timeout, 24 KB output cap and optional
+// OS-sandbox wrapping (FR-8.5: macOS Seatbelt / Linux Bubblewrap).
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"runtime"
+	"strings"
+	"time"
+)
+
+type bashTool struct{ env *Env }
+
+func (t bashTool) Name() string { return "bash" }
+func (t bashTool) Op() string   { return "bash" }
+func (t bashTool) Schema() string {
+	return `bash(command, [timeout_ms]) — run a shell command in the workspace; stdout/stderr capped at 24,000 chars`
+}
+
+func (t bashTool) Exec(ctx context.Context, args map[string]any, _ func(string)) (string, error) {
+	command := ArgsString(args, "command")
+	if strings.TrimSpace(command) == "" {
+		return "", fmt.Errorf("command is required")
+	}
+	timeout := 120 * time.Second
+	if ms, ok := ArgsInt(args, "timeout_ms"); ok && ms > 0 {
+		timeout = time.Duration(ms) * time.Millisecond
+	}
+	cctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	shell, shellArg := "/bin/sh", "-c"
+	if runtime.GOOS == "windows" {
+		shell, shellArg = "cmd", "/C"
+	}
+	cmdArgs := append(sandboxPrefix(t.env.Sandbox), shell, shellArg, command)
+	cmd := exec.CommandContext(cctx, cmdArgs[0], cmdArgs[1:]...)
+	cmd.Dir = t.env.Root
+	cmd.Env = os.Environ()
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &out
+	runErr := cmd.Run()
+	res := out.String()
+	if len(res) > OutCap {
+		res = res[:OutCap] + fmt.Sprintf("\n… (truncated at %d chars)", OutCap)
+	}
+	if cctx.Err() == context.DeadlineExceeded {
+		res += fmt.Sprintf("\n[command timed out after %s]", timeout)
+	} else if runErr != nil {
+		if exit, ok := exitCode(runErr); ok {
+			res += fmt.Sprintf("\n[exit %d]", exit)
+		} else {
+			res += "\n[error: " + runErr.Error() + "]"
+		}
+	}
+	return t.env.Redact(res), nil
+}
+
+func exitCode(err error) (int, bool) {
+	if ee, ok := err.(*exec.ExitError); ok {
+		return ee.ExitCode(), true
+	}
+	return 0, false
+}
+
+// sandboxPrefix wraps the command in an OS sandbox profile when configured.
+// Unconfigured platforms run unsandboxed (the doctor reports this).
+func sandboxPrefix(s SandboxCfg) []string {
+	if !s.Enabled {
+		return nil
+	}
+	switch s.Profile {
+	case "seatbelt", "sandbox-exec":
+		if runtime.GOOS == "darwin" {
+			return []string{"sandbox-exec", "-p",
+				`(version 1) (allow default) (deny file-write* (subpath (string-append (param "DARWIN_USER_DIR") "")))`}
+		}
+	case "bubblewrap", "bwrap":
+		if runtime.GOOS == "linux" {
+			if _, err := exec.LookPath("bwrap"); err == nil {
+				return []string{"bwrap", "--dev-bind", "/", "/", "--tmpfs", "/tmp", "--ro-bind", "/nix", "/nix"}
+			}
+		}
+	}
+	return nil // fall back silently; doctor surfaces the warning
+}

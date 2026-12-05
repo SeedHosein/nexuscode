@@ -1,0 +1,8 @@
+{
+  "provider": "mock",
+  "providers": {
+    "mock": { "type": "mock" }
+  },
+  "permission": "default",
+  "git_snapshots": true
+}

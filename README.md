@@ -1,0 +1,83 @@
+# nexuscode
+
+**nexuscode** is a portable, single-binary, plugin-extensible AI coding agent that runs in the terminal and behind headless protocol surfaces. One static Go binary embeds the engine, tools, registries and TUI; all model inference, MCP servers, LSP servers, plugin tools and browsers are external processes or endpoints the binary orchestrates. The core is dependency-free and plugin-agnostic: any optional capability lives inside a plugin and disappears when the plugin is removed.
+
+This tree implements the unified SRS through **v1.6**: every shipped subsystem (v1.0 → v1.5) plus the proposed v1.6 items that were tractable without external dependencies (see `docs/reference-coverage.md` for the requirement-by-requirement status).
+
+## Highlights
+
+- **Agentic engine** (FR-1): provider-neutral `<tool>{…}</tool>` text protocol, JSON-Schema validated arguments, hook chain, token accounting, prompt-cache-stable system prompt, request budgets.
+- **Five modes + agents + skills** (FR-2/10): planner/agent/architect/coder/ask, 8 built-in agents, markdown-defined agents/skills/modes with shadowing, inheritance and `{{placeholder}}` skill args.
+- **Tool subsystem** (FR-3): bash, read/write/edit, gitignore-aware glob/grep/list, fetch, web_search, LSP bridge, todo_write, apply_patch (multi-file unified diff), memory, plugin/MCP bridges.
+- **Providers** (FR-4): openai, anthropic, gemini, openai/anthropic-compatible, offline mock — SSE streaming, retry/backoff, live model discovery, failover chains, proxy env support, key resolution env → `<NAME>_FILE` → credential store.
+- **Context management** (FR-5): auto-compaction with token-aware sizing against the model context window, hierarchical era digests, durable MEMORY.md, history capped at 60 messages, full transcript always on disk.
+- **Sessions** (FR-6): durable JSON store with index.json, fork/tag/pin/search/export/import/reindex, per-session JSONL journal, `/rewind`.
+- **Orchestration** (FR-7): plan → 1–8 parallel subagents (isolated tool environments, per-subtask provider/model, path-scoped writes) → mandatory reviewer verdict gate → fix loop; fixed `team` runs; dynamic replan; shared scratchpad.
+- **Safety** (FR-8): six permission modes, last-match-wins glob rules, protected paths, OS sandbox profiles (Seatbelt/Bubblewrap), secret redaction, deny-by-ask in non-interactive runs.
+- **Snapshots** (FR-9): portable before/after snapshots powering undo/redo, and git-native snapshots — real blob/tree/commit objects written with stdlib zlib+sha1 under `refs/nexuscode/auto`.
+- **Extensions** (FR-11/12): MCP client (stdio + remote HTTP/SSE, OAuth 2.0 incl. PKCE, allowlists, spawn hardening), plugin hubs with sha256-verified manifests, ed25519 signing/pinning, executable plugin tools over JSON-stdio, self-contained lifecycle (install/remove hooks leave no trace).
+- **Surfaces** (FR-13/14/15): 26-command CLI, classic REPL + fullscreen v2 TUI (sidebar panels, menu overlay, background model discovery), HTTP API with SSE + Basic auth/CORS + first-party dashboard + remote runner, ACP over ndjson stdio, headless `--json` / `--stream-json` / `--json-schema`.
+- **Ops** (FR-16–20): lifecycle hooks (8 points), layered config with typed `set` and hints, opt-in telemetry honoring `DO_NOT_TRACK`, stats + cost analytics, doctor, first-run wizard, golden-session eval harness, 11-platform release pipeline.
+
+## Quickstart
+
+```bash
+# build (Go ≥ 1.27, standard library only)
+go build -trimpath -ldflags "-s -w" -o nexuscode .
+
+# interactive TUI (classic REPL; /tui fullscreen for v2)
+./nexuscode
+
+# one-shot run against the offline mock provider
+./nexuscode run --provider mock "create hello.txt with a greeting"
+
+# structured output
+./nexuscode run --json-schema '{"type":"object","properties":{"title":{"type":"string"}}}' \
+  "return a JSON object with a title"
+
+# multi-agent orchestration with the reviewer gate
+./nexuscode orchestrate --reviewer review "refactor the auth module"
+
+# headless HTTP API with SSE (dashboard at /)
+./nexuscode serve --port 8787
+
+# Agent Client Protocol for editor integrations
+./nexuscode acp
+```
+
+A minimal project config (`.nexuscode/config.json`):
+
+```json
+{
+  "provider": "openai",
+  "providers": {
+    "openai": { "type": "openai", "model": "gpt-4o-mini", "api_key_env": "OPENAI_API_KEY" }
+  },
+  "permission": "default",
+  "git_snapshots": true
+}
+```
+
+See `examples/config.full.json` for every section (MCP servers, hooks, LSP, hubs, pricing, sandbox, …).
+
+## Workspace layout
+
+| Directory | Purpose | Committed |
+|---|---|---|
+| `.nexuscode/` | portable: config.json, agents/, skills/, modes/, plugins/ | yes |
+| `.nexuscode.hiden/` | machine-local: snapshots/, history/, scratch/ | no (gitignored) |
+| `~/.config/nexuscode/` | global agents/skills/plugins + config.json | — |
+| `~/.local/share/nexuscode/` | sessions store, index.json, credentials, telemetry | — |
+
+## Development
+
+```bash
+go test ./internal/...        # 16 suites, 90 test functions
+go vet ./... && gofmt -l .
+./nexuscode eval run evals    # golden-session regression harness
+./nexuscode doctor            # config / connectivity / proxy / plugin report
+```
+
+Docs: [docs/architecture.md](docs/architecture.md) · [docs/roadmap.md](docs/roadmap.md) · [docs/reference-coverage.md](docs/reference-coverage.md)
+
+Module: `github.com/SeedHosein/nexuscode` — standard library only, CGO off, identical behavior across the 11 release targets.

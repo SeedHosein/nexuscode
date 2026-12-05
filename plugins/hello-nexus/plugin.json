@@ -1,0 +1,23 @@
+{
+  "name": "hello-nexus",
+  "version": "1.0.0",
+  "description": "Self-contained demo plugin: an executable tool, one agent, one skill and a /greet command",
+  "tools": [
+    {
+      "name": "echo",
+      "description": "demo JSON-stdio plugin tool",
+      "bin": "bin/tool.sh",
+      "schema": "echo(...tokens) \u2014 joins tokens and echoes them back through the plugin protocol"
+    }
+  ],
+  "hooks": {
+    "install": "echo 'hello-nexus installed'",
+    "remove": "echo 'hello-nexus removed; leaving no trace'"
+  },
+  "checksums": {
+    "bin/tool.sh": "278906e0fef442ab7e26ff8ccebc71f30be05a1cb025586d44277fe501aec45a",
+    "agents/greeter.md": "771dc840ae608eb32456102abbab430ab89d010bf63dcfef81e5585a8bbe3713",
+    "skills/plugin-demo.md": "4c50e5ea5580e897a15d2a64bb13948b774b0588fd14b69cd73b267234eb68a2",
+    "commands/greet.md": "058852a93d5291faf466b498d7972a8f17385cabddfcf44706e03efd8053f045"
+  }
+}
