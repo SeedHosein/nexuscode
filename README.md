@@ -4,6 +4,28 @@
 
 This tree implements the unified SRS through **v1.6**: every shipped subsystem (v1.0 → v1.5) plus the proposed v1.6 items that were tractable without external dependencies (see `docs/reference-coverage.md` for the requirement-by-requirement status).
 
+## Install
+
+Installers check prerequisites first and fail with readable, actionable errors; on success the binary lands in a directory on your `PATH` and its SHA-256 checksum is verified against the release `SHA256SUMS`.
+
+```sh
+# macOS / Linux / FreeBSD / OpenBSD
+curl -fsSL https://raw.githubusercontent.com/SeedHosein/nexuscode/main/install.sh | sh
+
+# Windows 10+ (cmd.exe or PowerShell)
+curl -fsSL https://raw.githubusercontent.com/SeedHosein/nexuscode/main/install.cmd -o install.cmd && install.cmd
+```
+
+Optional UI surfaces install the binary first, then register the UI (`nexuscode installui <kind>`):
+
+| Script | What it does |
+|---|---|
+| `install-web.sh` / `install-web.cmd` | base install + `installui web` → launch with `nexuscode web` |
+| `install-gui.sh` / `install-gui.cmd` | base install + `installui gui` → launch with `nexuscode gui` |
+| `install-all.sh` / `install-all.cmd` | base install + both web and GUI |
+
+Prerequisites: POSIX `sh` + `curl`/`wget` (macOS/Linux scripts) or PowerShell (Windows scripts) — everything else is checked at runtime. Overrides: `NEXUSCODE_VERSION` (pin a tag), `NEXUSCODE_INSTALL_DIR` / `--dir` (default `~/.local/bin` on unix, `%LOCALAPPDATA%\Programs\nexuscode` on Windows), and `NEXUSCODE_REPO`. Build from source instead: `go build -trimpath -ldflags "-s -w" -o nexuscode .` (Go ≥ 1.27, no third-party modules).
+
 ## Highlights
 
 - **Agentic engine** (FR-1): provider-neutral `<tool>{…}</tool>` text protocol, JSON-Schema validated arguments, hook chain, token accounting, prompt-cache-stable system prompt (+ Anthropic `cache_control` with cache-hit usage), request budgets.

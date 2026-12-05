@@ -32,6 +32,15 @@
   </p>
 </section>
 
+<h2 id="install">Install</h2>
+<p>One-liners that check prerequisites, verify the SHA-256 checksum and put the binary on your <code>PATH</code> — with readable, actionable errors when something is missing:</p>
+<pre><code># macOS / Linux / FreeBSD / OpenBSD
+curl -fsSL https://raw.githubusercontent.com/SeedHosein/nexuscode/main/install.sh | sh
+
+# Windows 10+ (cmd.exe)
+curl -fsSL https://raw.githubusercontent.com/SeedHosein/nexuscode/main/install.cmd -o install.cmd &amp;&amp; install.cmd</code></pre>
+<p>Optional UI surfaces chain the base install and register themselves (<code>nexuscode installui web|gui</code>): <code>install-web.sh</code>, <code>install-gui.sh</code>, <code>install-all.sh</code> — or the <code>.cmd</code> twins on Windows.</p>
+
 <h2 id="four-uis">Four UI surfaces</h2>
 <p>Two of them are built-in defaults, always present; the other two are optional surfaces that install and uninstall cleanly (a self-contained UI leaves no trace):</p>
 <div class="grid">
