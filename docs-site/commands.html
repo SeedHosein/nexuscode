@@ -66,8 +66,47 @@ the source of truth is <code>internal/tui/tui.go</code> (slash suite),
 <p>Run from any shell. <code>nexuscode ?</code>, <code>nexuscode help</code>,
 <code>nexuscode --help</code> and <code>nexuscode -h</code> all print the usage
 text; <code>nexuscode version</code>, <code>--version</code>, <code>-v</code>
-print the build. A bare prompt (<code>nexuscode "fix the failing test"</code>)
-falls through to <code>run</code>.</p>
+print the build. The table below is the complete dispatch index — every command
+the binary accepts, with its aliases. A bare prompt
+(<code>nexuscode "fix the failing test"</code>) falls through to <code>run</code>.</p>
+
+<h3>Complete command index</h3>
+<table>
+<tr><th>Command</th><th>Aliases</th><th>Purpose · subcommands · flags</th></tr>
+<tr><td><em>(no command)</em></td><td>—</td><td>interactive TUI (built-in default)</td></tr>
+<tr><td><code>tui</code></td><td>—</td><td>interactive TUI; <code>--agent --mode --c/--continue --session --fullscreen --no-session --max-steps</code></td></tr>
+<tr><td><code>run</code></td><td>bare prompt</td><td>one-shot agentic run — see the flag table below</td></tr>
+<tr><td><code>ask</code></td><td>—</td><td>read-only run (same flags as <code>run</code>)</td></tr>
+<tr><td><code>orchestrate</code></td><td>—</td><td>plan → parallel subagents → review gate → fix loop; <code>--reviewer</code> (default review), <code>--max-iters</code> (2), <code>--max-subtasks</code> (6, 1–8), <code>--no-replan</code></td></tr>
+<tr><td><code>team</code></td><td>—</td><td>fixed parallel team + single review; <code>--reviewer</code> (default architect), <code>--agents</code> (planner,coder,review)</td></tr>
+<tr><td><code>agent</code></td><td><code>agents</code></td><td>list | add | show | remove | edit</td></tr>
+<tr><td><code>skill</code></td><td><code>skills</code></td><td>list | add | show | remove</td></tr>
+<tr><td><code>mcp</code></td><td>—</td><td>add | list | remove | tools | call | auth</td></tr>
+<tr><td><code>serve</code></td><td>—</td><td>headless HTTP API + SSE; <code>--port</code> (8787), <code>--hostname</code>, <code>--cors</code>, <code>--runner</code></td></tr>
+<tr><td><code>acp</code></td><td>—</td><td>Agent Client Protocol over ndjson stdio</td></tr>
+<tr><td><code>plugin</code></td><td>—</td><td>search | info | install | enable | disable | remove | outdated | update | call</td></tr>
+<tr><td><code>market</code></td><td>—</td><td>list | install</td></tr>
+<tr><td><code>auth</code></td><td>—</td><td>login | list | logout</td></tr>
+<tr><td><code>stats</code></td><td>—</td><td>30-day usage report</td></tr>
+<tr><td><code>worktree</code></td><td>—</td><td>add | list | remove</td></tr>
+<tr><td><code>session</code></td><td><code>sessions</code></td><td>list | show | continue | fork | rename | tag | pin | delete | export | search | import | reindex</td></tr>
+<tr><td><code>config</code></td><td>—</td><td>show | path | set | init</td></tr>
+<tr><td><code>provider</code></td><td><code>providers</code></td><td>list | test | models [name]</td></tr>
+<tr><td><code>model</code></td><td><code>models</code></td><td>list</td></tr>
+<tr><td><code>undo</code></td><td>—</td><td>undo [id|list] — restore a snapshot</td></tr>
+<tr><td><code>redo</code></td><td>—</td><td>redo the last undone snapshot</td></tr>
+<tr><td><code>snapshot</code></td><td>—</td><td>snapshot &lt;files…&gt; | snapshot timeline</td></tr>
+<tr><td><code>init</code></td><td>—</td><td>scaffold a workspace; <code>--template name</code> installs a curated pack</td></tr>
+<tr><td><code>doctor</code></td><td>—</td><td>connectivity &amp; config diagnostics</td></tr>
+<tr><td><code>eval</code></td><td>—</td><td>run | report [path] (fixture directory, default <code>evals</code>)</td></tr>
+<tr><td><code>installui</code></td><td>—</td><td>installui web|gui — install an optional UI surface</td></tr>
+<tr><td><code>uninstallui</code></td><td>—</td><td>uninstallui web|gui — remove it (no trace left)</td></tr>
+<tr><td><code>ui</code></td><td>—</td><td>show the four-UI status</td></tr>
+<tr><td><code>web</code></td><td>—</td><td>launch the installed web UI; <code>--port --hostname --cors --open|--no-browser</code></td></tr>
+<tr><td><code>gui</code></td><td>—</td><td>launch the installed GUI; <code>--port --no-browser</code></td></tr>
+<tr><td><code>version</code></td><td><code>--version</code>, <code>-v</code></td><td>build info (version, OS/arch, Go runtime)</td></tr>
+<tr><td><code>help</code></td><td><code>--help</code>, <code>-h</code>, <code>?</code></td><td>print the usage text</td></tr>
+</table>
 
 <h3>Interactive surfaces</h3>
 <pre><code>nexuscode                                interactive TUI (built-in default)
@@ -169,6 +208,26 @@ The same endpoints back the dashboard when served by
 <code>GET /api/skills</code>, <code>POST /api/run</code> (SSE stream of typed
 events). The installed web UI may be edited in place —
 <code>serve</code> prefers an installed copy over its embedded page.</p>
+
+<h2 id="env">Environment variables</h2>
+<p>Every variable the binary and installers actually read (source of truth:
+<code>os.Getenv</code> call sites and <code>internal/config</code>).</p>
+<table>
+<tr><th>Variable</th><th>Effect</th></tr>
+<tr><td><code>NEXUSCODE_CONFIG</code></td><td>extra config file applied as the last step of the chain: defaults → global file → project file → <code>$NEXUSCODE_CONFIG</code> → env vars</td></tr>
+<tr><td><code>NEXUSCODE_PROVIDER</code> / <code>NEXUSCODE_MODEL</code> / <code>NEXUSCODE_PERMISSION</code></td><td>env-level overrides of the matching config keys</td></tr>
+<tr><td><code>NEXUSCODE_MAX_STEPS</code></td><td>default cap for the agent loop steps</td></tr>
+<tr><td><code>NEXUSCODE_DISABLE_AUTOCOMPACT</code></td><td>turn off automatic context compaction</td></tr>
+<tr><td><code>NEXUSCODE_DATA_DIR</code></td><td>override the data directory (sessions, snapshots; default <code>~/.local/share/nexuscode</code>)</td></tr>
+<tr><td><code>NEXUSCODE_PLUGIN_HUB</code></td><td>override the plugin hub URL</td></tr>
+<tr><td><code>NEXUSCODE_DESKTOP_DIR</code></td><td>override where the GUI desktop launcher is written</td></tr>
+<tr><td><code>XDG_CONFIG_HOME</code></td><td>base for the global config (<code>~/.config/nexuscode/</code>)</td></tr>
+<tr><td><code>&lt;PROVIDER&gt;_API_KEY</code></td><td>provider credentials resolve in order: env var → <code>&lt;PROVIDER&gt;_API_KEY_FILE</code> → credential store</td></tr>
+<tr><td><code>HTTP_PROXY</code> / <code>HTTPS_PROXY</code> / <code>ALL_PROXY</code></td><td>outbound proxy support for provider and HTTP clients</td></tr>
+<tr><td><code>NO_COLOR</code></td><td>disable ANSI colors in the TUIs</td></tr>
+<tr><td><code>DO_NOT_TRACK</code> = 1 / <code>NEXUSCODE_ENABLE_TELEMETRY</code> = 1</td><td>telemetry is off unless explicitly enabled; <code>DO_NOT_TRACK=1</code> always wins</td></tr>
+<tr><td><code>NEXUSCODE_VERSION</code> / <code>NEXUSCODE_INSTALL_DIR</code> / <code>NEXUSCODE_REPO</code> / <code>NEXUSCODE_INSTALL_BASE</code></td><td>installer overrides: pin a tag, choose the install dir, change the GitHub slug, change where the base installer is fetched from</td></tr>
+</table>
 
 <h2 id="installers">Installers: cmd vs PowerShell vs sh</h2>
 <table>

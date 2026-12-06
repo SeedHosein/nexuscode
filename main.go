@@ -116,7 +116,7 @@ Usage:
   nexuscode snapshot <files…> | snapshot timeline | undo [id|list] | redo
   nexuscode serve | acp | stats | worktree add|list|remove | config show|path|set|init
   nexuscode provider list|test|models [name] | model list | auth login|list|logout
-  nexuscode init [--template name] | doctor | eval run <fixture> | version | help
+  nexuscode init [--template name] | doctor | eval run <fixture> | version | help | ?
 `
 
 func fail(err error) int {
