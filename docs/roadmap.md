@@ -9,7 +9,7 @@ v1.3 — empty-prompt/response handling, failover groundwork, proxy support in e
 v1.4 — full session management suite (search/export/tag/pin/verbose lists, partitioned cross-project visibility), `session reindex`, TUI command parity.
 v1.5 — executable plugin tools over JSON-stdio with lazy builds and collision-safe naming, plugin lifecycle hooks (install/remove leave no trace), `plugin call` passthrough, flagship self-contained hub plugin concept (agent-browser pattern: own WebSocket/CDP client, a11y snapshots, one CLI dialect shared by binary/tool/`plugin call`).
 
-## v1.6 (this tree implements the unified SRS; status of the proposed set)
+## v1.6 (this tree implements the full spec; status of the proposed set)
 
 | Area | Item | Status |
 |---|---|---|

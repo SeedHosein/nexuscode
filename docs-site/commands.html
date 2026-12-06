@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nexuscode — command guide</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><span class="brand">nexuscode</span>
+<nav><a href="index.html">Overview</a><a href="commands.html" class="active">Commands</a><a href="cli.html">CLI</a><a href="config.html">Configuration</a><a href="architecture.html">Architecture</a><a href="coverage.html">Coverage</a><a href="roadmap.html">Roadmap</a></nav>
+</header>
+<main>
+<h1>Command guide</h1>
+<p>Every way to drive nexuscode: the external CLI commands and their flags, the
+interactive slash-command suite, the shell and file prefixes, and the keyboard
+shortcuts of each UI surface. All of it is implemented in the shipped binary —
+the source of truth is <code>internal/tui/tui.go</code> (slash suite),
+<code>internal/tui/fullscreen.go</code> (fullscreen keys) and
+<code>main.go</code> (CLI dispatch).</p>
+
+<h2 id="input">How the interactive input is dispatched</h2>
+<p>In both the classic REPL and the fullscreen TUI, each input line is routed by prefix:</p>
+<table>
+<tr><th>Input</th><th>Behavior</th></tr>
+<tr><td><code>plain text</code></td><td>one agentic turn, streamed token by token; <code>@path/file.go</code> mentions are rewritten to absolute paths before the model sees them</td></tr>
+<tr><td><code>!cmd</code></td><td>shell passthrough — runs the rest of the line in your shell and prints combined output + exit status</td></tr>
+<tr><td><code>/command</code></td><td>built-in slash suite (below); unknown names fall back to installed plugin commands, then error with a hint</td></tr>
+<tr><td><code>y</code> / <code>Enter</code> at a permission ask</td><td>only <code>y</code>/<code>yes</code> approves the pending tool call, anything else denies (<code>[y/N]</code>)</td></tr>
+</table>
+
+<h2 id="slash">Slash commands (interactive TUIs)</h2>
+<p>Type <code>/help</code> in any interactive session to print this list from the binary itself.</p>
+<table>
+<tr><th>Command</th><th>What it does</th></tr>
+<tr><td><code>/help</code></td><td>print the command list</td></tr>
+<tr><td><code>/quit</code>, <code>/exit</code>, <code>/q</code></td><td>leave the session</td></tr>
+<tr><td><code>/clear</code></td><td>clear the terminal (ANSI 2J)</td></tr>
+<tr><td><code>/agent [name]</code></td><td>list agent personas, or switch to one (unknown names are rejected)</td></tr>
+<tr><td><code>/mode [name]</code></td><td>show modes (planner · agent · architect · coder · ask + custom) or switch</td></tr>
+<tr><td><code>/provider [name]</code></td><td>list configured providers or switch the session provider</td></tr>
+<tr><td><code>/model [name]</code></td><td>show the current model or switch it</td></tr>
+<tr><td><code>/set key=value</code></td><td>persist a config key to <code>.nexuscode/config.json</code></td></tr>
+<tr><td><code>/cost [n]</code></td><td>token totals and per-turn cost breakdown for the session</td></tr>
+<tr><td><code>/stats</code></td><td>30-day usage report</td></tr>
+<tr><td><code>/retry</code></td><td>re-run the last prompt</td></tr>
+<tr><td><code>/copy</code></td><td>copy the last assistant response to the clipboard (OSC 52, no external tools)</td></tr>
+<tr><td><code>/export [path]</code></td><td>export the transcript as Markdown (default <code>&lt;session-id&gt;.md</code>)</td></tr>
+<tr><td><code>/fork [n]</code></td><td>branch the session after its first <code>n</code> messages</td></tr>
+<tr><td><code>/rewind n</code></td><td>trim the session to the first <code>n</code> messages (a backup is kept next to the session file)</td></tr>
+<tr><td><code>/sessions [--all] [-v]</code></td><td>list this project's sessions (<code>--all</code> every project, <code>-v</code> provider/model/tags/tokens)</td></tr>
+<tr><td><code>/tag &lt;id&gt; [+|-]tag</code></td><td>add or remove session tags</td></tr>
+<tr><td><code>/pin [id]</code></td><td>toggle a session's pin (pinned sessions sort first)</td></tr>
+<tr><td><code>/delete &lt;id&gt;</code></td><td>delete a session — refuses to delete the active one</td></tr>
+<tr><td><code>/history [n]</code></td><td>recent prompts (❯) and commands (⌘) of the session</td></tr>
+<tr><td><code>/memory [add &lt;fact&gt;]</code></td><td>show <code>MEMORY.md</code>, or append a fact that is injected into every future run</td></tr>
+<tr><td><code>/orchestrate "task" [--reviewer name]</code></td><td>plan → parallel subagents → review gate → fix loop</td></tr>
+<tr><td><code>/fix &lt;instruction&gt;</code></td><td>run another fix round until the reviewer approves</td></tr>
+<tr><td><code>/doctor</code></td><td>diagnostics (provider connectivity, config)</td></tr>
+<tr><td><code>/tui fullscreen</code></td><td>switch to the fullscreen UI</td></tr>
+<tr><td><code>/browse &lt;args…&gt;</code></td><td>run the installed <code>browse</code> plugin command as a prompt</td></tr>
+<tr><td><code>/sidebar</code>, <code>/menu</code></td><td>hint in the REPL — the panels live in fullscreen (Ctrl+B / Ctrl+O)</td></tr>
+<tr><td>plugin commands</td><td>any <code>commands/&lt;name&gt;.md</code> file inside an installed plugin becomes <code>/&lt;name&gt;</code>; <code>$ARGS</code> in the body is replaced with everything after the command</td></tr>
+</table>
+
+<h2 id="cli">External commands (the CLI)</h2>
+<p>Run from any shell. <code>nexuscode ?</code>, <code>nexuscode help</code>,
+<code>nexuscode --help</code> and <code>nexuscode -h</code> all print the usage
+text; <code>nexuscode version</code>, <code>--version</code>, <code>-v</code>
+print the build. A bare prompt (<code>nexuscode "fix the failing test"</code>)
+falls through to <code>run</code>.</p>
+
+<h3>Interactive surfaces</h3>
+<pre><code>nexuscode                                interactive TUI (built-in default)
+nexuscode tui [flags]                    interactive TUI, explicit
+nexuscode tui --fullscreen               fullscreen TUI
+nexuscode installui web|gui              install an optional UI surface
+nexuscode uninstallui web|gui            uninstall it (no trace left)
+nexuscode ui                             show the four-UI status
+nexuscode web [--port p] [--hostname h] [--cors] [--open|--no-browser]
+nexuscode gui [--port p] [--no-browser]</code></pre>
+<p><code>tui</code> flags: <code>--agent</code>, <code>--mode</code>,
+<code>--c</code>/<code>--continue</code> (resume latest),
+<code>--session id</code>, <code>--fullscreen</code>,
+<code>--no-session</code>, <code>--max-steps n</code>.</p>
+
+<h3>One-shot runs</h3>
+<pre><code>nexuscode run [flags] "prompt"           one-shot agentic run
+nexuscode ask [flags] "question"         read-only run
+nexuscode orchestrate [flags] "task"     plan → parallel agents → review → fix loop
+nexuscode team [flags] "task"            fixed parallel team + single review</code></pre>
+<table>
+<tr><th>Flag</th><th>Effect</th></tr>
+<tr><td><code>--mode</code></td><td>planner | agent | architect | coder | ask (invalid falls back to coder)</td></tr>
+<tr><td><code>--agent</code></td><td>agent persona (built-in or markdown-defined)</td></tr>
+<tr><td><code>--provider</code> / <code>--model m[/model]</code></td><td>provider + model selection, shorthand supported</td></tr>
+<tr><td><code>--permission</code></td><td>default | acceptEdits | plan | auto | dontAsk | bypassPermissions</td></tr>
+<tr><td><code>--json</code> / <code>--stream-json</code></td><td>one structured result / typed event stream</td></tr>
+<tr><td><code>--json-schema</code></td><td>validate the final output against a draft-07 subset schema (inline or <code>@file</code>), bounded retry on failure</td></tr>
+<tr><td><code>--attach a.png,notes.md</code></td><td>attach files to the prompt (text inlined, images noted as path references)</td></tr>
+<tr><td><code>-y</code></td><td>auto-approve permission asks in headless runs</td></tr>
+<tr><td><code>--max-steps</code> / <code>--max-turns</code></td><td>loop bound (config default 25)</td></tr>
+<tr><td><code>--max-cost</code> / <code>--max-requests</code></td><td>abort when estimated spend / request count crosses the limit</td></tr>
+<tr><td><code>--session id</code> / <code>-c</code> / <code>--no-session</code></td><td>resume exact / resume latest / ephemeral</td></tr>
+<tr><td><code>--system-prompt(-file)</code> / <code>--append-system-prompt(-file)</code></td><td>replace / append the composed prompt</td></tr>
+<tr><td><code>--worktree name</code> / <code>-w name</code></td><td>run inside a linked git worktree</td></tr>
+</table>
+
+<h3>Registries, plugins, marketplace</h3>
+<pre><code>nexuscode agent list|add|show|remove|edit
+nexuscode skill list|add|show|remove
+nexuscode mcp add|list|remove|tools|call|auth
+nexuscode plugin search|info|install|enable|disable|remove|outdated|update|call
+nexuscode market list|install</code></pre>
+<p>Agents and skills are markdown + frontmatter under <code>.nexuscode/</code>
+(project) or <code>~/.config/nexuscode/</code> (global); project shadows global
+shadows built-in. <code>nexuscode plugin install name@v1.2.0</code> pins a
+version; <code>nexuscode plugin call plugin tool args…</code> shells through to
+a plugin tool.</p>
+
+<h3>Sessions, snapshots, undo</h3>
+<pre><code>nexuscode session list [--all] [-v] | show | continue | fork | rename | tag | pin | delete | export | search | import | reindex
+nexuscode snapshot &lt;files…&gt; | snapshot timeline
+nexuscode undo [id|list] | redo
+nexuscode worktree add|list|remove</code></pre>
+
+<h3>Operations</h3>
+<pre><code>nexuscode serve [--port p] [--hostname h] [--cors] [--runner]
+nexuscode acp                            # Agent Client Protocol over ndjson stdio
+nexuscode config show|path|set|init
+nexuscode provider list|test|models [name] | model list
+nexuscode auth login|list|logout
+nexuscode stats | init [--template name] | doctor | eval run &lt;fixture&gt; | version | help</code></pre>
+<p><code>serve</code> flags: <code>--port</code> (default 8787),
+<code>--hostname</code>, <code>--cors</code>, <code>--runner</code> (remote
+runner job queue: worktree per job, webhooks on completion).</p>
+
+<h2 id="fullscreen">Fullscreen TUI shortcuts</h2>
+<p>Enter with <code>nexuscode tui --fullscreen</code> (or <code>/tui fullscreen</code>
+inside a session). Without a terminal it degrades to the classic REPL.</p>
+<table>
+<tr><th>Key</th><th>Effect</th></tr>
+<tr><td><code>Ctrl+C</code></td><td>quit the session</td></tr>
+<tr><td><code>Ctrl+B</code></td><td>toggle the sidebar with the seven panels: SESSIONS / PROVIDERS / MODELS / AGENTS / SKILLS / PLUGINS / FILES</td></tr>
+<tr><td><code>Ctrl+O</code></td><td>two-level menu overlay (sessions · providers · models · agents · skills · config · plugins · stats); Enter activates, choosing a category jumps to its panel</td></tr>
+<tr><td><code>←</code> / <code>→</code></td><td>previous / next sidebar panel</td></tr>
+<tr><td><code>↑</code> / <code>↓</code></td><td>input history; in the menu overlay they move the selection</td></tr>
+<tr><td><code>Enter</code></td><td>submit the input, or activate the highlighted sidebar row when the input is empty</td></tr>
+<tr><td><code>Backspace</code></td><td>edit the input line</td></tr>
+<tr><td>any text, <code>/commands</code>, <code>!shell</code></td><td>same dispatch as the classic REPL, streamed into the chat pane</td></tr>
+</table>
+<p>What an <code>Enter</code> on a sidebar row does per panel: SESSIONS resumes
+that session, AGENTS switches persona, PROVIDERS switches provider and reloads
+the model list, MODELS switches model, PLUGINS toggles enabled/disabled, FILES
+inserts <code>@path</code> into the input, SKILLS inserts a skill-use hint.
+The status bar shows session id · provider/model · agent · token count.</p>
+
+<h2 id="webgui">Web UI &amp; GUI</h2>
+<p>The installable dashboard (<code>nexuscode installui web</code>, then
+<code>nexuscode web</code>) and the GUI window (<code>nexuscode installui gui</code>,
+then <code>nexuscode gui</code> — needs a Chromium-family browser, otherwise it
+falls back to the default browser) render the same cards: <strong>Health</strong>
+(JSON health snapshot), <strong>Sessions</strong> (this project, newest 20),
+<strong>Agents &amp; Skills</strong>, and <strong>Quick run</strong> — a prompt
+box that streams the run over SSE into the output pane. The surfaces are
+click-driven by design; there are no global keyboard shortcuts to memorize.
+The same endpoints back the dashboard when served by
+<code>nexuscode serve</code>: <code>GET /api/health</code>,
+<code>GET /api/sessions</code>, <code>GET /api/agents</code>,
+<code>GET /api/skills</code>, <code>POST /api/run</code> (SSE stream of typed
+events). The installed web UI may be edited in place —
+<code>serve</code> prefers an installed copy over its embedded page.</p>
+
+<h2 id="installers">Installers: cmd vs PowerShell vs sh</h2>
+<table>
+<tr><th>Your shell</th><th>File</th><th>One-liner</th></tr>
+<tr><td>Windows CMD</td><td><code>install.cmd</code></td><td><code>curl -fsSL https://raw.githubusercontent.com/SeedHosein/nexuscode/main/install.cmd -o install.cmd &amp;&amp; install.cmd</code></td></tr>
+<tr><td>Windows PowerShell</td><td><code>install.ps1</code></td><td><code>curl.exe -fsSL https://raw.githubusercontent.com/SeedHosein/nexuscode/main/install.ps1 -o install.ps1; powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1</code></td></tr>
+<tr><td>POSIX sh</td><td><code>install.sh</code></td><td><code>curl -fsSL https://raw.githubusercontent.com/SeedHosein/nexuscode/main/install.sh | sh</code></td></tr>
+</table>
+<p>UI chainers exist per shell as well: <code>install-web.*</code>,
+<code>install-gui.*</code>, <code>install-all.*</code> (cmd / ps1 / sh). The
+<code>.cmd</code> files are pure cmd.exe (curl.exe + certutil.exe, both built
+into Windows 10 1803+); the <code>.ps1</code> files are pure PowerShell
+(Invoke-WebRequest + Get-FileHash + a proper user-PATH write). Environment
+overrides for every installer: <code>NEXUSCODE_VERSION</code>,
+<code>NEXUSCODE_INSTALL_DIR</code>, <code>NEXUSCODE_REPO</code>,
+<code>NEXUSCODE_INSTALL_BASE</code>.</p>
+</main>
+<footer class="site">nexuscode v1.6 · <a href="index.html">overview</a></footer>
+</body>
+</html>

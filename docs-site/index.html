@@ -12,10 +12,10 @@
   <span class="brand">nexuscode</span>
   <nav>
     <a href="index.html" class="active">Overview</a>
-    <a href="cli.html">CLI</a>
+    <a href="commands.html">Commands</a><a href="cli.html">CLI</a>
     <a href="config.html">Configuration</a>
     <a href="architecture.html">Architecture</a>
-    <a href="coverage.html">SRS coverage</a>
+    <a href="coverage.html">Coverage</a>
     <a href="roadmap.html">Roadmap</a>
   </nav>
 </header>
@@ -37,9 +37,12 @@
 <pre><code># macOS / Linux / FreeBSD / OpenBSD
 curl -fsSL https://raw.githubusercontent.com/SeedHosein/nexuscode/main/install.sh | sh
 
-# Windows 10+ (cmd.exe)
-curl -fsSL https://raw.githubusercontent.com/SeedHosein/nexuscode/main/install.cmd -o install.cmd &amp;&amp; install.cmd</code></pre>
-<p>Optional UI surfaces chain the base install and register themselves (<code>nexuscode installui web|gui</code>): <code>install-web.sh</code>, <code>install-gui.sh</code>, <code>install-all.sh</code> — or the <code>.cmd</code> twins on Windows.</p>
+# Windows 10+ CMD (pure cmd.exe: curl.exe + certutil.exe)
+curl -fsSL https://raw.githubusercontent.com/SeedHosein/nexuscode/main/install.cmd -o install.cmd &amp;&amp; install.cmd
+
+# Windows 10+ PowerShell (separate .ps1 installer)
+curl.exe -fsSL https://raw.githubusercontent.com/SeedHosein/nexuscode/main/install.ps1 -o install.ps1; powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1</code></pre>
+<p>Optional UI surfaces chain the base install and register themselves (<code>nexuscode installui web|gui</code>): <code>install-web.sh</code>, <code>install-gui.sh</code>, <code>install-all.sh</code> — or the <code>.cmd</code> / <code>.ps1</code> twins on Windows.</p>
 
 <h2 id="four-uis">Four UI surfaces</h2>
 <p>Two of them are built-in defaults, always present; the other two are optional surfaces that install and uninstall cleanly (a self-contained UI leaves no trace):</p>
@@ -72,7 +75,7 @@ nexuscode uninstallui web       # remove one — no trace left</code></pre>
   <div class="card"><h3>Extensions</h3><p>MCP (stdio + remote + OAuth PKCE + refresh), plugin hubs with sha256-verified manifests and ed25519 signing, JSON-stdio plugin tools, 8 lifecycle hook points.</p></div>
 </div>
 
-<p>Deep dives: <a href="architecture.html">architecture</a> · <a href="cli.html">CLI reference</a> · <a href="config.html">configuration</a> · <a href="coverage.html">SRS requirement coverage</a> · <a href="roadmap.html">roadmap</a>.</p>
+<p>Deep dives: <a href="commands.html">command guide</a> · <a href="architecture.html">architecture</a> · <a href="cli.html">CLI reference</a> · <a href="config.html">configuration</a> · <a href="coverage.html">requirement coverage</a> · <a href="roadmap.html">roadmap</a>.</p>
 </main>
 <footer class="site">nexuscode v1.6 · built with the Go standard library only · docs kept in-repo</footer>
 </body>

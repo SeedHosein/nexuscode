@@ -2,7 +2,7 @@
 
 **nexuscode** is a portable, single-binary, plugin-extensible AI coding agent that runs in the terminal and behind headless protocol surfaces. One static Go binary embeds the engine, tools, registries and TUI; all model inference, MCP servers, LSP servers, plugin tools and browsers are external processes or endpoints the binary orchestrates. The core is dependency-free and plugin-agnostic: any optional capability lives inside a plugin and disappears when the plugin is removed.
 
-This tree implements the unified SRS through **v1.6**: every shipped subsystem (v1.0 → v1.5) plus the proposed v1.6 items that were tractable without external dependencies (see `docs/reference-coverage.md` for the requirement-by-requirement status).
+This tree implements the full specification through **v1.6**: every shipped subsystem (v1.0 → v1.5) plus the proposed v1.6 items that were tractable without external dependencies (see `docs/reference-coverage.md` for the requirement-by-requirement status).
 
 ## Install
 
@@ -12,19 +12,24 @@ Installers check prerequisites first and fail with readable, actionable errors; 
 # macOS / Linux / FreeBSD / OpenBSD
 curl -fsSL https://raw.githubusercontent.com/SeedHosein/nexuscode/main/install.sh | sh
 
-# Windows 10+ (cmd.exe or PowerShell)
+# Windows 10+ CMD (pure cmd.exe: curl.exe + certutil.exe)
 curl -fsSL https://raw.githubusercontent.com/SeedHosein/nexuscode/main/install.cmd -o install.cmd && install.cmd
+
+# Windows 10+ PowerShell (separate .ps1 installer)
+curl.exe -fsSL https://raw.githubusercontent.com/SeedHosein/nexuscode/main/install.ps1 -o install.ps1; powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
 ```
 
 Optional UI surfaces install the binary first, then register the UI (`nexuscode installui <kind>`):
 
 | Script | What it does |
 |---|---|
-| `install-web.sh` / `install-web.cmd` | base install + `installui web` → launch with `nexuscode web` |
-| `install-gui.sh` / `install-gui.cmd` | base install + `installui gui` → launch with `nexuscode gui` |
-| `install-all.sh` / `install-all.cmd` | base install + both web and GUI |
+| Script | What it does |
+|---|---|
+| `install-web.sh` / `install-web.cmd` / `install-web.ps1` | base install + `installui web` → launch with `nexuscode web` |
+| `install-gui.sh` / `install-gui.cmd` / `install-gui.ps1` | base install + `installui gui` → launch with `nexuscode gui` |
+| `install-all.sh` / `install-all.cmd` / `install-all.ps1` | base install + both web and GUI |
 
-Prerequisites: POSIX `sh` + `curl`/`wget` (macOS/Linux scripts) or PowerShell (Windows scripts) — everything else is checked at runtime. Overrides: `NEXUSCODE_VERSION` (pin a tag), `NEXUSCODE_INSTALL_DIR` / `--dir` (default `~/.local/bin` on unix, `%LOCALAPPDATA%\Programs\nexuscode` on Windows), and `NEXUSCODE_REPO`. Build from source instead: `go build -trimpath -ldflags "-s -w" -o nexuscode .` (Go ≥ 1.27, no third-party modules).
+Prerequisites: POSIX `sh` + `curl`/`wget` (macOS/Linux scripts); on Windows `install.cmd` is pure cmd.exe (`curl.exe` + `certutil.exe`, both built into Windows 10 1803+) and `install.ps1` is pure PowerShell — everything else is checked at runtime. Overrides: `NEXUSCODE_VERSION` (pin a tag), `NEXUSCODE_INSTALL_DIR` / `--dir` (default `~/.local/bin` on unix, `%LOCALAPPDATA%\Programs\nexuscode` on Windows), and `NEXUSCODE_REPO`. Build from source instead: `go build -trimpath -ldflags "-s -w" -o nexuscode .` (Go ≥ 1.27, no third-party modules). Every external command, slash command and per-UI shortcut is documented in the in-repo command guide (`docs-site/commands.html`, served live at https://seedhosein.github.io/nexuscode/commands.html).
 
 ## Highlights
 

@@ -1,4 +1,4 @@
-# SRS reference coverage
+# Requirement reference coverage
 
 Status legend: **implemented** (this tree, with tests where testable) · **partial** (core path works, remainder planned) · **planned** (specified, not in this build).
 
@@ -127,7 +127,7 @@ Status legend: **implemented** (this tree, with tests where testable) · **parti
 | FR-20.2 | eval harness (fixtures → tool sequence/permission/final diffs) | implemented | `internal/eval` + `evals/` |
 | FR-20.3 | pricing/budget plumbing shared by engine + stats | implemented | `estimateCost`, `EstimateCost` |
 
-## UI surfaces (product requirement, beyond the SRS FR set)
+## UI surfaces (product requirement, beyond the core FR set)
 
 | Surface | Availability | Implementation |
 |---|---|---|
