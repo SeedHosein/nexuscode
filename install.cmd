@@ -1,10 +1,9 @@
 @echo off
 setlocal EnableExtensions
 
-rem nexuscode installer (Windows 10 or newer)
-rem Checks prerequisites, downloads the latest release binary for your CPU,
-rem verifies its SHA-256 checksum and installs it into %LOCALAPPDATA%\Programs\nexuscode
-rem (that directory is added to your user PATH).
+rem nexuscode installer (Windows 10 1803 or newer) - pure cmd.exe
+rem No PowerShell needed: downloads with curl.exe, verifies with certutil.exe.
+rem Both ship with Windows 10 (1803+) and Windows 11.
 rem
 rem Environment overrides:
 rem   NEXUSCODE_VERSION       release tag to install (default: latest)
@@ -19,11 +18,18 @@ set "VERSION=%NEXUSCODE_VERSION%"
 
 echo ==^> checking prerequisites
 
-where powershell >nul 2>nul
+where curl >nul 2>nul
 if errorlevel 1 (
-  echo error: Windows PowerShell is required but was not found on PATH.
-  echo        PowerShell ships with every supported Windows version.
-  echo        Re-run this script from a normal cmd.exe window.
+  echo error: curl.exe is required but was not found on PATH.
+  echo        curl ships with Windows 10 1803+ and Windows 11.
+  echo        On older systems use the PowerShell installer instead:
+  echo          powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
+  exit /b 1
+)
+where certutil >nul 2>nul
+if errorlevel 1 (
+  echo error: certutil.exe is required but was not found on PATH.
+  echo        certutil ships with every supported Windows version.
   exit /b 1
 )
 
@@ -35,15 +41,19 @@ if /i "%ARCH%"=="AMD64" (set "GOARCH=amd64") else (if /i "%ARCH%"=="ARM64" (set 
   exit /b 1
 ))
 
+if not "%VERSION%"=="" goto :have_version
+
+echo ==^> resolving the latest release from GitHub
+rem /releases/latest redirects to .../releases/tag/<tag>; read the destination
+for /f "usebackq delims=" %%L in (`curl -fsS -o NUL -w "%%{redirect_url}" https://github.com/%REPO%/releases/latest`) do set "LOC=%%L"
+set "VERSION=%LOC:*/tag/=%"
+
+:have_version
 if "%VERSION%"=="" (
-  echo ==^> resolving the latest release from GitHub
-  for /f "usebackq delims=" %%v in (`powershell -NoProfile -Command "try { (Invoke-RestMethod 'https://api.github.com/repos/%REPO%/releases/latest').tag_name } catch { exit 1 }"`) do set "VERSION=%%v"
-)
-if "%VERSION%"=="" (
-  echo error: could not resolve the latest release from the GitHub API.
-  echo        Possible causes: no network, a proxy blocks GitHub, or rate limiting.
+  echo error: could not resolve the latest release tag.
+  echo        Possible causes: no network, a proxy blocks GitHub, or no releases yet.
   echo        Fix: pin a version explicitly:
-  echo          set NEXUSCODE_VERSION=v1.6.0
+  echo          set NEXUSCODE_VERSION=v1.6.1
   echo          install.cmd
   exit /b 1
 )
@@ -54,7 +64,7 @@ set "TMPBIN=%TEMP%\%ASSET%"
 set "TMPSUMS=%TEMP%\nexuscode-SHA256SUMS.txt"
 
 echo ==^> downloading %ASSET%
-powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try { Invoke-WebRequest '%URL%' -OutFile '%TMPBIN%' -UseBasicParsing; exit 0 } catch { Write-Host ('error: ' + $_.Exception.Message); exit 1 }"
+curl -fsSL --retry 3 -o "%TMPBIN%" "%URL%"
 if errorlevel 1 (
   echo error: download failed: %URL%
   echo        Does this release exist? https://github.com/%REPO%/releases
@@ -63,17 +73,36 @@ if errorlevel 1 (
 )
 
 echo ==^> verifying checksum
-powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try { Invoke-WebRequest 'https://github.com/%REPO%/releases/download/%VERSION%/SHA256SUMS' -OutFile '%TMPSUMS%' -UseBasicParsing } catch { exit 0 }; $want=Select-String -Path '%TMPSUMS%' -Pattern '%ASSET%' | Select-Object -First 1 | ForEach-Object { ($_ -split '\s+')[0] }; if(-not $want){ exit 0 }; $got=(Get-FileHash '%TMPBIN%' -Algorithm SHA256).Hash.ToLower(); if($want.ToLower() -ne $got){ Write-Host ('expected: ' + $want); Write-Host ('actual:   ' + $got); exit 3 }; Write-Host ('checksum verified (' + $got + ')')"
-if errorlevel 3 (
-  echo error: SHA-256 checksum mismatch — the download is corrupted or tampered with. Aborting.
+curl -fsSL --retry 3 -o "%TMPSUMS%" "https://github.com/%REPO%/releases/download/%VERSION%/SHA256SUMS"
+if errorlevel 1 (
+  echo error: could not download SHA256SUMS for %VERSION%.
+  del /q "%TMPBIN%" 2>nul
+  exit /b 1
+)
+set "EXPECTED="
+for /f "usebackq tokens=1" %%H in (`findstr /c:"%ASSET%" "%TMPSUMS%"`) do if not defined EXPECTED set "EXPECTED=%%H"
+if not defined EXPECTED (
+  echo error: %ASSET% is not listed in SHA256SUMS - cannot verify the download.
   del /q "%TMPBIN%" "%TMPSUMS%" 2>nul
   exit /b 1
 )
+set "ACTUAL="
+for /f "usebackq skip=1 delims=" %%H in (`certutil -hashfile "%TMPBIN%" SHA256`) do if not defined ACTUAL set "ACTUAL=%%H"
+set "ACTUAL=%ACTUAL: =%"
+if /i not "%ACTUAL%"=="%EXPECTED%" (
+  echo error: SHA-256 checksum mismatch - the download is corrupted or tampered with. Aborting.
+  echo        expected: %EXPECTED%
+  echo        actual:   %ACTUAL%
+  del /q "%TMPBIN%" "%TMPSUMS%" 2>nul
+  exit /b 1
+)
+echo checksum verified: %ACTUAL%
+del /q "%TMPSUMS%" 2>nul
 
 echo ==^> installing to %INSTALL_DIR%
 if not exist "%INSTALL_DIR%" mkdir "%INSTALL_DIR%" 2>nul
 if not exist "%INSTALL_DIR%" (
-  echo error: cannot create %INSTALL_DIR% — check permissions, or choose another location:
+  echo error: cannot create %INSTALL_DIR% - check permissions, or choose another location:
   echo          set NEXUSCODE_INSTALL_DIR=C:\Users\you\bin
   echo          install.cmd
   del /q "%TMPBIN%" 2>nul
@@ -81,11 +110,10 @@ if not exist "%INSTALL_DIR%" (
 )
 move /y "%TMPBIN%" "%INSTALL_DIR%\nexuscode.exe" >nul
 if errorlevel 1 (
-  echo error: cannot write %INSTALL_DIR%\nexuscode.exe — is the file locked or the folder read-only?
+  echo error: cannot write %INSTALL_DIR%\nexuscode.exe - is the file locked or the folder read-only?
   del /q "%TMPBIN%" 2>nul
   exit /b 1
 )
-del /q "%TMPSUMS%" 2>nul
 
 "%INSTALL_DIR%\nexuscode.exe" version >nul 2>nul
 if errorlevel 1 (
@@ -96,10 +124,7 @@ if errorlevel 1 (
 )
 
 echo %PATH% | find /i "%INSTALL_DIR%" >nul
-if errorlevel 1 (
-  powershell -NoProfile -Command "$p=[Environment]::GetEnvironmentVariable('Path','User'); if(-not $p){$p=''}; if(($p -split ';') -notcontains '%INSTALL_DIR%'){ [Environment]::SetEnvironmentVariable('Path', ($p.TrimEnd(';') + ';%INSTALL_DIR%'), 'User'); Write-Host ('added ' + '%INSTALL_DIR%' + ' to your user PATH') }"
-  echo note: open a NEW terminal window so the updated PATH takes effect.
-)
+if errorlevel 1 call :add_path "%INSTALL_DIR%"
 
 for /f "usebackq delims=" %%v in (`"%INSTALL_DIR%\nexuscode.exe" version`) do set "BUILD=%%v"
 echo installed: %BUILD% -^> %INSTALL_DIR%\nexuscode.exe
@@ -109,3 +134,26 @@ echo     nexuscode tui --fullscreen   fullscreen TUI  (built-in default)
 echo     nexuscode installui web      web UI          (then: nexuscode web)
 echo     nexuscode installui gui      GUI             (then: nexuscode gui)
 endlocal
+exit /b 0
+
+rem --- append a folder to the user PATH via the registry (pure cmd) -----------
+:add_path
+set "UPPATH="
+for /f "usebackq tokens=2*" %%A in (`reg query "HKCU\Environment" /v Path 2^>nul`) do set "UPPATH=%%B"
+if not defined UPPATH (
+  setx Path "%~1" >nul
+  echo added %~1 to your user PATH
+  goto :eof
+)
+echo %UPPATH% | find /i "%~1" >nul
+if not errorlevel 1 goto :eof
+rem setx truncates values at 1024 characters - refuse instead of corrupting PATH
+if not "%UPPATH:~1000,1%"=="" (
+  echo warning: your user PATH is longer than 1000 characters and setx would truncate it.
+  echo          add %~1 to your PATH manually, or re-run with install.ps1 which has no such limit.
+  goto :eof
+)
+setx Path "%UPPATH%;%~1" >nul
+echo added %~1 to your user PATH
+echo note: open a NEW terminal window so the updated PATH takes effect.
+goto :eof

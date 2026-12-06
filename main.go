@@ -81,7 +81,7 @@ func main() {
 		os.Exit(cmdGUI(args[1:]))
 	case "version", "--version", "-v":
 		fmt.Printf("nexuscode %s (%s/%s, %s)\n", app.Version, runtime.GOOS, runtime.GOARCH, runtime.Version())
-	case "help", "--help", "-h":
+	case "?", "help", "--help", "-h":
 		printUsage()
 	default:
 		// bare prompt without subcommand falls through to run (FR-13.1)
