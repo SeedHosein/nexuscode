@@ -5,27 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>nexuscode — testing &amp; verification</title>
 <meta name="description" content="nexuscode test suites, eval harness, CI pipeline and how verification maps to the specification's FR ranges.">
+<link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="site">
-  <span class="brand">nexuscode</span>
-  <nav>
-    <a href="index.html">Specification</a>
-    <a href="commands.html">Commands</a><a href="cli.html">Setup</a>
-    <a href="config.html">Configuration</a>
-    <a href="architecture.html">Architecture</a>
-    <a href="coverage.html" class="active">Testing</a>
-  </nav>
+<header class="site sticky top-0 z-40 border-b border-zinc-800/60 bg-zinc-950/80 backdrop-blur">
+<div class="hwrap max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
+<a class="brand flex items-center gap-2" href="index.html"><span class="ic w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-terminal w-4 h-4 text-emerald-400" aria-hidden="true"><path d="M12 19h8"></path><path d="m4 17 6-6-6-6"></path></svg></span><span class="bname font-bold tracking-tight">nexuscode</span><span class="badge ver">v1.6.0</span></a>
+<nav class="flex items-center gap-1 text-sm"><a href="spec.html" class="px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300">Specification</a><a href="commands.html" class="px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300">Commands</a><a href="cli.html" class="px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300">Setup</a><a href="config.html" class="px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300">Configuration</a><a href="architecture.html" class="px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300">Architecture</a><a href="coverage.html" class="px-3 py-2 rounded-lg bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 transition font-medium">Testing</a><a href="https://github.com/SeedHosein/nexuscode" class="gh px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300 flex items-center gap-1.5"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-github w-4 h-4" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 4.3 3 4.5 6 5-1 .5-1.7 1.3-2 2.5-.3 1.3-.3 2.5-.3 2.5"></path><path d="M9 18h-3.5c-.5 0-1.5-.5-1.5-2"></path></svg><span class="hidden sm:inline">GitHub</span></a></nav>
+</div>
 </header>
 <main>
 
-<table>
+<div class="tw"><table>
 <tr><th>Field</th><th>Value</th></tr>
 <tr><td>Module</td><td>17 package test suites · eval harness (<code>internal/eval</code>) · CI + release pipeline (<code>.github/workflows/</code>)</td></tr>
 <tr><td>Covered version</td><td><strong>v1.6.0</strong> (FR-20.1/20.2)</td></tr>
-<tr><td>Related docs</td><td><a href="index.html#s6">acceptance scenarios</a> · <a href="index.html#s7">traceability matrix</a> · <code>docs/reference-coverage.md</code></td></tr>
-</table>
+<tr><td>Related docs</td><td><a href="spec.html#s6">acceptance scenarios</a> · <a href="spec.html#s7">traceability matrix</a> · <code>docs/reference-coverage.md</code></td></tr>
+</table></div>
 
 <h2 id="run">Running the suites</h2>
 <pre><code>go test ./...                       # 17 suites, 90+ tests
@@ -34,7 +31,7 @@ nexuscode eval run                  # replay evals/ fixtures (default dir: evals
 nexuscode eval report evals         # aggregate a report from a fixture directory</code></pre>
 
 <h2 id="suites">Test suites</h2>
-<table>
+<div class="tw"><table>
 <tr><th>Suite</th><th>Verifies</th><th>FR anchors</th></tr>
 <tr><td><code>internal/engine/engine_test.go</code></td><td>loop bounds, tool protocol + <code>parse_error</code>, compaction, budgets, prompt composition, orchestration protocols</td><td>FR-1, FR-2, FR-5, FR-7</td></tr>
 <tr><td><code>internal/tools/tools_test.go</code></td><td>schema validation, fs tools, <code>apply_patch</code>, sandbox prefix, gitignore-aware search</td><td>FR-3, FR-8</td></tr>
@@ -52,7 +49,7 @@ nexuscode eval report evals         # aggregate a report from a fixture director
 <tr><td><code>internal/eval/eval_test.go</code></td><td>harness mechanics: fixture replay, tool-sequence/permission/final-diff checks</td><td>FR-20</td></tr>
 <tr><td><code>internal/gitignore/gitignore_test.go</code> · <code>internal/pathmatch/pathmatch_test.go</code></td><td>glob dialect: negation, anchoring, <code>**</code>, matching semantics</td><td>FR-3</td></tr>
 <tr><td><code>internal/tui</code></td><td>REPL flows exercised via the eval harness; fullscreen raw-mode degrades gracefully on non-tty</td><td>FR-14 (indirect)</td></tr>
-</table>
+</table></div>
 
 <h2 id="evals">Eval harness</h2>
 <p>Fixtures are JSON files in <code>evals/</code>; the runner (<code>internal/eval</code>) replays them against a chosen provider (typically <code>mock</code>) and asserts three things:</p>
@@ -65,16 +62,21 @@ nexuscode eval report evals         # aggregate a report from a fixture director
 nexuscode eval run path/to/fixtures             # any directory of fixtures</code></pre>
 
 <h2 id="ci">CI &amp; release pipeline</h2>
-<table>
+<div class="tw"><table>
 <tr><th>Workflow</th><th>Trigger</th><th>Actions</th></tr>
 <tr><td><code>.github/workflows/pages.yml</code></td><td>push to <code>main</code></td><td>publishes <code>docs-site/</code> to GitHub Pages</td></tr>
 <tr><td><code>.github/workflows/release.yml</code></td><td>tag</td><td>gofmt/build/vet gates, cross-compiles <strong>11 platforms</strong>, publishes assets + <code>SHA256SUMS</code></td></tr>
-</table>
+</table></div>
 <p>Quality gates (FR-20.1): <code>gofmt</code> formatting, <code>go build</code> and <code>go vet</code> on every push; releases attach checksums that the §<a href="cli.html#verify">installers verify</a> before use.</p>
 
 <h2 id="nfr">NFR verification</h2>
 <p>Non-functional requirements (spec §5) are verified as follows: NFR-1 by the 11-target release build; NFR-3/NFR-4 by plain-file assertions in <code>session_test.go</code>/<code>undo_test.go</code>; NFR-5 by <code>permission_test.go</code> + redaction tests in <code>app_test.go</code>; NFR-6 by compaction bounds in <code>engine_test.go</code>; NFR-2/NFR-7 by UI behavior tests in <code>ui_test.go</code> and verbose-listing checks. The full requirement-level mapping lives in <code>docs/reference-coverage.md</code>.</p>
 </main>
-<footer class="site">nexuscode v1.6.0 · <a href="index.html">specification</a></footer>
+<footer class="site mt-auto border-t border-zinc-800/60 bg-zinc-950">
+<div class="max-w-6xl mx-auto px-4 py-6 flex flex-col md:flex-row items-center justify-between gap-3 text-sm text-zinc-500">
+<div class="flex items-center gap-2"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-terminal w-4 h-4 text-emerald-400" aria-hidden="true"><path d="M12 19h8"></path><path d="m4 17 6-6-6-6"></path></svg><span dir="ltr" class="font-mono">nexuscode v1.6.0</span><span>— unified specification &amp; guides</span></div>
+<div class="flex items-center justify-center gap-3 sm:gap-4 flex-wrap"><a href="spec.html" class="hover:text-zinc-300 transition">specification</a><a href="https://github.com/SeedHosein/nexuscode" class="hover:text-zinc-300 transition inline-flex items-center gap-1"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-github w-4 h-4" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 4.3 3 4.5 6 5-1 .5-1.7 1.3-2 2.5-.3 1.3-.3 2.5-.3 2.5"></path><path d="M9 18h-3.5c-.5 0-1.5-.5-1.5-2"></path></svg><span>source</span></a></div>
+</div>
+</footer>
 </body>
 </html>

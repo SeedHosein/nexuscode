@@ -4,27 +4,24 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>nexuscode — configuration</title>
 <meta name="description" content="nexuscode configuration hierarchy, every section, exact default values and workspace directories.">
+<link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="site">
-  <span class="brand">nexuscode</span>
-  <nav>
-    <a href="index.html">Specification</a>
-    <a href="commands.html">Commands</a><a href="cli.html">Setup</a>
-    <a href="config.html" class="active">Configuration</a>
-    <a href="architecture.html">Architecture</a>
-    <a href="coverage.html">Testing</a>
-  </nav>
+<header class="site sticky top-0 z-40 border-b border-zinc-800/60 bg-zinc-950/80 backdrop-blur">
+<div class="hwrap max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
+<a class="brand flex items-center gap-2" href="index.html"><span class="ic w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-terminal w-4 h-4 text-emerald-400" aria-hidden="true"><path d="M12 19h8"></path><path d="m4 17 6-6-6-6"></path></svg></span><span class="bname font-bold tracking-tight">nexuscode</span><span class="badge ver">v1.6.0</span></a>
+<nav class="flex items-center gap-1 text-sm"><a href="spec.html" class="px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300">Specification</a><a href="commands.html" class="px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300">Commands</a><a href="cli.html" class="px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300">Setup</a><a href="config.html" class="px-3 py-2 rounded-lg bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 transition font-medium">Configuration</a><a href="architecture.html" class="px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300">Architecture</a><a href="coverage.html" class="px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300">Testing</a><a href="https://github.com/SeedHosein/nexuscode" class="gh px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300 flex items-center gap-1.5"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-github w-4 h-4" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 4.3 3 4.5 6 5-1 .5-1.7 1.3-2 2.5-.3 1.3-.3 2.5-.3 2.5"></path><path d="M9 18h-3.5c-.5 0-1.5-.5-1.5-2"></path></svg><span class="hidden sm:inline">GitHub</span></a></nav>
+</div>
 </header>
 <main>
 
-<table>
+<div class="tw"><table>
 <tr><th>Field</th><th>Value</th></tr>
 <tr><td>Module</td><td><code>internal/config</code> (load, SetKey) + <code>internal/app</code> (credential store)</td></tr>
 <tr><td>Covered version</td><td><strong>v1.6.0</strong> (FR-17)</td></tr>
 <tr><td>Related docs</td><td><a href="index.html">specification</a> · <a href="commands.html#env">environment variables</a> · <code>examples/config.full.json</code></td></tr>
-</table>
+</table></div>
 
 <h1>Configuration</h1>
 
@@ -59,7 +56,7 @@
 <p>Full samples: <code>examples/config.json</code> (minimal) and <code>examples/config.full.json</code> (every section).</p>
 
 <h2 id="defaults">Exact defaults</h2>
-<table>
+<div class="tw"><table>
 <tr><th>Key / constant</th><th>Default</th><th>Source</th></tr>
 <tr><td><code>max_steps</code></td><td><strong>25</strong></td><td><code>internal/config/config.go:169</code></td></tr>
 <tr><td><code>compaction.threshold_chars</code></td><td><strong>60,000</strong> chars</td><td><code>internal/config/config.go:170</code></td></tr>
@@ -74,10 +71,10 @@
 <tr><td>structured-output retries</td><td><strong>2</strong></td><td><code>internal/engine/engine.go</code> (<code>loop</code>)</td></tr>
 <tr><td><code>serve</code> port</td><td><strong>8787</strong></td><td><code>internal/server/server.go:52</code></td></tr>
 <tr><td><code>redaction</code></td><td><strong>redact</strong></td><td><code>internal/app/redact.go</code></td></tr>
-</table>
+</table></div>
 
 <h2 id="sections">Sections</h2>
-<table>
+<div class="tw"><table>
 <tr><th>Key</th><th>Shape</th><th>Notes</th></tr>
 <tr><td><code>provider</code> / <code>model</code></td><td>string</td><td>active selection; every provider declares a default model</td></tr>
 <tr><td><code>providers{}</code></td><td>name → {type, model, base_url, api_key_env, models_url, headers, fallback_providers, prompt_cache}</td><td>types: openai · anthropic · gemini · openai-compatible · anthropic-compatible · mock; <code>prompt_cache: true</code> adds Anthropic <code>cache_control</code> on the system prompt</td></tr>
@@ -97,18 +94,23 @@
 <tr><td><code>serve{}</code></td><td>{port, hostname, cors, user, pass}</td><td>HTTP API defaults; user/pass enable Basic auth</td></tr>
 <tr><td><code>orchestration{}</code></td><td>{provider, model, model_plan, model_review, model_fix}</td><td>per-stage routing defaults</td></tr>
 <tr><td><code>memory_enabled</code></td><td>bool</td><td>inject MEMORY.md top entries into every run</td></tr>
-</table>
+</table></div>
 
 <h2 id="workspace">Workspace layout</h2>
-<table>
+<div class="tw"><table>
 <tr><th>Directory</th><th>Purpose</th><th>Committed</th></tr>
 <tr><td><code>.nexuscode/</code></td><td>portable: config.json, agents/, skills/, modes/, plugins/, ui/ (installed web/GUI surfaces)</td><td>yes</td></tr>
 <tr><td><code>.nexuscode.hiden/</code></td><td>machine-local: snapshots/, history/, scratch/, gui-profile/</td><td>no (gitignored on first run)</td></tr>
 <tr><td><code>~/.config/nexuscode/</code></td><td>global agents/skills/plugins + config.json</td><td>—</td></tr>
 <tr><td><code>~/.local/share/nexuscode/</code></td><td>session store, index.json, credentials, telemetry</td><td>—</td></tr>
-</table>
+</table></div>
 <p>Keys are resolved env → <code>&lt;NAME&gt;_FILE</code> → credential store (<code>auth login</code>); keys never appear in logs or transcripts.</p>
 </main>
-<footer class="site">nexuscode v1.6.0 · <a href="index.html">specification</a></footer>
+<footer class="site mt-auto border-t border-zinc-800/60 bg-zinc-950">
+<div class="max-w-6xl mx-auto px-4 py-6 flex flex-col md:flex-row items-center justify-between gap-3 text-sm text-zinc-500">
+<div class="flex items-center gap-2"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-terminal w-4 h-4 text-emerald-400" aria-hidden="true"><path d="M12 19h8"></path><path d="m4 17 6-6-6-6"></path></svg><span dir="ltr" class="font-mono">nexuscode v1.6.0</span><span>— unified specification &amp; guides</span></div>
+<div class="flex items-center justify-center gap-3 sm:gap-4 flex-wrap"><a href="spec.html" class="hover:text-zinc-300 transition">specification</a><a href="https://github.com/SeedHosein/nexuscode" class="hover:text-zinc-300 transition inline-flex items-center gap-1"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-github w-4 h-4" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 4.3 3 4.5 6 5-1 .5-1.7 1.3-2 2.5-.3 1.3-.3 2.5-.3 2.5"></path><path d="M9 18h-3.5c-.5 0-1.5-.5-1.5-2"></path></svg><span>source</span></a></div>
+</div>
+</footer>
 </body>
 </html>
