@@ -1,78 +1,103 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>nexuscode — CLI reference</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nexuscode — setup &amp; install</title>
+<meta name="description" content="Install nexuscode v1.6.0 from one-liners with SHA-256 verification, run the first-run wizard and install the optional web/GUI surfaces.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="site"><span class="brand">nexuscode</span>
-<nav><a href="index.html">Overview</a><a href="commands.html">Commands</a><a href="cli.html" class="active">CLI</a><a href="config.html">Configuration</a><a href="architecture.html">Architecture</a><a href="coverage.html">Coverage</a><a href="roadmap.html">Roadmap</a></nav>
+<header class="site">
+  <span class="brand">nexuscode</span>
+  <nav>
+    <a href="index.html">Specification</a>
+    <a href="commands.html">Commands</a><a href="cli.html" class="active">Setup</a>
+    <a href="config.html">Configuration</a>
+    <a href="architecture.html">Architecture</a>
+    <a href="coverage.html">Testing</a>
+  </nav>
 </header>
 <main>
-<h1>CLI reference</h1>
-<p>A bare prompt without a subcommand falls through to <code>run</code> (FR-13.1). The complete command guide — the slash suite, every run flag and the per-UI shortcuts — lives in the <a href="commands.html">command guide</a>.</p>
 
-<h2 id="surfaces">Surfaces</h2>
-<pre><code>nexuscode [tui]                          interactive TUI (built-in default)
-nexuscode tui --fullscreen               fullscreen TUI (built-in default)
-nexuscode installui web|gui              install an optional UI surface
-nexuscode uninstallui web|gui            uninstall it (no trace left)
-nexuscode ui                             four-UI status
-nexuscode web [--port p] [--hostname h] [--cors] [--open|--no-browser]
-nexuscode gui [--port p] [--no-browser]</code></pre>
-
-<h2 id="runs">Runs</h2>
-<pre><code>nexuscode run [flags] "prompt"           one-shot agentic run
-nexuscode ask "question"                 read-only run
-nexuscode orchestrate [flags] "task"     plan → parallel agents → review → fix loop
-nexuscode team [flags] "task"            fixed parallel team + single review</code></pre>
 <table>
-<tr><th>Flag</th><th>Effect</th></tr>
-<tr><td><code>--mode</code></td><td>planner | agent | architect | coder | ask (invalid falls back to coder)</td></tr>
-<tr><td><code>--agent</code></td><td>agent persona (built-in or markdown-defined)</td></tr>
-<tr><td><code>--provider</code> / <code>--model m[/model]</code></td><td>provider + model selection, shorthand supported</td></tr>
-<tr><td><code>--permission</code></td><td>default | acceptEdits | plan | auto | dontAsk | bypassPermissions</td></tr>
-<tr><td><code>--json</code> / <code>--stream-json</code></td><td>one structured result / typed event stream</td></tr>
-<tr><td><code>--json-schema</code></td><td>validate the final output against a draft-07 subset schema (inline or <code>@file</code>), bounded retry on failure</td></tr>
-<tr><td><code>--attach a.png,notes.md</code></td><td>attach files to the prompt (text inlined ≤ 8 KB each; images noted as path references)</td></tr>
-<tr><td><code>-y</code></td><td>auto-approve permission asks in headless runs</td></tr>
-<tr><td><code>--max-steps</code> / <code>--max-turns</code></td><td>loop bound (config default 25)</td></tr>
-<tr><td><code>--max-cost</code> / <code>--max-requests</code></td><td>abort when estimated spend / request count crosses the limit</td></tr>
-<tr><td><code>--session id</code> / <code>-c</code> / <code>--no-session</code></td><td>resume exact / resume latest / ephemeral</td></tr>
-<tr><td><code>--system-prompt(-file)</code> / <code>--append-system-prompt(-file)</code></td><td>replace / append the composed prompt</td></tr>
-<tr><td><code>--worktree name</code></td><td>run inside a linked git worktree</td></tr>
+<tr><th>Field</th><th>Value</th></tr>
+<tr><td>Module</td><td>installers (<code>install.sh</code> · <code>install.cmd</code> · <code>install.ps1</code> · chained UI installers) + first-run workspace creation (FR-18.1)</td></tr>
+<tr><td>Covered version</td><td><strong>v1.6.0</strong></td></tr>
+<tr><td>Related docs</td><td><a href="index.html">specification</a> · <a href="commands.html">commands</a> · <a href="config.html">configuration</a></td></tr>
 </table>
 
-<h2 id="registries">Agents, skills, MCP</h2>
-<pre><code>nexuscode agent list|add|show|remove|edit
-nexuscode skill list|add|show|remove
-nexuscode mcp add|list|remove|tools|call|auth</code></pre>
-<p>Agents/skills are markdown + frontmatter files under <code>.nexuscode/</code> (project) or <code>~/.config/nexuscode/</code> (global); frontmatter keys: <code>description, mode, provider, model, tools, max_steps, read_only, extends</code>. Names match <code>[A-Za-z0-9_-]+</code>; project shadows global shadows built-in.</p>
+<h2 id="install">Install one-liners</h2>
+<p>Each installer checks prerequisites, downloads the release asset for the detected platform, verifies the <strong>SHA-256 checksum</strong> and puts the binary on the <code>PATH</code> — with readable, actionable errors when something is missing:</p>
+<pre><code># macOS / Linux / FreeBSD / OpenBSD — POSIX sh
+curl -fsSL https://raw.githubusercontent.com/SeedHosein/nexuscode/main/install.sh | sh
 
-<h2 id="plugins">Plugins &amp; marketplace</h2>
-<pre><code>nexuscode plugin search|info|install|enable|disable|remove|outdated|update|call
-nexuscode market list|install
-nexuscode plugin install name@v1.2.0     # version pinning
-nexuscode plugin call plugin tool args…  # shell passthrough to a plugin tool</code></pre>
+# Windows 10+ CMD — pure cmd.exe (curl.exe + certutil.exe, no PowerShell)
+curl -fsSL https://raw.githubusercontent.com/SeedHosein/nexuscode/main/install.cmd -o install.cmd &amp;&amp; install.cmd
 
-<h2 id="sessions">Sessions &amp; snapshots</h2>
-<pre><code>nexuscode session list [--all] [-v] | show | continue | fork | rename | tag | pin | delete | export | search | import | reindex
-nexuscode snapshot &lt;files…&gt; | snapshot timeline | undo [id|list] | redo
-nexuscode worktree add|list|remove</code></pre>
+# Windows 10+ PowerShell — separate installer, no .cmd chaining
+curl.exe -fsSL https://raw.githubusercontent.com/SeedHosein/nexuscode/main/install.ps1 -o install.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1</code></pre>
 
-<h2 id="ops">Operations</h2>
-<pre><code>nexuscode serve [--port p] [--hostname h] [--cors] [--runner]
-nexuscode acp                            # Agent Client Protocol over ndjson stdio
-nexuscode config show|path|set|init
-nexuscode provider list|test|models [name] | model list
-nexuscode auth login|list|logout
-nexuscode stats | init [--template name] | doctor | eval run &lt;fixture&gt; | version | help</code></pre>
+<h2 id="verify">Checksum verification contract</h2>
+<p>Every installer SHALL verify the downloaded asset against <code>SHA256SUMS</code> before touching the <code>PATH</code>, and SHALL abort with the expected vs. actual digest on mismatch:</p>
+<pre><code># POSIX sh
+grep "nexuscode-$os-$arch" SHA256SUMS | sha256sum -c -
 
-<h2 id="tui-commands">TUI slash commands</h2>
-<p><code>/orchestrate "task"</code> · <code>fix &lt;instruction&gt;</code> · <code>/retry</code> · <code>/copy</code> (OSC 52) · <code>/cost [n]</code> · <code>/stats</code> · <code>/export [path]</code> · <code>/fork [n]</code> · <code>/rewind n</code> · <code>/sessions [--all] [-v]</code> · <code>/tag</code> · <code>/pin</code> · <code>/delete</code> · <code>/history [n]</code> · <code>/memory [add &lt;fact&gt;]</code> · <code>/agent</code> · <code>/mode</code> · <code>/provider</code> · <code>/model</code> · <code>/set key=value</code> · <code>/doctor</code> · <code>/sidebar</code> · <code>/menu</code> · <code>/tui fullscreen</code> · <code>/help</code> · <code>/quit</code> · <code>!cmd</code> passthrough · <code>@file</code> mentions.</p>
-<p>In fullscreen: <code>Ctrl+B</code> toggles the sidebar (SESSIONS / PROVIDERS / MODELS / AGENTS / SKILLS / PLUGINS / FILES panels), <code>Ctrl+O</code> opens the two-level menu overlay; model discovery loads in the background, never blocking repaint.</p>
+# CMD — certutil emits "SHA256 hash of file &lt;hash&gt;":
+certutil -hashfile nexuscode.zip SHA256 | findstr /i "SHA256 hash"
+for /f "tokens=3" %%H in ('certutil -hashfile nexuscode.zip SHA256 ^| findstr /i hash') do set ACTUAL=%%H
+
+# PowerShell — Select-String prefixes "path:line:content"; token-1 parsing
+# (not the whole matched line) avoids false negatives:
+$actual = (Select-String -InputObject (Get-FileHash nexuscode.zip -Algorithm SHA256).Hash).ToString()</code></pre>
+<p>The <code>.cmd</code> family uses <code>certutil.exe</code> + <code>findstr</code> only; the <code>.ps1</code> family parses token 1 of the hash line — the two never mix (see FR-13 and commit history for the false-positive fix).</p>
+
+<h2 id="installers">Installer matrix</h2>
+<table>
+<tr><th>Family</th><th>Files</th><th>Shell</th><th>Chained UI install</th></tr>
+<tr><td>POSIX</td><td><code>install.sh</code>, <code>install-web.sh</code>, <code>install-gui.sh</code>, <code>install-all.sh</code></td><td><code>sh</code></td><td>base install then <code>nexuscode installui web|gui</code></td></tr>
+<tr><td>Windows CMD</td><td><code>install.cmd</code>, <code>install-web.cmd</code>, <code>install-gui.cmd</code>, <code>install-all.cmd</code></td><td><code>cmd.exe</code></td><td>same chain via <code>curl.exe</code> + <code>certutil.exe</code></td></tr>
+<tr><td>Windows PowerShell</td><td><code>install.ps1</code>, <code>install-web.ps1</code>, <code>install-gui.ps1</code>, <code>install-all.ps1</code></td><td><code>PowerShell 5.1+</code></td><td>same chain, standalone scripts</td></tr>
+</table>
+<p>Installer overrides: <code>NEXUSCODE_VERSION</code> (pin a tag), <code>NEXUSCODE_INSTALL_DIR</code>, <code>NEXUSCODE_REPO</code> (GitHub slug), <code>NEXUSCODE_INSTALL_BASE</code> (where the base installer is fetched from).</p>
+
+<h2 id="firstrun">First run</h2>
+<p>The first launch creates the two-directory workspace (FR-18.1, layout in <a href="index.html#s8">spec §8.1</a>), migrates any legacy state, asks before gitignoring <code>.nexuscode.hiden/</code> and scaffolds <code>AGENTS.md</code>. Then:</p>
+<pre><code>nexuscode auth login            # store provider credentials (never logged)
+nexuscode doctor                # config, connectivity, sandbox report
+nexuscode                       # classic REPL
+nexuscode tui --fullscreen      # alternate-screen UI</code></pre>
+
+<h2 id="quickstart">Quickstart</h2>
+<pre><code>go build -trimpath -ldflags "-s -w" -o nexuscode .   # or use a release asset
+
+./nexuscode run --provider mock "create hello.txt with a greeting"
+./nexuscode orchestrate --reviewer review "refactor the auth module"
+./nexuscode serve --port 8787                       # headless HTTP API + SSE</code></pre>
+
+<h2 id="four-uis">Four UI surfaces</h2>
+<p>Two built-in defaults; two optional surfaces that install and uninstall cleanly (<code>installui web|gui</code> — an uninstalled surface leaves no trace):</p>
+<pre><code>nexuscode ui                    # four-UI status
+nexuscode installui web gui     # install both optional surfaces
+nexuscode web                   # launch the installed web UI (browser)
+nexuscode gui                   # launch the installed GUI (app window)
+nexuscode uninstallui web       # remove one — no trace left</code></pre>
+<table>
+<tr><th>Surface</th><th>Availability</th><th>Launch</th></tr>
+<tr><td>Classic REPL</td><td><span class="badge ok">built-in default</span></td><td><code>nexuscode</code></td></tr>
+<tr><td>Fullscreen TUI</td><td><span class="badge ok">built-in default</span></td><td><code>nexuscode tui --fullscreen</code> or <code>/tui fullscreen</code></td></tr>
+<tr><td>Web</td><td><span class="badge">installable</span></td><td><code>installui web</code> then <code>nexuscode web [--port p] [--cors]</code></td></tr>
+<tr><td>GUI</td><td><span class="badge">installable</span></td><td><code>installui gui</code> then <code>nexuscode gui [--port p]</code> (Chromium-family <code>--app</code> window + desktop launcher)</td></tr>
+</table>
+
+<h2 id="upgrade">Upgrade &amp; removal</h2>
+<pre><code># re-run the one-liner for your shell — it replaces the binary in place
+# NEXUSCODE_VERSION=v1.6.0 sh -c "$(curl -fsSL …/install.sh)"   # pin a version
+nexuscode version               # verify the running build
+nexuscode uninstallui web gui   # optional: strip the UI surfaces again</code></pre>
+<p>State (sessions, snapshots, credentials, plugins) lives in plain files under <code>.nexuscode/</code>, <code>.nexuscode.hiden/</code> and <code>~/.local/share/nexuscode/</code> (C-6) — replacing the binary never touches it. Delete those directories to reset completely.</p>
 </main>
-<footer class="site">nexuscode v1.6 · <a href="index.html">overview</a></footer>
+<footer class="site">nexuscode v1.6.0 · <a href="index.html">specification</a></footer>
 </body>
 </html>

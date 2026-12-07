@@ -2,21 +2,37 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>nexuscode — command guide</title>
+<title>nexuscode — commands</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="site"><span class="brand">nexuscode</span>
-<nav><a href="index.html">Overview</a><a href="commands.html" class="active">Commands</a><a href="cli.html">CLI</a><a href="config.html">Configuration</a><a href="architecture.html">Architecture</a><a href="coverage.html">Coverage</a><a href="roadmap.html">Roadmap</a></nav>
+<nav><a href="index.html">Specification</a><a href="commands.html" class="active">Commands</a><a href="cli.html">Setup</a><a href="config.html">Configuration</a><a href="architecture.html">Architecture</a><a href="coverage.html">Testing</a></nav>
 </header>
 <main>
-<h1>Command guide</h1>
+<h1>Commands</h1>
+
+<table>
+<tr><th>Field</th><th>Value</th></tr>
+<tr><td>Module</td><td><code>main.go</code> (CLI dispatch) · <code>internal/tui/tui.go</code> (slash suite) · <code>internal/tui/fullscreen.go</code> (fullscreen keys)</td></tr>
+<tr><td>Covered version</td><td><strong>v1.6.0</strong> (FR-13, FR-14)</td></tr>
+<tr><td>Related docs</td><td><a href="index.html">specification</a> · <a href="cli.html">setup</a> · <a href="commands.html#env">environment variables</a></td></tr>
+</table>
+
 <p>Every way to drive nexuscode: the external CLI commands and their flags, the
 interactive slash-command suite, the shell and file prefixes, and the keyboard
-shortcuts of each UI surface. All of it is implemented in the shipped binary —
-the source of truth is <code>internal/tui/tui.go</code> (slash suite),
-<code>internal/tui/fullscreen.go</code> (fullscreen keys) and
-<code>main.go</code> (CLI dispatch).</p>
+shortcuts of each UI surface. All of it is implemented in the shipped binary.</p>
+
+<h2 id="grammar">External CLI grammar</h2>
+<pre><code>nexuscode [command] [flags] [args…]        # no command + a bare prompt falls through to run
+
+command := tui | run | ask | orchestrate | team
+         | agent|agents | skill|skills | mcp | plugin | market | auth
+         | serve | acp | stats | worktree | session|sessions
+         | config | provider|providers | model|models
+         | undo | redo | snapshot | init | doctor | eval
+         | installui | uninstallui | ui | web | gui
+         | version | help</code></pre>
 
 <h2 id="input">How the interactive input is dispatched</h2>
 <p>In both the classic REPL and the fullscreen TUI, each input line is routed by prefix:</p>
@@ -229,22 +245,13 @@ events). The installed web UI may be edited in place —
 <tr><td><code>NEXUSCODE_VERSION</code> / <code>NEXUSCODE_INSTALL_DIR</code> / <code>NEXUSCODE_REPO</code> / <code>NEXUSCODE_INSTALL_BASE</code></td><td>installer overrides: pin a tag, choose the install dir, change the GitHub slug, change where the base installer is fetched from</td></tr>
 </table>
 
-<h2 id="installers">Installers: cmd vs PowerShell vs sh</h2>
-<table>
-<tr><th>Your shell</th><th>File</th><th>One-liner</th></tr>
-<tr><td>Windows CMD</td><td><code>install.cmd</code></td><td><code>curl -fsSL https://raw.githubusercontent.com/SeedHosein/nexuscode/main/install.cmd -o install.cmd &amp;&amp; install.cmd</code></td></tr>
-<tr><td>Windows PowerShell</td><td><code>install.ps1</code></td><td><code>curl.exe -fsSL https://raw.githubusercontent.com/SeedHosein/nexuscode/main/install.ps1 -o install.ps1; powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1</code></td></tr>
-<tr><td>POSIX sh</td><td><code>install.sh</code></td><td><code>curl -fsSL https://raw.githubusercontent.com/SeedHosein/nexuscode/main/install.sh | sh</code></td></tr>
-</table>
-<p>UI chainers exist per shell as well: <code>install-web.*</code>,
-<code>install-gui.*</code>, <code>install-all.*</code> (cmd / ps1 / sh). The
-<code>.cmd</code> files are pure cmd.exe (curl.exe + certutil.exe, both built
-into Windows 10 1803+); the <code>.ps1</code> files are pure PowerShell
-(Invoke-WebRequest + Get-FileHash + a proper user-PATH write). Environment
-overrides for every installer: <code>NEXUSCODE_VERSION</code>,
-<code>NEXUSCODE_INSTALL_DIR</code>, <code>NEXUSCODE_REPO</code>,
-<code>NEXUSCODE_INSTALL_BASE</code>.</p>
+<h2 id="installers">Installers</h2>
+<p>Per-shell installers (<code>install.sh</code> · <code>install.cmd</code> ·
+<code>install.ps1</code>) and the chained UI installers
+(<code>install-web.*</code>, <code>install-gui.*</code>, <code>install-all.*</code>)
+are documented — with the checksum-verification contract and installer env
+overrides — on the <a href="cli.html">Setup page</a>.</p>
 </main>
-<footer class="site">nexuscode v1.6 · <a href="index.html">overview</a></footer>
+<footer class="site">nexuscode v1.6.0 · <a href="index.html">specification</a></footer>
 </body>
 </html>

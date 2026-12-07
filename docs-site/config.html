@@ -3,13 +3,29 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>nexuscode — configuration</title>
+<meta name="description" content="nexuscode configuration hierarchy, every section, exact default values and workspace directories.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="site"><span class="brand">nexuscode</span>
-<nav><a href="index.html">Overview</a><a href="commands.html">Commands</a><a href="cli.html">CLI</a><a href="config.html" class="active">Configuration</a><a href="architecture.html">Architecture</a><a href="coverage.html">Coverage</a><a href="roadmap.html">Roadmap</a></nav>
+<header class="site">
+  <span class="brand">nexuscode</span>
+  <nav>
+    <a href="index.html">Specification</a>
+    <a href="commands.html">Commands</a><a href="cli.html">Setup</a>
+    <a href="config.html" class="active">Configuration</a>
+    <a href="architecture.html">Architecture</a>
+    <a href="coverage.html">Testing</a>
+  </nav>
 </header>
 <main>
+
+<table>
+<tr><th>Field</th><th>Value</th></tr>
+<tr><td>Module</td><td><code>internal/config</code> (load, SetKey) + <code>internal/app</code> (credential store)</td></tr>
+<tr><td>Covered version</td><td><strong>v1.6.0</strong> (FR-17)</td></tr>
+<tr><td>Related docs</td><td><a href="index.html">specification</a> · <a href="commands.html#env">environment variables</a> · <code>examples/config.full.json</code></td></tr>
+</table>
+
 <h1>Configuration</h1>
 
 <h2 id="hierarchy">Hierarchy (lowest → highest)</h2>
@@ -22,13 +38,50 @@
 </ol>
 <p><code>config show</code> lists the merged document plus contributing files; malformed sections produce actionable hints pointing at <code>examples/</code>; <code>config set &lt;key&gt; &lt;value&gt;</code> validates types and enumerates valid keys/modes on mistakes.</p>
 
+<h2 id="sample">Sample</h2>
+<p>Minimal project config — a local <code>openai-compatible</code> endpoint with tight budgets:</p>
+<pre><code>{
+  "provider": "openai-compatible",
+  "model": "qwen3-coder",
+  "providers": {
+    "openai-compatible": {
+      "type": "openai-compatible",
+      "base_url": "http://localhost:8080/v1",
+      "api_key_env": "LOCAL_LLM_KEY",
+      "fallback_providers": ["mock"]
+    }
+  },
+  "max_steps": 25,
+  "compaction": { "enabled": true, "threshold_chars": 60000, "keep_recent": 6 },
+  "permission": "acceptEdits",
+  "redaction": "redact"
+}</code></pre>
+<p>Full samples: <code>examples/config.json</code> (minimal) and <code>examples/config.full.json</code> (every section).</p>
+
+<h2 id="defaults">Exact defaults</h2>
+<table>
+<tr><th>Key / constant</th><th>Default</th><th>Source</th></tr>
+<tr><td><code>max_steps</code></td><td><strong>25</strong></td><td><code>internal/config/config.go:169</code></td></tr>
+<tr><td><code>compaction.threshold_chars</code></td><td><strong>60,000</strong> chars</td><td><code>internal/config/config.go:170</code></td></tr>
+<tr><td><code>compaction.keep_recent</code></td><td><strong>6</strong> messages</td><td><code>internal/config/config.go:170</code></td></tr>
+<tr><td><code>compaction.enabled</code></td><td><strong>true</strong></td><td><code>internal/config/config.go:170</code></td></tr>
+<tr><td>tool output cap (<code>OutCap</code>)</td><td><strong>24,000</strong> chars</td><td><code>internal/tools/tools.go:23</code></td></tr>
+<tr><td>history view cap</td><td><strong>60</strong> messages</td><td><code>internal/engine/compact.go</code> (<code>bounded</code>)</td></tr>
+<tr><td>AGENTS.md injection cap</td><td><strong>6 KB</strong></td><td><code>internal/engine/modes.go</code> (<code>composeSystem</code>)</td></tr>
+<tr><td>history journal cap</td><td><strong>8,000</strong> runes</td><td><code>internal/session/history.go</code></td></tr>
+<tr><td>auto-title cap</td><td><strong>40</strong> runes</td><td><code>internal/session</code> (<code>AutoTitle</code>)</td></tr>
+<tr><td><code>--attach</code> inline cap</td><td><strong>8 KB</strong> per text file</td><td><code>cmd_run.go</code></td></tr>
+<tr><td>structured-output retries</td><td><strong>2</strong></td><td><code>internal/engine/engine.go</code> (<code>loop</code>)</td></tr>
+<tr><td><code>serve</code> port</td><td><strong>8787</strong></td><td><code>internal/server/server.go:52</code></td></tr>
+<tr><td><code>redaction</code></td><td><strong>redact</strong></td><td><code>internal/app/redact.go</code></td></tr>
+</table>
+
 <h2 id="sections">Sections</h2>
 <table>
 <tr><th>Key</th><th>Shape</th><th>Notes</th></tr>
 <tr><td><code>provider</code> / <code>model</code></td><td>string</td><td>active selection; every provider declares a default model</td></tr>
 <tr><td><code>providers{}</code></td><td>name → {type, model, base_url, api_key_env, models_url, headers, fallback_providers, prompt_cache}</td><td>types: openai · anthropic · gemini · openai-compatible · anthropic-compatible · mock; <code>prompt_cache: true</code> adds Anthropic <code>cache_control</code> on the system prompt</td></tr>
-<tr><td><code>max_steps</code></td><td>int</td><td>loop bound (default 25), per-agent override</td></tr>
-<tr><td><code>compaction{}</code></td><td>{enabled, threshold_chars, keep_recent}</td><td>defaults: true / 60,000 / 6; token-aware sizing when the context window is known</td></tr>
+<tr><td><code>compaction{}</code></td><td>{enabled, threshold_chars, keep_recent}</td><td>defaults in the table above; token-aware sizing when the context window is known</td></tr>
 <tr><td><code>permission</code> + <code>permission_rules{allow,ask,deny}</code></td><td>mode string + glob lists</td><td>rules keyed <code>&lt;op&gt;:&lt;pattern&gt;</code>, last-match-wins</td></tr>
 <tr><td><code>permissions.protect[]</code></td><td>globs</td><td>hard-deny writes even under auto/bypassPermissions</td></tr>
 <tr><td><code>redaction</code></td><td>off | warn | redact</td><td>secret-scanning pass over tool output (default redact)</td></tr>
@@ -45,7 +98,6 @@
 <tr><td><code>orchestration{}</code></td><td>{provider, model, model_plan, model_review, model_fix}</td><td>per-stage routing defaults</td></tr>
 <tr><td><code>memory_enabled</code></td><td>bool</td><td>inject MEMORY.md top entries into every run</td></tr>
 </table>
-<p>Full samples: <code>examples/config.json</code> (minimal) and <code>examples/config.full.json</code> (every section).</p>
 
 <h2 id="workspace">Workspace layout</h2>
 <table>
@@ -57,6 +109,6 @@
 </table>
 <p>Keys are resolved env → <code>&lt;NAME&gt;_FILE</code> → credential store (<code>auth login</code>); keys never appear in logs or transcripts.</p>
 </main>
-<footer class="site">nexuscode v1.6 · <a href="index.html">overview</a></footer>
+<footer class="site">nexuscode v1.6.0 · <a href="index.html">specification</a></footer>
 </body>
 </html>

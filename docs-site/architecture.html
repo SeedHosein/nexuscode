@@ -3,15 +3,31 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>nexuscode — architecture</title>
+<meta name="description" content="nexuscode package map, one-agent-turn dataflow and the protocol contracts behind every extension mechanism.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="site"><span class="brand">nexuscode</span>
-<nav><a href="index.html">Overview</a><a href="commands.html">Commands</a><a href="cli.html">CLI</a><a href="config.html">Configuration</a><a href="architecture.html" class="active">Architecture</a><a href="coverage.html">Coverage</a><a href="roadmap.html">Roadmap</a></nav>
+<header class="site">
+  <span class="brand">nexuscode</span>
+  <nav>
+    <a href="index.html">Specification</a>
+    <a href="commands.html">Commands</a><a href="cli.html">Setup</a>
+    <a href="config.html">Configuration</a>
+    <a href="architecture.html" class="active">Architecture</a>
+    <a href="coverage.html">Testing</a>
+  </nav>
 </header>
 <main>
+
+<table>
+<tr><th>Field</th><th>Value</th></tr>
+<tr><td>Module</td><td><code>main.go</code> + <code>cmd_*.go</code> dispatch over 23 <code>internal/*</code> packages</td></tr>
+<tr><td>Constraints</td><td>C-1 stdlib-only · C-2 single static binary · C-3 plugin-agnostic core (<a href="index.html#s2">spec §2.5</a>)</td></tr>
+<tr><td>Related docs</td><td><a href="index.html">specification</a> · <a href="coverage.html">testing</a> · <code>docs/architecture.md</code></td></tr>
+</table>
+
 <h1>Architecture</h1>
-<p>One static binary, Go standard library only (C-1), plugin-agnostic core (C-3). All model inference, MCP servers, LSP servers, plugin tools and browsers are external processes or endpoints the binary orchestrates.</p>
+<p>One static binary, Go standard library only (C-1), plugin-agnostic core (C-3). All model inference, MCP servers, LSP servers, plugin tools and browsers are <strong>external processes or endpoints</strong> the binary orchestrates.</p>
 
 <h2 id="packages">Package map</h2>
 <table>
@@ -47,30 +63,18 @@
 final answer ─▶ optional --json-schema validation with bounded retry
              ─▶ session_end hook ─▶ telemetry run_finished</code></pre>
 
-<h2 id="protocols">Protocols</h2>
+<h2 id="protocols">Protocol contracts</h2>
 <ul>
 <li><strong>Tool protocol</strong> (model ↔ engine): <code>&lt;tool&gt;{"name","args"}</code> one per line; results as <code>TOOL RESULTS for &lt;name&gt;:</code> messages mapped to the user role for providers.</li>
 <li><strong>Plugin tools</strong>: <code>&lt;bin&gt; --nexus-tool</code>, JSON <code>{"name","args"}</code> in, <code>{"ok","result"|"error"}</code> out; lazy builds from plugin sources.</li>
+<li><strong>Hub payloads</strong>: <code>index.json</code> entries carry <strong>sha256</strong> payload checksums and optional <strong>ed25519</strong> signatures verified against <code>plugin_trust[]</code>; installs record <code>.origin</code> provenance.</li>
 <li><strong>Hooks</strong>: JSON payload on stdin; exit 0 continue, exit 2 block, <code>post_tool</code> stdout injected; webhooks 2xx continue, 403/409 block.</li>
 <li><strong>HTTP API</strong>: <code>/api/run</code> streams engine events as <code>data: {…}</code> SSE frames; every request builds a fresh engine.</li>
 <li><strong>ACP</strong>: ndjson stdio <code>initialize/session/new/session/load/prompt</code> with streamed <code>session/update</code> chunks.</li>
 <li><strong>gitsnap objects</strong>: zlib-deflated, sha1-addressed, git-sorted tree entries; verifiable with <code>git fsck --strict</code>.</li>
 </ul>
-
-<h2 id="constraints">Design constraints</h2>
-<ul>
-<li><strong>C-1</strong> standard library only — the module graph has zero third-party requires.</li>
-<li><strong>C-2</strong> single static binary; CGO off; <code>-trimpath -ldflags "-s -w"</code>.</li>
-<li><strong>C-3</strong> the core gains no plugin-specific knowledge; plugins/MCP/agents/skills/hooks are the only sanctioned extension points.</li>
-<li><strong>C-4</strong> destructive actions require an allow rule, an explicit ask approval, or a matching permission mode.</li>
-<li><strong>C-5</strong> provider-neutral engine — nothing hard-coded.</li>
-<li><strong>C-6</strong> sessions, snapshots, history and UI state are plain files (JSON/JSONL/Markdown).</li>
-<li><strong>C-7</strong> user-language replies; docs and logs are English.</li>
-</ul>
-
-<h2 id="testing">Testing</h2>
-<p>Dedicated suites per package — model (SSE shapes, keys, failover), engine (loop, compaction, budgets, tool protocol), tools (schemas, fs, apply_patch, gitignore), session, permission, undo, gitsnap (git-fsck cross-validated), plugin (checksums, signing, zip-slip), mcp (handshake, allowlists, refresh grant), hooks, config, app, eval, server, ui (install/uninstall, launchers). CI runs gofmt/build/vet on every push; releases cross-compile 11 platforms and publish SHA256SUMS.</p>
+<p>The full interface table (directions and shapes for all 13 contracts) is §<a href="index.html#s4">4</a> of the specification.</p>
 </main>
-<footer class="site">nexuscode v1.6 · <a href="index.html">overview</a></footer>
+<footer class="site">nexuscode v1.6.0 · <a href="index.html">specification</a></footer>
 </body>
 </html>
