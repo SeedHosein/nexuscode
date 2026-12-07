@@ -58,6 +58,40 @@ if "%VERSION%"=="" (
   exit /b 1
 )
 
+rem --- existing installation: confirm before updating (compatible with 1.6) ---
+set "TARGET=%VERSION%"
+if "%TARGET:~0,1%"=="v" set "TARGET=%TARGET:~1%"
+set "EXISTING="
+if exist "%INSTALL_DIR%\nexuscode.exe" set "EXISTING=%INSTALL_DIR%\nexuscode.exe"
+if not defined EXISTING (
+  for /f "usebackq delims=" %%B in (`where nexuscode 2^>nul`) do if not defined EXISTING set "EXISTING=%%B"
+)
+if not defined EXISTING goto :install_now
+set "INSTALLED="
+for /f "usebackq tokens=2" %%V in (`"%EXISTING%" version 2^>nul`) do if not defined INSTALLED set "INSTALLED=%%V"
+if defined INSTALLED if "%INSTALLED:~0,1%"=="v" set "INSTALLED=%INSTALLED:~1%"
+if defined INSTALLED if /i "%INSTALLED%"=="%TARGET%" if not "%NEXUSCODE_FORCE%"=="1" (
+  echo ==^> nexuscode %INSTALLED% is already installed - up to date, nothing to do
+  echo     (to reinstall anyway: set NEXUSCODE_FORCE=1, or update in place: nexuscode update^)
+  exit /b 0
+)
+echo ==^> existing install found: nexuscode %INSTALLED% (%EXISTING%)
+if not "%NEXUSCODE_FORCE%"=="1" (
+  if "%NEXUSCODE_ASSUME_YES%"=="1" (
+    echo ==^> updating nexuscode %INSTALLED% -^> %TARGET% (assumed yes^)
+  ) else (
+    echo update nexuscode %INSTALLED% -^> %TARGET%? [y/N]
+    set "ANSWER="
+    set /p ANSWER=
+    if /i not "%ANSWER%"=="y" if /i not "%ANSWER%"=="yes" (
+      echo update skipped - nexuscode %INSTALLED% stays installed
+      exit /b 0
+    )
+  )
+)
+set "WAS_UPDATE=1"
+
+:install_now
 set "ASSET=nexuscode-%VERSION%-windows-%GOARCH%.exe"
 set "URL=https://github.com/%REPO%/releases/download/%VERSION%/%ASSET%"
 set "TMPBIN=%TEMP%\%ASSET%"
@@ -121,6 +155,20 @@ if errorlevel 1 (
   echo        The asset may not match your CPU. All assets for this release:
   echo        https://github.com/%REPO%/releases/tag/%VERSION%
   exit /b 1
+)
+
+rem --- after an update: refresh installed UI assets and hub plugins -----------
+rem The web/GUI dashboards are embedded in the binary, so an update re-writes them.
+if defined WAS_UPDATE (
+  "%INSTALL_DIR%\nexuscode.exe" ui status 2>nul | findstr /r /c:"^  web *installed" >nul && (
+    "%INSTALL_DIR%\nexuscode.exe" installui web >nul 2>nul && echo refreshed the installed web UI assets
+  )
+  "%INSTALL_DIR%\nexuscode.exe" ui status 2>nul | findstr /r /c:"^  gui *installed" >nul && (
+    "%INSTALL_DIR%\nexuscode.exe" installui gui >nul 2>nul && echo refreshed the installed gui UI assets
+  )
+  "%INSTALL_DIR%\nexuscode.exe" plugin outdated 2>nul | findstr /i /c:"all plugins up to date" >nul || (
+    "%INSTALL_DIR%\nexuscode.exe" plugin update >nul 2>nul && echo updated outdated hub plugins
+  )
 )
 
 echo %PATH% | find /i "%INSTALL_DIR%" >nul

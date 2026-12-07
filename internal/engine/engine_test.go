@@ -166,6 +166,37 @@ func TestParseToolCallsBalancedJSON(t *testing.T) {
 	}
 }
 
+// Regression: a model may put whitespace between the JSON object and the
+// closing </tool> tag, or truncate before the tag at all — the raw slice must
+// locate/clamp instead of assuming the tag follows the JSON byte-for-byte
+// (slice bounds out of range panic with real providers).
+func TestParseToolCallsClosingTagVariants(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		want    string
+	}{
+		{"tight tag", `<tool>{"name":"read","args":{}}</tool>`, "read"},
+		{"newline before tag", "<tool>{\"name\":\"read\",\"args\":{}}\n</tool>", "read"},
+		{"crlf before tag", "<tool>{\"name\":\"read\",\"args\":{}}\r\n</tool>", "read"},
+		{"missing tag entirely", `<tool>{"name":"read","args":{}}`, "read"},
+		{"trailing text no tag", `<tool>{"name":"read","args":{}} text tail`, "read"},
+	}
+	for _, c := range cases {
+		calls := parseToolCalls(c.content)
+		if len(calls) != 1 || calls[0].Name != c.want {
+			t.Errorf("%s: got %d call(s), first=%q want %q", c.name, len(calls), firstCallName(calls), c.want)
+		}
+	}
+}
+
+func firstCallName(calls []toolCall) string {
+	if len(calls) == 0 {
+		return ""
+	}
+	return calls[0].Name
+}
+
 func TestStructuredOutputRetryLoop(t *testing.T) {
 	e, sess, _, _ := engineHarness(t, []model.MockStep{
 		{Text: "not json at all"},

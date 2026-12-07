@@ -41,6 +41,49 @@ if (-not $Version) {
   exit 1
 }
 
+# --- existing installation: confirm before updating (compatible with 1.6) ----
+$Target = $Version.TrimStart('v')
+$AssumeYes = ($env:NEXUSCODE_ASSUME_YES -eq '1')
+$Force = ($env:NEXUSCODE_FORCE -eq '1')
+$Existing = $null
+$candidate = Join-Path $InstallDir 'nexuscode.exe'
+if (Test-Path $candidate) { $Existing = $candidate }
+if (-not $Existing) {
+  $cmd = Get-Command nexuscode -ErrorAction SilentlyContinue
+  if ($cmd) { $Existing = $cmd.Source }
+}
+$WasUpdate = $false
+if ($Existing) {
+  $installed = $null
+  try {
+    $out = & $Existing version 2>$null | Select-Object -First 1
+    if ($out -match 'nexuscode ([0-9][0-9.]*)') { $installed = $Matches[1] }
+  } catch { }
+  if (-not $installed) { $installed = 'unknown' }
+  Write-Host "==> existing install found: nexuscode $installed ($Existing)"
+  if ($installed -eq 'unknown') {
+    # cannot tell what this build is — treat it as an update candidate
+  } elseif ([version]$installed -eq [version]$Target -and -not $Force) {
+    Write-Host "==> nexuscode $installed is already installed — up to date, nothing to do"
+    Write-Host '       (to reinstall anyway: $env:NEXUSCODE_FORCE = "1", or update in place: nexuscode update)'
+    exit 0
+  } elseif ([version]$installed -gt [version]$Target -and -not $Force) {
+    Write-Host "warning: installed nexuscode $installed is NEWER than the requested release $Target — leaving it untouched"
+    Write-Host '         (to downgrade anyway: $env:NEXUSCODE_FORCE = "1")'
+    exit 0
+  }
+  if ($AssumeYes -or $Force) {
+    Write-Host "==> updating nexuscode $installed -> $Target (assumed yes)"
+  } else {
+    $answer = Read-Host "update nexuscode $installed -> $Target? [y/N]"
+    if ($answer -notmatch '^(y|yes)$') {
+      Write-Host "update skipped — nexuscode $installed stays installed"
+      exit 0
+    }
+  }
+  $WasUpdate = $true
+}
+
 $Asset = "nexuscode-$Version-windows-$goarch.exe"
 $Url = "https://github.com/$Repo/releases/download/$Version/$Asset"
 $TmpBin = Join-Path $env:TEMP $Asset
@@ -93,6 +136,28 @@ if ($LASTEXITCODE -ne 0 -or -not $verOut) {
   Write-Host '       The asset may not match your CPU. All assets for this release:'
   Write-Host "       https://github.com/$Repo/releases/tag/$Version"
   exit 1
+}
+
+# --- after an update: refresh installed UI surfaces and hub plugins ----------
+# The web/GUI dashboards are assets embedded in the binary, so a binary update
+# re-writes them; origin-registered hub plugins get the same treatment.
+if ($WasUpdate) {
+  $uiStatus = & (Join-Path $InstallDir 'nexuscode.exe') ui status 2>$null
+  foreach ($kind in @('web', 'gui')) {
+    if ($uiStatus -match "^\s+$kind\s+installed") {
+      try {
+        & (Join-Path $InstallDir 'nexuscode.exe') installui $kind | Out-Null
+        Write-Host "refreshed the installed $kind UI assets for the new version"
+      } catch { }
+    }
+  }
+  $outdated = & (Join-Path $InstallDir 'nexuscode.exe') plugin outdated 2>$null
+  if ($outdated -and ($outdated -notmatch 'all plugins up to date')) {
+    try {
+      & (Join-Path $InstallDir 'nexuscode.exe') plugin update | Out-Null
+      Write-Host 'updated outdated hub plugins'
+    } catch { }
+  }
 }
 
 $sessionPath = $env:Path

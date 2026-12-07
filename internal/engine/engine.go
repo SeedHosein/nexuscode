@@ -204,6 +204,12 @@ func (e *Engine) loop(ctx context.Context, prompt string) (string, error) {
 		req := model.Request{System: e.system, Messages: view, Stop: []string{"</tool>"}}
 		e.emit(Event{Type: "step", Data: map[string]any{"step": step, "messages": len(req.Messages)}})
 		resp, perr := e.callProvider(ctx, req)
+		if perr == nil && strings.TrimSpace(resp.Content) == "" && resp.Usage.Completion > 0 && ctx.Err() == nil {
+			// reasoning models sometimes spend the whole completion thinking and
+			// return no content — one immediate retry usually recovers
+			e.emit(Event{Type: "info", Content: "empty completion (likely reasoning-only reply) — retrying once"})
+			resp, perr = e.callProvider(ctx, req)
+		}
 		if perr != nil {
 			telemetry.Event(e.opts.Telemetry, "tool_error", map[string]any{"stage": "provider", "error": perr.Error()})
 			e.opts.Session.Messages = append(e.opts.Session.Messages, model.Message{Role: "assistant", Content: "[error] " + perr.Error(), Time: stamp()})
@@ -212,7 +218,11 @@ func (e *Engine) loop(ctx context.Context, prompt string) (string, error) {
 		}
 		if strings.TrimSpace(resp.Content) == "" {
 			// FR-1.5: empty responses surface actionable errors
-			return "", fmt.Errorf("provider %s returned an empty response (prompt=%d, completion=%d tokens); check connectivity and /doctor", e.Provider.Name(), resp.Usage.Prompt, resp.Usage.Completion)
+			hint := "check connectivity and /doctor"
+			if resp.Usage.Completion > 0 {
+				hint = fmt.Sprintf("%d completion tokens were consumed but no content arrived — the model likely produced a reasoning-only reply; pick a non-reasoning model or retry", resp.Usage.Completion)
+			}
+			return "", fmt.Errorf("provider %s returned an empty response (prompt=%d, completion=%d tokens); %s", e.Provider.Name(), resp.Usage.Prompt, resp.Usage.Completion, hint)
 		}
 		e.requests++
 		e.opts.Session.Tokens += resp.Usage.Prompt + resp.Usage.Completion
@@ -427,7 +437,21 @@ func parseToolCalls(content string) []toolCall {
 			calls = append(calls, toolCall{Name: "parse_error", Raw: content[loc[0]:min(start+80, len(content))]})
 			continue
 		}
-		raw := content[loc[0] : start+len(jsonText)+len("</tool>")]
+		// the closing </tool> may sit after whitespace (or be missing entirely
+		// when a model truncates) — locate it, never assume it follows the JSON
+		// byte-for-byte, and clamp to the content length (would panic otherwise)
+		end := start + len(jsonText)
+		j := end
+		for j < len(content) && (content[j] == ' ' || content[j] == '\n' || content[j] == '\r' || content[j] == '\t') {
+			j++
+		}
+		if strings.HasPrefix(content[j:], "</tool>") {
+			j += len("</tool>")
+		}
+		if j > len(content) {
+			j = len(content)
+		}
+		raw := content[loc[0]:j]
 		var parsed struct {
 			Name string          `json:"name"`
 			Args json.RawMessage `json:"args"`

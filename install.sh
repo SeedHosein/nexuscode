@@ -9,18 +9,27 @@
 #   sh install.sh                     install the latest release
 #   sh install.sh --version v1.6.0    pin a release tag
 #   sh install.sh --dir /usr/local/bin
+#   sh install.sh --yes               allow updating an existing install without a prompt
+#   sh install.sh --force             reinstall even when the same version is installed
+#
+# If a previous nexuscode is found, its version is reported and an update
+# happens only after you confirm (works with any old release, 1.6 included).
 #
 # Environment overrides:
 #   NEXUSCODE_VERSION       release tag to install (default: latest)
 #   NEXUSCODE_INSTALL_DIR   install directory        (default: ~/.local/bin)
 #   NEXUSCODE_REPO          GitHub slug              (default: SeedHosein/nexuscode)
 #   NEXUSCODE_ASSET         override the asset name entirely (advanced)
+#   NEXUSCODE_ASSUME_YES    1 = allow updating without the confirmation prompt
+#   NEXUSCODE_FORCE         1 = reinstall even when the same version is installed
 set -eu
 
 REPO="${NEXUSCODE_REPO:-SeedHosein/nexuscode}"
 INSTALL_DIR="${NEXUSCODE_INSTALL_DIR:-$HOME/.local/bin}"
 VERSION="${NEXUSCODE_VERSION:-}"
 ASSET_OVERRIDE="${NEXUSCODE_ASSET:-}"
+ASSUME_YES="${NEXUSCODE_ASSUME_YES:-}"
+FORCE="${NEXUSCODE_FORCE:-}"
 
 # --- output helpers (plain when not a tty or NO_COLOR) -------------------
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
@@ -37,7 +46,9 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --version) [ $# -ge 2 ] || fail "--version needs a value (e.g. --version v1.6.0)"; VERSION="$2"; shift 2 ;;
     --dir)     [ $# -ge 2 ] || fail "--dir needs a value (e.g. --dir /usr/local/bin)";  INSTALL_DIR="$2"; shift 2 ;;
-    --help|-h) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --yes|-y)  ASSUME_YES=1; shift ;;
+    --force)   FORCE=1; shift ;;
+    --help|-h) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) fail "unknown argument '$1'. Try: sh install.sh --help" ;;
   esac
 done
@@ -104,11 +115,84 @@ if [ -z "$VERSION" ]; then
   info "resolving the latest release from GitHub"
   API_JSON="$(fetchout "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null || true)"
   VERSION="$(printf '%s' "$API_JSON" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
-  [ -n "$VERSION" ] || fail "could not resolve the latest release from https://api.github.com/repos/$REPO/releases/latest
+fi
+if [ -z "$VERSION" ]; then
+  # API rate-limited or blocked? the releases/latest redirect tells the tag too
+  if [ "$DOWNLOADER" = "curl" ]; then
+    LOC="$(curl -fsSI -o /dev/null -w '%{redirect_url}' "https://github.com/$REPO/releases/latest" 2>/dev/null || true)"
+  else
+    LOC="$(wget -S --max-redirect=0 -q -O /dev/null "https://github.com/$REPO/releases/latest" 2>&1 | sed -n 's/.*[Ll]ocation: .*\/tag\///p' | head -n 1 || true)"
+  fi
+  VERSION="$(printf '%s' "$LOC" | sed -n 's|.*/tag/||p' | head -n 1)"
+fi
+if [ -z "$VERSION" ]; then
+  fail "could not resolve the latest release from https://api.github.com/repos/$REPO/releases/latest
        Possible causes: no network/proxy blocks GitHub, or the API rate limit was hit.
        Fix: pin a version explicitly:
          sh install.sh --version v1.6.0
          (or: NEXUSCODE_VERSION=v1.6.0 sh install.sh)"
+fi
+
+# --- existing installation check (confirm before updating) -----------------
+# Works with any previously installed release — 1.6 included: the version is
+# read from the binary's own `version` output, so old builds that lack any
+# newer plumbing still report their version and can be updated safely.
+vercmp() {
+  # vercmp A B -> exit 0 equal, 1 A<B, 2 A>B  (numeric dot components)
+  awk 'BEGIN {
+    na = split(ARGV[1], a, "."); nb = split(ARGV[2], b, ".")
+    for (i = 1; i <= (na > nb ? na : nb); i++) {
+      x = a[i] + 0; y = b[i] + 0
+      if (x < y) exit 1
+      if (x > y) exit 2
+    }
+    exit 0
+  }' "$1" "$2"
+}
+
+EXISTING_BIN=""
+if [ -x "$INSTALL_DIR/nexuscode" ]; then
+  EXISTING_BIN="$INSTALL_DIR/nexuscode"
+elif command -v nexuscode >/dev/null 2>&1; then
+  EXISTING_BIN="$(command -v nexuscode)"
+fi
+
+WAS_UPDATE=""
+if [ -n "$EXISTING_BIN" ]; then
+  INSTALLED="$("$EXISTING_BIN" version 2>/dev/null | head -n 1 | sed -n 's/.*nexuscode \([0-9][0-9.]*\).*/\1/p' || true)"
+  [ -n "$INSTALLED" ] || INSTALLED="unknown"
+  TARGET="${VERSION#v}"
+  printf "${C_OK}==>${C_0} existing install found: nexuscode %s (%s)\n" "$INSTALLED" "$EXISTING_BIN"
+  if [ "$INSTALLED" != "unknown" ]; then
+    CMP=0
+    vercmp "$INSTALLED" "$TARGET" || CMP=$?  # vercmp's verdict travels via exit code
+  else
+    CMP=1
+  fi
+  if [ "$CMP" -eq 0 ] && [ -z "$FORCE" ]; then
+    info "nexuscode $INSTALLED is already installed — up to date, nothing to do"
+    info "(to reinstall anyway: sh install.sh --force, or update in place: nexuscode update)"
+    exit 0
+  fi
+  if [ "$CMP" -eq 2 ] && [ -z "$FORCE" ]; then
+    warn "installed nexuscode $INSTALLED is NEWER than the requested release $TARGET — leaving it untouched"
+    info "(to downgrade anyway: sh install.sh --force)"
+    exit 0
+  fi
+  if [ -n "$ASSUME_YES" ]; then
+    printf "${C_OK}==>${C_0} updating nexuscode %s -> %s (assumed yes)\n" "$INSTALLED" "$TARGET"
+  elif [ -t 0 ]; then
+    printf "update nexuscode %s -> %s? [y/N] " "$INSTALLED" "$TARGET"
+    read -r ANSWER
+    case "$ANSWER" in y|Y|yes|YES|Yes) ;; *) info "update skipped — nexuscode $INSTALLED stays installed"; exit 0 ;; esac
+  elif [ -r /dev/tty ] && { printf "update nexuscode %s -> %s? [y/N] " "$INSTALLED" "$TARGET" >&2 && read -r ANSWER < /dev/tty; }; then
+    case "$ANSWER" in y|Y|yes|YES|Yes) ;; *) info "update skipped — nexuscode $INSTALLED stays installed"; exit 0 ;; esac
+  else
+    warn "nexuscode $INSTALLED is installed; to update from a non-interactive shell pass --yes (or NEXUSCODE_ASSUME_YES=1)"
+    info "update skipped — nexuscode $INSTALLED stays installed"
+    exit 0
+  fi
+  WAS_UPDATE=1
 fi
 
 # --- download ----------------------------------------------------------------
@@ -173,6 +257,27 @@ if ! "$INSTALL_DIR/nexuscode" version >/dev/null 2>&1; then
        The asset may not match your CPU — try the matching one explicitly:
          NEXUSCODE_ASSET=nexuscode-$VERSION-$GOOS-<arch> sh install.sh
        All assets: https://github.com/$REPO/releases/tag/$VERSION"
+fi
+
+# --- after an update: refresh installed UI surfaces and hub plugins -------------
+# The web/GUI dashboards are assets embedded in the binary, so a binary update
+# should re-write them; origin-registered hub plugins get the same treatment.
+if [ -n "$WAS_UPDATE" ]; then
+  UIS=""
+  ST="$("$INSTALL_DIR/nexuscode" ui status 2>/dev/null || true)"
+  if printf '%s\n' "$ST" | grep -qE '^  web[[:space:]]+installed'; then UIS="$UIS web"; fi
+  if printf '%s\n' "$ST" | grep -qE '^  gui[[:space:]]+installed'; then UIS="$UIS gui"; fi
+  for k in $UIS; do
+    if "$INSTALL_DIR/nexuscode" installui "$k" >/dev/null 2>&1; then
+      info "refreshed the installed $k UI assets for the new version"
+    fi
+  done
+  OUT="$("$INSTALL_DIR/nexuscode" plugin outdated 2>/dev/null || true)"
+  if [ -n "$OUT" ] && ! printf '%s\n' "$OUT" | grep -q 'all plugins up to date'; then
+    if "$INSTALL_DIR/nexuscode" plugin update >/dev/null 2>&1; then
+      info "updated outdated hub plugins"
+    fi
+  fi
 fi
 
 # --- PATH check -----------------------------------------------------------------
