@@ -6,13 +6,20 @@
 <title>nexuscode — unified specification</title>
 <meta name="description" content="nexuscode v1.6.0 unified specification: IEEE-830-style requirements, interfaces, acceptance scenarios and traceability for the portable Go AI coding agent.">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="site sticky top-0 z-40 border-b border-zinc-800/60 bg-zinc-950/80 backdrop-blur">
 <div class="hwrap max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
 <a class="brand flex items-center gap-2" href="index.html"><span class="ic w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-terminal w-4 h-4 text-emerald-400" aria-hidden="true"><path d="M12 19h8"></path><path d="m4 17 6-6-6-6"></path></svg></span><span class="bname font-bold tracking-tight">nexuscode</span><span class="badge ver">v1.6.0</span></a>
-<nav class="flex items-center gap-1 text-sm"><a href="spec.html" class="px-3 py-2 rounded-lg bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 transition font-medium">Specification</a><a href="commands.html" class="px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300">Commands</a><a href="cli.html" class="px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300">Setup</a><a href="config.html" class="px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300">Configuration</a><a href="architecture.html" class="px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300">Architecture</a><a href="coverage.html" class="px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300">Testing</a><a href="https://github.com/SeedHosein/nexuscode" class="gh px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300 flex items-center gap-1.5"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-github w-4 h-4" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 4.3 3 4.5 6 5-1 .5-1.7 1.3-2 2.5-.3 1.3-.3 2.5-.3 2.5"></path><path d="M9 18h-3.5c-.5 0-1.5-.5-1.5-2"></path></svg><span class="hidden sm:inline">GitHub</span></a></nav>
+<nav class="flex items-center gap-1 text-sm"><a href="spec.html" class="px-3 py-2 rounded-lg bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 transition font-medium">Specification</a><a href="docs/cli/commands.html" class="px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300">Commands</a><a href="docs/getting-started/install.html" class="px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300">Setup</a><a href="docs/config/reference.html" class="px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300">Configuration</a><a href="docs/getting-started/workspace.html" class="px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300">Architecture</a><a href="coverage.html" class="px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300">Testing</a><a href="https://github.com/SeedHosein/nexuscode" class="gh px-3 py-2 rounded-lg hover:bg-zinc-900 transition text-zinc-300 flex items-center gap-1.5"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-github w-4 h-4" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 4.3 3 4.5 6 5-1 .5-1.7 1.3-2 2.5-.3 1.3-.3 2.5-.3 2.5"></path><path d="M9 18h-3.5c-.5 0-1.5-.5-1.5-2"></path></svg><span class="hidden sm:inline">GitHub</span></a></nav>
 </div>
 </header>
 <main>
@@ -23,7 +30,7 @@
 <tr><td>Module</td><td>the complete binary: <code>main.go</code>, <code>cmd_*.go</code> and 23 <code>internal/*</code> packages</td></tr>
 <tr><td>Covered version</td><td><strong>v1.6.0</strong> (<code>internal/app/app.go:33</code>, <code>const Version</code>)</td></tr>
 <tr><td>Status legend</td><td><span class="badge ok">Shipped v1.6.0</span> in this tree, tested where testable · <span class="badge">Partial (v1.6.0)</span> core path works, remainder specified · <span class="badge">Proposed (v1.7)</span> specified, not built</td></tr>
-<tr><td>Related docs</td><td><a href="commands.html">command guide</a> · <a href="cli.html">setup</a> · <a href="config.html">configuration</a> · <a href="architecture.html">architecture</a> · <a href="coverage.html">testing</a> · <code>docs/reference-coverage.md</code></td></tr>
+<tr><td>Related docs</td><td><a href="docs/cli/commands.html">command guide</a> · <a href="docs/getting-started/install.html">setup</a> · <a href="docs/config/reference.html">configuration</a> · <a href="docs/getting-started/workspace.html">architecture</a> · <a href="coverage.html">testing</a> · <code>docs/reference-coverage.md</code></td></tr>
 </table></div>
 
 <h2 id="s1">1 · Introduction</h2>
@@ -530,10 +537,10 @@ curl -N -X POST localhost:8787/api/run -d '{"prompt":"hello"}'</code></pre>
 <h3>8.3 Document index</h3>
 <div class="tw"><table>
 <tr><th>Page</th><th>Purpose</th></tr>
-<tr><td><a href="commands.html">Commands</a></td><td>every external command, the slash suite, fullscreen keys, env vars, installers</td></tr>
-<tr><td><a href="cli.html">Setup</a></td><td>install one-liners, checksum verification contract, first run, four-UI install</td></tr>
-<tr><td><a href="config.html">Configuration</a></td><td>hierarchy, sections, exact defaults, workspace directories</td></tr>
-<tr><td><a href="architecture.html">Architecture</a></td><td>package map, one-agent-turn dataflow, protocol contracts</td></tr>
+<tr><td><a href="docs/cli/commands.html">Commands</a></td><td>every external command, the slash suite, fullscreen keys, env vars, installers</td></tr>
+<tr><td><a href="docs/getting-started/install.html">Setup</a></td><td>install one-liners, checksum verification contract, first run, four-UI install</td></tr>
+<tr><td><a href="docs/config/reference.html">Configuration</a></td><td>hierarchy, sections, exact defaults, workspace directories</td></tr>
+<tr><td><a href="docs/getting-started/workspace.html">Architecture</a></td><td>package map, one-agent-turn dataflow, protocol contracts</td></tr>
 <tr><td><a href="coverage.html">Testing</a></td><td>test suites, eval harness, CI and release pipeline</td></tr>
 <tr><td><code>docs/reference-coverage.md</code></td><td>the FR-by-FR table with code locations</td></tr>
 </table></div>
