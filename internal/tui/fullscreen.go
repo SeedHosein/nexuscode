@@ -46,6 +46,7 @@ type fsState struct {
 	pend       []byte             // partial UTF-8 rune waiting for the rest
 	turnCancel context.CancelFunc // active agent turn (Ctrl+C stops it)
 	exitArmed  bool               // two-stage Ctrl+C exit window
+	pal        palette            // detected color capability (truecolor/ANSI-16/off)
 	mu         sync.Mutex
 	panels     []string
 	models     []string // async-loaded model list
@@ -81,12 +82,13 @@ func (u *UI) fullscreen() error {
 	}
 	defer rawOff(st)
 
-	s := &fsState{ui: u, sidebar: true, running: true, panels: panelNames, focus: focusInput}
+	s := &fsState{ui: u, sidebar: true, running: true, panels: panelNames, focus: focusInput, pal: detectPalette()}
 	s.resize()
 	fmt.Print("\x1b[?1049h\x1b[?25l") // alt screen + hide cursor
 	defer fmt.Print("\x1b[?25h\x1b[?1049l")
 	s.logf("nexuscode %s fullscreen — Ctrl+B sidebar · Ctrl+O menu · Tab focus · Tab/Enter completes /commands", appVersion())
 	s.logf("session %s (%s)", u.sess.ID, u.sess.Name)
+	s.loadTranscript()
 	s.bindRender()
 	s.history = u.historyTexts()
 	s.histIdx = len(s.history)
@@ -125,13 +127,48 @@ func (u *UI) fullscreen() error {
 			s.resize()
 			s.render()
 		case <-tick.C:
-			if s.width == 0 {
-				s.resize()
-			}
+			// poll the size too: not every terminal delivers SIGWINCH (Windows
+			// conpty, some multiplexers) — the ioctl is cheap and the render
+			// loop repaints anyway
+			s.resize()
 			s.render()
 		}
 	}
 	return nil
+}
+
+// toolSpanRe strips raw <tool> protocol spans from transcript messages so the
+// loaded history shows only readable prose (the →/← tool lines report calls).
+var toolSpanRe = regexp.MustCompile(`(?s)<tool>.*?</tool>`)
+
+// loadTranscript seeds the chat panel with the current session's recent
+// messages, so the fullscreen surface opens as a readable conversation instead
+// of an empty screen.
+func (s *fsState) loadTranscript() {
+	s.ui.mu.Lock()
+	msgs := append([]session.Message(nil), s.ui.sess.Messages...)
+	s.ui.mu.Unlock()
+	n := len(msgs)
+	start := maxInt(0, n-40)
+	for _, m := range msgs[start:] {
+		content := toolSpanRe.ReplaceAllString(m.Content, "")
+		content = strings.TrimSpace(content)
+		if content == "" {
+			continue
+		}
+		if m.Role == "user" {
+			s.logLine("❯ " + strings.ReplaceAll(content, "\n", " "))
+		} else {
+			for _, l := range strings.Split(content, "\n") {
+				if strings.TrimSpace(l) != "" {
+					s.logLine(l)
+				}
+			}
+		}
+	}
+	if n > 0 {
+		s.logLine("· transcript of session " + s.ui.sess.ID + " loaded (" + fmt.Sprint(n) + " messages)")
+	}
 }
 
 func appVersion() string { return appVersionStr }
@@ -174,72 +211,227 @@ func (s *fsState) loadModels() {
 	s.models = models
 }
 
-// --- frame composition -------------------------------------------------------
+// --- palette -----------------------------------------------------------------
+//
+// The frame is styled through this small palette so the UI is colored on every
+// terminal: truecolor when COLORTERM announces it, base ANSI-16 otherwise (the
+// dim attribute and reverse video render on VTE/Konole/xterm/Termux alike), and
+// plain text under NO_COLOR. Every row is measured as plain text first and
+// styled afterwards, so the profile can never corrupt the layout.
 
-// render paints the whole frame: sidebar + chat + status bar + input.
+type palette struct {
+	on bool
+	tc bool
+}
+
+func detectPalette() palette {
+	if os.Getenv("NO_COLOR") != "" {
+		return palette{}
+	}
+	ct := strings.ToLower(os.Getenv("COLORTERM"))
+	tc := ct == "truecolor" || ct == "24bit" || strings.Contains(strings.ToLower(os.Getenv("TERM")), "truecolor")
+	return palette{on: true, tc: tc}
+}
+
+func (p palette) wrap(code, s string) string {
+	if !p.on || s == "" {
+		return s
+	}
+	return "\x1b[" + code + "m" + s + "\x1b[0m"
+}
+
+func (p palette) accent(s string) string {
+	if p.tc {
+		return p.wrap("38;2;52;211;153", s)
+	}
+	return p.wrap("36", s)
+}
+func (p palette) ok(s string) string {
+	if p.tc {
+		return p.wrap("38;2;134;239;172", s)
+	}
+	return p.wrap("32", s)
+}
+func (p palette) warn(s string) string {
+	if p.tc {
+		return p.wrap("38;2;251;191;36", s)
+	}
+	return p.wrap("33", s)
+}
+func (p palette) err(s string) string {
+	if p.tc {
+		return p.wrap("38;2;248;113;113", s)
+	}
+	return p.wrap("31", s)
+}
+func (p palette) phase(s string) string {
+	if p.tc {
+		return p.wrap("38;2;196;181;253", s)
+	}
+	return p.wrap("35", s)
+}
+func (p palette) dim(s string) string    { return p.wrap("2", s) }
+func (p palette) bold(s string) string   { return p.wrap("1", s) }
+func (p palette) strong(s string) string { return p.wrap("36;1", s) }
+func (p palette) rev(s string) string    { return p.wrap("7", s) }
+
+// bar paints a full-width header/status row: reverse video everywhere, with an
+// emerald-on-dark treatment when truecolor is available.
+func (p palette) bar(s string) string {
+	if p.tc {
+		return "\x1b[38;2;110;231;183;48;2;6;26;21m" + s + "\x1b[0m"
+	}
+	return p.wrap("7", s)
+}
+
+// frame composition -------------------------------------------------------------
+
+// render paints the whole frame: colored header bar, sidebar + chat panels
+// drawn with box borders, a colored status bar and the input row. All widths
+// come from the live terminal size, so a resize re-lays-out the next frame.
 func (s *fsState) render() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var b writer
 	rows, cols := s.height, s.width
-	bodyRows := rows - 2 // status bar + input
+	if rows < 5 || cols < 20 {
+		return
+	}
+	usable := cols - 1 // keep the last column free so cells never wrap
+	p := s.pal
+	var b writer
+	b.WriteString2("\x1b[H\x1b[2J") // home + clear: each frame repaints fully
+
+	mode := s.ui.mode
+	if mode == "" {
+		mode = s.ui.sess.Mode
+	}
+
+	// header bar: identity on the left, key hints on the right
+	headL := " nexuscode " + appVersion() + "  ·  " + s.ui.sess.ID + " (" + s.ui.sess.Name + ") "
+	headR := orDash(mode) + " · " + orDash(s.ui.agent) + " · Ctrl+B sidebar · Ctrl+O menu "
+	b.WriteString2(p.bar(fitLeftRight(headL, headR, usable)), "\r\n")
+
+	bodyRows := rows - 3 // header + status + input
 	if bodyRows < 1 {
 		return
 	}
-	b.WriteString2("\x1b[H\x1b[2J") // home + clear: each frame repaints fully
-	usable := cols - 1              // keep the last column free so cells never wrap
-
 	sideW := 0
 	if s.sidebar {
-		sideW = sideMaxW
-		if sideW > usable/3 {
-			sideW = usable / 3
+		sideW = minInt(sideMaxW, usable/3)
+		if sideW < 12 && usable >= 40 {
+			sideW = 12
 		}
 	}
 	chatW := usable - sideW
 	if chatW < 10 {
 		chatW = 10
-		sideW = usable - chatW
-		if sideW < 0 {
-			sideW = 0
-		}
+		sideW = maxInt(0, usable-chatW)
 	}
+
+	chat := s.chatLines(chatW-2, bodyRows-2)
 	var side []string
 	if sideW > 0 {
-		side = s.sidebarLines(sideW, bodyRows)
+		side = s.sidebarStyled(sideW-2, bodyRows-2)
 	}
-	chat := s.chatLines(chatW, bodyRows)
-	for r := 0; r < bodyRows; r++ {
-		var line string
-		l := sideCell(side, r, sideW)
+
+	// body: two bordered boxes side by side (single box when the sidebar is off)
+	if sideW > 0 {
+		b.WriteString2(p.dim("┌"+strings.Repeat("─", sideW-2)+"┬"+strings.Repeat("─", chatW-2)+"┐"), "\r\n")
+	} else {
+		b.WriteString2(p.dim("┌"+strings.Repeat("─", chatW-2)+"┐"), "\r\n")
+	}
+	for r := 0; r < bodyRows-2; r++ {
 		if sideW > 0 {
-			line = l + " " + chatCell(chat, r)
+			b.WriteString2(p.dim("│"), sideCell(side, r, sideW-2), p.dim("│"), chatCellStyled(chat, r, chatW-2, p), p.dim("│"), "\x1b[K\r\n")
 		} else {
-			line = chatCell(chat, r)
+			b.WriteString2(p.dim("│"), chatCellStyled(chat, r, chatW-2, p), p.dim("│"), "\x1b[K\r\n")
 		}
-		b.WriteString2("\x1b[K", truncVisible(line, usable), "\r\n")
 	}
-	// status bar
-	mode := s.ui.mode
-	if mode == "" {
-		mode = s.ui.sess.Mode
+	if sideW > 0 {
+		b.WriteString2(p.dim("└"+strings.Repeat("─", sideW-2)+"┴"+strings.Repeat("─", chatW-2)+"┘"), "\r\n")
+	} else {
+		b.WriteString2(p.dim("└"+strings.Repeat("─", chatW-2)+"┘"), "\r\n")
 	}
-	status := fmt.Sprintf(" %s · %s/%s · agent %s · mode %s · tokens %d · Ctrl+B sidebar · Ctrl+O menu",
-		s.ui.sess.ID, s.ui.provider, s.ui.model, orDash(s.ui.agent), orDash(mode), s.ui.sess.Tokens)
-	b.WriteString2("\x1b[7m", truncVisible(status, usable), "\x1b[0m\x1b[K\r\n")
+
+	// status bar: live session facts on the left, control hints on the right
+	statL := " " + s.ui.provider + "/" + s.ui.model + "  ·  agent " + orDash(s.ui.agent) + "  ·  mode " + orDash(mode) + "  ·  tokens " + fmt.Sprint(s.ui.sess.Tokens)
+	statR := ""
+	if s.turnCancel != nil {
+		statR = "● running — Ctrl+C stops the turn "
+	} else {
+		statR = "plain text to chat · Tab completes /commands "
+	}
+	b.WriteString2(p.bar(fitLeftRight(statL, statR, usable)), "\r\n")
+
 	// input row
-	prompt := "❯ "
+	prompt := p.strong("❯ ")
 	if s.menuOpen {
-		prompt = "menu › "
+		prompt = p.warn("menu › ")
 	}
 	inputRow := prompt + string(s.input)
-	b.WriteString2("\x1b[K", truncVisible(inputRow, usable))
-	// cursor visible only while typing
+	if len([]rune(inputRow)) > usable-1 {
+		inputRow = truncVisible(inputRow, usable-1)
+	}
+	b.WriteString2("\x1b[K", inputRow)
+	if hint := p.dim("Tab completes /commands · ↑/↓ history"); usable-len([]rune(inputRow)) > 40 {
+		b.WriteString2(strings.Repeat(" ", usable-len([]rune(inputRow))-len([]rune("Tab completes /commands · ↑/↓ history"))-1), hint)
+	}
 	if s.focus == focusInput && !s.menuOpen {
 		b.WriteString2("\x1b[?25h")
 	}
 	fmt.Print(b.String())
 }
+
+// fitLeftRight joins a left and a right fragment into one row of exactly w
+// visible cells (both truncated as plain text before any styling).
+func fitLeftRight(left, right string, w int) string {
+	l := []rune(left)
+	r := []rune(right)
+	if len(l)+len(r) > w {
+		if len(l) > w {
+			l = []rune(truncVisible(left, w))
+		}
+		r = nil
+		if len(l)+len(r) > w {
+			return string(l[:w])
+		}
+	}
+	mid := w - len(l) - len(r)
+	return left + strings.Repeat(" ", mid) + right
+}
+
+// styleLogLine colors one chat row by its kind. Applied per cell after the
+// row has been measured/truncated as plain text, so no sequence can leak.
+func styleLogLine(l string, p palette) string {
+	switch {
+	case strings.HasPrefix(l, "❯ "):
+		return p.strong(l)
+	case strings.HasPrefix(l, "→ "):
+		return p.ok(l)
+	case strings.HasPrefix(l, "← "):
+		return p.dim(l)
+	case strings.HasPrefix(l, "◇ "):
+		return p.phase(l)
+	case strings.HasPrefix(l, "⌘ "):
+		return p.warn(l)
+	case strings.HasPrefix(l, "[error]"):
+		return p.err(l)
+	case strings.HasPrefix(l, "· "):
+		return p.dim(l)
+	case strings.HasPrefix(l, "nexuscode "), strings.HasPrefix(l, "session "):
+		return p.dim(l)
+	case strings.HasPrefix(l, "> "): // menu / popup selection
+		return p.accent(p.bold(l))
+	case strings.HasPrefix(l, "┌"), strings.HasPrefix(l, "└"),
+		strings.HasPrefix(l, "│"), strings.HasPrefix(l, "├"), strings.HasPrefix(l, "─"):
+		return p.dim(l)
+	}
+	return l
+}
+
+// chatCellStyled returns chat row r truncated, padded to exactly w cells and
+// colored (plain text is measured before styling, per the rendering contract);
+// it lives with the other text helpers at the bottom of this file.
 
 // writer is a tiny strings.Builder wrapper with a multi-arg WriteString.
 type writer struct {
@@ -252,25 +444,53 @@ func (w *writer) WriteString2(parts ...string) {
 	}
 }
 
-// sidebarLines renders the sidebar as plain, ANSI-free lines (width = w).
-func (s *fsState) sidebarLines(w, rows int) []string {
+// sidebarStyled renders the sidebar rows with color: panel titles accent-bold,
+// inactive panels dim, the separator line dim, panel items highlighted when
+// the sidebar holds focus. All content is measured plain first.
+func (s *fsState) sidebarStyled(w, rows int) []string {
+	p := s.pal
 	lines := make([]string, 0, rows)
 	head := " PANELS"
 	if s.focus == focusSidebar {
 		head = " PANELS ◆ focused"
 	}
-	lines = append(lines, head)
+	lines = append(lines, p.accent(p.bold(head)))
 	for i, name := range panelNames {
 		marker := "  "
 		if i == s.panel {
 			marker = "▸ "
 		}
-		lines = append(lines, marker+name)
+		if i == s.panel {
+			lines = append(lines, p.accent(p.bold(marker+name)))
+		} else {
+			lines = append(lines, p.dim(marker+name))
+		}
 	}
-	lines = append(lines, strings.Repeat("─", maxInt(0, minInt(w-1, 24))))
+	lines = append(lines, p.dim(strings.Repeat("┈", maxInt(0, minInt(w-1, 24)))))
 	body := s.panelBodyLines(s.panel, rows-len(lines))
-	lines = append(lines, body...)
-	return lines
+	for _, it := range body {
+		if s.focus == focusSidebar && strings.HasPrefix(it, "> ") {
+			lines = append(lines, p.rev(it))
+		} else {
+			lines = append(lines, it)
+		}
+	}
+	out := make([]string, 0, rows)
+	for _, l := range lines {
+		if len(out) >= rows {
+			break
+		}
+		r := []rune(l)
+		if len(r) > w {
+			l = truncVisible(l, w)
+			r = []rune(l)
+		}
+		if len(r) < w {
+			l += strings.Repeat(" ", w-len(r))
+		}
+		out = append(out, l)
+	}
+	return out
 }
 
 // panelBodyLines renders the active panel's items as plain lines.
@@ -957,6 +1177,8 @@ func truncVisible(s string, w int) string {
 	return string(r[:maxInt(w-1, 0)]) + "…"
 }
 
+// sideCell returns sidebar row r truncated AND padded to exactly w cells so
+// the box border always lands on the same column.
 func sideCell(lines []string, r, w int) string {
 	if w <= 0 {
 		return ""
@@ -965,14 +1187,36 @@ func sideCell(lines []string, r, w int) string {
 	if r < len(lines) {
 		c = lines[r]
 	}
-	return truncVisible(c, w-1)
+	runes := []rune(c)
+	if len(runes) > w {
+		c = truncVisible(c, w)
+		runes = []rune(c)
+	}
+	if len(runes) < w {
+		c += strings.Repeat(" ", w-len(runes))
+	}
+	return c
 }
 
-func chatCell(lines []string, r int) string {
-	if r < len(lines) {
-		return lines[r]
+// chatCellStyled returns chat row r truncated, padded to exactly w cells and
+// colored (plain text is measured before styling, per the rendering contract).
+func chatCellStyled(lines []string, r, w int, p palette) string {
+	if r >= len(lines) {
+		if w > 0 {
+			return strings.Repeat(" ", w)
+		}
+		return ""
 	}
-	return ""
+	c := lines[r]
+	runes := []rune(c)
+	if len(runes) > w {
+		c = truncVisible(c, w)
+		runes = []rune(c)
+	}
+	if len(runes) < w {
+		c += strings.Repeat(" ", w-len(runes))
+	}
+	return styleLogLine(c, p)
 }
 
 func wrap(s string, w int) string {

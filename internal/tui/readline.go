@@ -199,7 +199,7 @@ func (e *editor) key(b byte) (bool, string, error) {
 	case 3: // Ctrl+C: two-stage exit on an empty line, cancel the line otherwise
 		if len(e.raw) == 0 {
 			if e.u.exit.armedNow() {
-				fmt.Println()
+				fmt.Print("\r\n") // raw mode: a bare \n would not return to col 0
 				return true, "", errQuitNow
 			}
 			e.u.exit.arm()
@@ -213,7 +213,7 @@ func (e *editor) key(b byte) (bool, string, error) {
 		e.repaint()
 		return false, "", nil
 	case 4: // Ctrl+D: EOF
-		fmt.Println()
+		fmt.Print("\r\n")
 		return true, "", errQuitNow
 	case 13, 10: // Enter: accept the highlighted suggestion, else submit
 		if e.sugOpen && e.sugSel < len(e.sugg) {
@@ -225,8 +225,9 @@ func (e *editor) key(b byte) (bool, string, error) {
 		}
 		e.sugOpen = false
 		e.erasePopup()
-		fmt.Println()
-		return true, string(e.raw), nil
+		fmt.Print("\r\n")               // raw mode: bare \n moves down but keeps the column,
+		return true, string(e.raw), nil // so the reply used to start indented
+		// by the prompt's width
 	case 9: // Tab: complete the highlighted suggestion
 		if e.sugOpen {
 			e.completeSelected()
