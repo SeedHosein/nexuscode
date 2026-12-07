@@ -42,6 +42,19 @@ func (t bashTool) Exec(ctx context.Context, args map[string]any, _ func(string))
 	cmd := exec.CommandContext(cctx, cmdArgs[0], cmdArgs[1:]...)
 	cmd.Dir = t.env.Root
 	cmd.Env = os.Environ()
+	// run the command in its own process group and kill the whole group on
+	// cancel — CommandContext alone only kills the direct child, so children
+	// like `sleep` survive and their inherited pipes keep Wait() blocked
+	if runtime.GOOS != "windows" {
+		cmd.SysProcAttr = groupAttrs()
+		cmd.Cancel = func() error {
+			if cmd.Process != nil {
+				return killGroup(cmd.Process.Pid)
+			}
+			return nil
+		}
+	}
+	cmd.WaitDelay = 2 * time.Second
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out

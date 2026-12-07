@@ -187,6 +187,11 @@ func (e *Engine) loop(ctx context.Context, prompt string) (string, error) {
 	var validationErrs []string
 	retries := 0
 	for step := 1; step <= e.opts.MaxSteps; step++ {
+		// a cancelled context aborts the turn immediately — a provider that
+		// ignores ctx must not turn an interrupt into a fresh completion
+		if cErr := ctx.Err(); cErr != nil {
+			return "", fmt.Errorf("agent turn cancelled: %w", cErr)
+		}
 		// request budget (FR-1.12)
 		if e.opts.MaxRequests > 0 && e.requests >= e.opts.MaxRequests {
 			return e.finalize(fmt.Sprintf("Request budget reached (%d requests); run aborted.", e.opts.MaxRequests))

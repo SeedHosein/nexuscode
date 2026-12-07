@@ -15,6 +15,7 @@ package tui
 // input and the sidebar.
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -29,28 +30,30 @@ import (
 )
 
 type fsState struct {
-	ui        *UI
-	log       []string
-	input     []rune
-	history   []string
-	histIdx   int
-	sidebar   bool
-	panel     int
-	sel       int
-	focus     int // 0 = input, 1 = sidebar
-	menuOpen  bool
-	menuSel   int
-	running   bool
-	streaming bool   // last log line is being streamed into
-	pend      []byte // partial UTF-8 rune waiting for the rest
-	mu        sync.Mutex
-	panels    []string
-	models    []string // async-loaded model list
-	sugg      []slashCmd
-	sugOpen   bool
-	sugSel    int
-	width     int
-	height    int
+	ui         *UI
+	log        []string
+	input      []rune
+	history    []string
+	histIdx    int
+	sidebar    bool
+	panel      int
+	sel        int
+	focus      int // 0 = input, 1 = sidebar
+	menuOpen   bool
+	menuSel    int
+	running    bool
+	streaming  bool               // last log line is being streamed into
+	pend       []byte             // partial UTF-8 rune waiting for the rest
+	turnCancel context.CancelFunc // active agent turn (Ctrl+C stops it)
+	exitArmed  bool               // two-stage Ctrl+C exit window
+	mu         sync.Mutex
+	panels     []string
+	models     []string // async-loaded model list
+	sugg       []slashCmd
+	sugOpen    bool
+	sugSel     int
+	width      int
+	height     int
 }
 
 const (
@@ -465,8 +468,28 @@ func (s *fsState) key(k []byte) {
 // keyByte dispatches one control/printable byte.
 func (s *fsState) keyByte(b byte) {
 	switch b {
-	case 3: // Ctrl+C
-		s.running = false
+	case 3: // Ctrl+C: stop the running agent turn; two-stage exit otherwise
+		if s.turnCancel != nil {
+			s.turnCancel()
+			s.logf("· Ctrl+C — stopping the current agent turn…")
+			return
+		}
+		s.mu.Lock()
+		armed := s.exitArmed
+		s.mu.Unlock()
+		if armed {
+			s.running = false
+			return
+		}
+		s.mu.Lock()
+		s.exitArmed = true
+		s.mu.Unlock()
+		s.logf("· press Ctrl+C again within %s to quit (or Ctrl+C during a run only stops the agent)", exitWindow)
+		time.AfterFunc(exitWindow, func() {
+			s.mu.Lock()
+			s.exitArmed = false
+			s.mu.Unlock()
+		})
 	case 2: // Ctrl+B sidebar
 		s.sidebar = !s.sidebar
 		if s.sidebar {
@@ -755,7 +778,9 @@ func firstWord(s string) string {
 	return s
 }
 
-// run executes a prompt with streaming into the chat log.
+// run executes a prompt with streaming into the chat log. The turn gets its
+// own cancellable context so Ctrl+C stops the agent without touching the
+// exit flow.
 func (s *fsState) run(prompt string) {
 	eng, err := s.ui.a.NewEngine(engineOptsFor(s.ui), s.ui.sess)
 	if err != nil {
@@ -763,7 +788,20 @@ func (s *fsState) run(prompt string) {
 		return
 	}
 	s.ui.last = prompt
-	_, rerr := eng.Run(newCtx(), prompt)
+	ctx, cancel := context.WithCancel(newCtx())
+	s.mu.Lock()
+	s.turnCancel = cancel
+	s.mu.Unlock()
+	_, rerr := eng.Run(ctx, prompt)
+	s.mu.Lock()
+	s.turnCancel = nil
+	s.mu.Unlock()
+	wasCanceled := ctx.Err() != nil // read BEFORE cancel() below
+	cancel()
+	if interrupted(rerr) || wasCanceled {
+		s.logLine("· turn interrupted — transcript kept; /retry or a new prompt continues")
+		return
+	}
 	if rerr != nil {
 		s.logLine("[error] " + rerr.Error())
 		return

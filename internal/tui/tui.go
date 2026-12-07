@@ -45,19 +45,23 @@ type Options struct {
 
 // UI holds one interactive session's state.
 type UI struct {
-	a        *app.App
-	sess     *session.Session
-	store    *session.Store
-	reader   *bufio.Reader
-	agent    string
-	mode     string
-	provider string
-	model    string
-	last     string
-	color    bool
-	sf       streamFilter // strips raw <tool> spans from streamed text
-	mu       sync.Mutex   // guards sess during concurrent renders
-	render   func(engine.Event)
+	a         *app.App
+	sess      *session.Session
+	store     *session.Store
+	reader    *bufio.Reader
+	agent     string
+	mode      string
+	provider  string
+	model     string
+	last      string
+	color     bool
+	sf        streamFilter // strips raw <tool> spans from streamed text
+	sigMu     sync.Mutex   // guards busy/cancelRun for the SIGINT handler
+	busy      bool         // an agent turn is running
+	cancelRun context.CancelFunc
+	exit      exitGuard  // two-stage Ctrl+C exit window
+	mu        sync.Mutex // guards sess during concurrent renders
+	render    func(engine.Event)
 }
 
 var atFileRe = regexp.MustCompile(`@([\w./\\-]+)`)
@@ -113,6 +117,8 @@ func (u *UI) banner() {
 }
 
 func (u *UI) classic() error {
+	stopSig := u.watchSIGINT()
+	defer stopSig()
 	u.banner()
 	for {
 		line, err := u.readLine()
@@ -124,6 +130,7 @@ func (u *UI) classic() error {
 			fmt.Println()
 			return nil
 		}
+		u.exit.disarm() // submitted input cancels a pending exit window
 		switch u.handle(line) {
 		case actionQuit:
 			fmt.Println("bye")
@@ -179,7 +186,13 @@ func (u *UI) prompt(prompt string) {
 		return
 	}
 	_ = session.HistoryAppend(u.a.Root, u.sess.ID, "message", prompt)
-	final, err := eng.Run(newCtx(), prompt)
+	ctx, done := u.turnContext() // Ctrl+C cancels the turn, never the session
+	final, err := eng.Run(ctx, prompt)
+	done()
+	if interrupted(err) {
+		fmt.Println("\n· agent turn interrupted — transcript kept; continue with /retry or a new prompt")
+		return
+	}
 	if err != nil {
 		fmt.Println("\n[error]", err)
 		return
@@ -538,27 +551,59 @@ func (u *UI) lastOrFinal() string {
 }
 
 const helpText = `
-nexuscode commands
-  plain text            chat with the agent (streaming)
-  !cmd                  shell passthrough
-  @file                 insert absolute file path
+nexuscode commands — / completes with Tab (↑/↓ pick, Enter/Tab accept)
+
+CHATTING
+  plain text            chat with the agent (streamed; agent tools report →/←)
+  @file                 insert an absolute file path into the prompt
+  !cmd                  shell passthrough (output stays in the transcript)
+  /retry                re-run the last prompt (also continues an interrupted turn)
+  /copy                 copy the last response to the clipboard (OSC 52)
+
+ORCHESTRATION
   /orchestrate "task"   plan → parallel subagents → review gate → fix loop
-  fix <instruction>     run another fix round until the reviewer approves
-  /retry                re-run the last prompt
-  /copy                 copy last response (OSC 52)
+  /team                 fixed parallel team of agents + single review
+  fix <instruction>     run another fix round against the reviewer feedback
+  /agent <name>         switch the persona (planner agent architect coder ask …)
+  /mode <name>          switch the work mode (access level follows the mode)
+  /provider <name>      /model <name>   switch provider/model for new turns
+
+SESSIONS & HISTORY
+  /sessions [--all] [-v]  list sessions; --all spans every project, -v is verbose
+  /fork [n]             branch the session after n messages
+  /rewind n             trim the session back to its first n messages
+  /tag <id> [+|-]tag    tag a session        /pin <id>   pin/unpin (sorts first)
+  /delete <id>          delete a session
+  /history [n]          recent prompts (❯) and commands (⌘) — ↑/↓ pages it too
+  /export [path]        export the transcript as Markdown
+  /memory add <fact>    remember a fact; /memory lists them
   /cost [n]             session tokens + per-turn breakdown
   /stats                30-day usage report
-  /export [path]        export transcript as Markdown
-  /fork [n]             branch the session after n messages
-  /rewind n             trim the session to the first n messages
-  /sessions [--all] [-v]
-  /tag <id> [+|-]tag    /pin <id>    /delete <id>
-  /history [n]          recent prompts (❯) and commands (⌘)
-  /agent <name>         /mode <name>   /provider <name>   /model <name>
-  /set key=value        persist a config key
-  /doctor               diagnostics
-  /tui fullscreen       fullscreen UI (Ctrl+B sidebar, Ctrl+O menu)
-  /quit
+
+CONFIG & DIAGNOSTICS
+  /set key=value        persist a config key to .nexuscode/config.json
+  /provider             list providers (config plugin_hubs feed the plugin hub)
+  /doctor               diagnostics: providers, permission, sandbox, plugins
+  /tui fullscreen       fullscreen UI — Ctrl+B sidebar, Ctrl+O menu, Tab focus
+
+KEYS
+  Tab                   complete /commands, or toggle input ↔ sidebar focus (fs UI)
+  ↑/↓                   navigate suggestions when the popup is open, else history
+  Ctrl+C                stop a running agent turn (work is kept, no exit flow);
+                        on an idle input the first press arms a 4s exit window
+                        and a second press confirms the exit
+  Ctrl+D                quit
+  Ctrl+B / Ctrl+O       fullscreen: sidebar / menu
+
+OUTSIDE THE CHAT
+  nexuscode update [--check|--yes|--force]
+                        self-update the binary from GitHub Releases (sha256
+                        verified) and refresh installed web/GUI UI assets plus
+                        outdated hub plugins in one step
+  nexuscode plugin search|install|outdated|update|call
+                        plugin lifecycle — one plugin can ship agents, skills,
+                        commands and executable tools (JSON-stdio) together
+  nexuscode installui web|gui   install the web dashboard / desktop GUI shell
 `
 
 func firstOr(s, def string) string {

@@ -79,6 +79,8 @@ func main() {
 		os.Exit(cmdWeb(args[1:]))
 	case "gui":
 		os.Exit(cmdGUI(args[1:]))
+	case "update":
+		os.Exit(cmdUpdate(args[1:]))
 	case "version", "--version", "-v":
 		fmt.Printf("nexuscode %s (%s/%s, %s)\n", app.Version, runtime.GOOS, runtime.GOARCH, runtime.Version())
 	case "?", "help", "--help", "-h":
@@ -116,6 +118,7 @@ Usage:
   nexuscode snapshot <files…> | snapshot timeline | undo [id|list] | redo
   nexuscode serve | acp | stats | worktree add|list|remove | config show|path|set|init
   nexuscode provider list|test|models [name] | model list | auth login|list|logout
+  nexuscode update [--check] [--yes] [--force] [--binary-only]
   nexuscode init [--template name] | doctor | eval run <fixture> | version | help | ?
 `
 

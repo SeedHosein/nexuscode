@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
 
@@ -225,7 +226,18 @@ func cmdRun(args []string, readOnly bool) int {
 		return fail(err)
 	}
 	_ = session.HistoryAppend(root, sess.ID, "message", prompt)
-	final, err := eng.Run(context.Background(), prompt)
+	ctx, cancel := interruptibleRun() // Ctrl+C stops the agent, not the process
+	final, err := eng.Run(ctx, prompt)
+	cancel()
+	if err != nil && ctx.Err() != nil {
+		if r.jsonOut || r.streamJSON {
+			b, _ := json.Marshal(map[string]any{"error": "interrupted", "session": sess.ID})
+			fmt.Println(string(b))
+			return 130
+		}
+		fmt.Println("\n· agent turn interrupted — session " + sess.ID + " kept; resume with -c or --session " + sess.ID)
+		return 130
+	}
 	if err != nil {
 		if r.jsonOut || r.streamJSON {
 			b, _ := json.Marshal(map[string]any{"error": err.Error(), "session": sess.ID})
@@ -346,4 +358,23 @@ func cmdTeam(args []string) int {
 	}
 	fmt.Println(out)
 	return 0
+}
+
+// interruptibleRun returns a context cancelled on the first SIGINT so a
+// one-shot run stops the agent gracefully instead of dying mid-request
+// (FR-14.5: Ctrl+C during agent work only stops the agent).
+func interruptibleRun() (context.Context, func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt)
+	go func() {
+		select {
+		case <-sig:
+			fmt.Fprintln(os.Stderr, "\n· interrupting the agent turn…")
+			cancel()
+		case <-ctx.Done():
+		}
+		signal.Stop(sig)
+	}()
+	return ctx, func() { cancel(); signal.Stop(sig) }
 }

@@ -89,16 +89,18 @@ var (
 
 // editor renders one interactive input line for the classic REPL.
 type editor struct {
-	u       *UI
-	prompt  string
-	raw     []rune
-	sugg    []slashCmd
-	sugSel  int
-	sugOpen bool
-	hist    []string
-	histIdx int
-	drawn   int // popup lines currently on screen
-	cols    int
+	u           *UI
+	prompt      string
+	raw         []rune
+	sugg        []slashCmd
+	sugSel      int
+	sugOpen     bool
+	hist        []string
+	histIdx     int
+	drawn       int    // popup lines currently on screen
+	notice      string // transient Ctrl+C hint above the input line
+	noticeDrawn bool
+	cols        int
 }
 
 // readLine reads one input line with autocomplete and history. Non-TTY stdin
@@ -189,11 +191,21 @@ func (u *UI) historyTexts() []string {
 
 // key processes one raw byte; returns (done, line, err).
 func (e *editor) key(b byte) (bool, string, error) {
+	if b != 3 { // Ctrl+C keeps the pending exit window; any other key cancels it
+		e.u.exit.disarm()
+		e.notice = ""
+	}
 	switch b {
-	case 3: // Ctrl+C: cancel the line, quit on an empty one
+	case 3: // Ctrl+C: two-stage exit on an empty line, cancel the line otherwise
 		if len(e.raw) == 0 {
-			fmt.Println()
-			return true, "", errQuitNow
+			if e.u.exit.armedNow() {
+				fmt.Println()
+				return true, "", errQuitNow
+			}
+			e.u.exit.arm()
+			e.notice = "press Ctrl+C again within " + fmt.Sprint(exitWindow) + " to exit — or keep typing to continue"
+			e.repaint()
+			return false, "", nil
 		}
 		e.raw = nil
 		e.sugOpen = false
@@ -369,6 +381,15 @@ func (e *editor) erasePopup() {
 // repaint redraws the popup above the input line and the input itself.
 func (e *editor) repaint() {
 	e.erasePopup()
+	if e.noticeDrawn {
+		// the notice line sits directly above the input row
+		fmt.Print("\r\x1b[2K\x1b[1A\r\x1b[2K\r\n\r\x1b[2K")
+		e.noticeDrawn = false
+	}
+	if e.notice != "" {
+		fmt.Print("\x1b[2m· " + e.notice + "\x1b[0m\r\n")
+		e.noticeDrawn = true
+	}
 	if e.sugOpen {
 		maxName := 0
 		for _, c := range e.sugg {

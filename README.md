@@ -2,7 +2,7 @@
 
 **nexuscode** is a portable, single-binary, plugin-extensible AI coding agent that runs in the terminal and behind headless protocol surfaces. One static Go binary embeds the engine, tools, registries and TUI; all model inference, MCP servers, LSP servers, plugin tools and browsers are external processes or endpoints the binary orchestrates. The core is dependency-free and plugin-agnostic: any optional capability lives inside a plugin and disappears when the plugin is removed.
 
-This tree implements the full specification through **v1.6**: every shipped subsystem (v1.0 → v1.5) plus the proposed v1.6 items that were tractable without external dependencies (see `docs/reference-coverage.md` for the requirement-by-requirement status).
+This tree implements the full specification through **v1.7**: every shipped subsystem (v1.0 → v1.6) plus the v1.7 additions — self-update with SHA256 verification that also refreshes installed UI assets and hub plugins, two-stage Ctrl+C with process-group-safe agent interrupts, and an expanded in-app help (see `docs/reference-coverage.md` for the requirement-by-requirement status).
 
 ## Install
 
@@ -30,6 +30,19 @@ Optional UI surfaces install the binary first, then register the UI (`nexuscode 
 | `install-all.sh` / `install-all.cmd` / `install-all.ps1` | base install + both web and GUI |
 
 Prerequisites: POSIX `sh` + `curl`/`wget` (macOS/Linux scripts); on Windows `install.cmd` is pure cmd.exe (`curl.exe` + `certutil.exe`, both built into Windows 10 1803+) and `install.ps1` is pure PowerShell — everything else is checked at runtime. Overrides: `NEXUSCODE_VERSION` (pin a tag), `NEXUSCODE_INSTALL_DIR` / `--dir` (default `~/.local/bin` on unix, `%LOCALAPPDATA%\Programs\nexuscode` on Windows), and `NEXUSCODE_REPO`. Build from source instead: `go build -trimpath -ldflags "-s -w" -o nexuscode .` (Go ≥ 1.27, no third-party modules). Every external command, slash command and per-UI shortcut is documented in the in-repo command guide (`docs-site/commands.html`, served live at https://seedhosein.github.io/nexuscode/commands.html).
+
+## Update
+
+One command moves the whole installation to the latest release — binary, UI surfaces and hub plugins move together:
+
+```sh
+nexuscode update            # confirm, download, verify SHA256, replace, refresh
+nexuscode update --check    # report only
+nexuscode update --yes      # non-interactive (scripts, CI)
+nexuscode update --force    # reinstall the current version
+```
+
+`nexuscode update` verifies the downloaded binary against the release `SHA256SUMS` and replaces it atomically (the running process keeps its image; restart REPL sessions afterwards). Because the web/GUI dashboards are assets embedded in the binary, an update re-writes every installed UI surface (`installui web|gui`) so the dashboards match the new version, and updates outdated hub plugins with a registered origin through their lifecycle hooks. Sessions, history, memories and project configs are never touched. The latest tag is resolved through the release redirect, so the updater works even when the GitHub API is rate-limited; `NEXUSCODE_REPO` overrides the repository. Ctrl+C during an agent run only stops the current turn (whole process group, transcript kept) — at an idle input the first press arms a 4-second exit window and a second press confirms.
 
 ## Highlights
 
