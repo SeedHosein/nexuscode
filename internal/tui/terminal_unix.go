@@ -7,6 +7,7 @@ package tui
 
 import (
 	"os"
+	"os/signal"
 	"syscall"
 	"unsafe"
 )
@@ -66,4 +67,17 @@ func termSize(fd int) (rows, cols int, err error) {
 
 func stdinFD() int {
 	return int(os.Stdin.Fd())
+}
+
+// termCols returns the terminal width for popup layouts.
+func termCols() (cols int, ok bool) {
+	c, _, err := termSize(stdinFD())
+	return c, err == nil && c > 0
+}
+
+// notifyWinch delivers SIGWINCH (terminal resize) on a channel.
+func notifyWinch() (<-chan os.Signal, func()) {
+	ch := make(chan os.Signal, 1)
+	signal.Notify(ch, syscall.SIGWINCH)
+	return ch, func() { signal.Stop(ch) }
 }

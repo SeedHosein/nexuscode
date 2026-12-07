@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -54,7 +55,8 @@ type UI struct {
 	model    string
 	last     string
 	color    bool
-	mu       sync.Mutex // guards sess during concurrent renders
+	sf       streamFilter // strips raw <tool> spans from streamed text
+	mu       sync.Mutex   // guards sess during concurrent renders
 	render   func(engine.Event)
 }
 
@@ -107,19 +109,21 @@ func (u *UI) paint(s string) string {
 
 func (u *UI) banner() {
 	fmt.Printf("nexuscode %s — session %s (%s)\n", app.Version, u.sess.ID, u.sess.Name)
-	fmt.Println(u.paint("Type /help for commands, ! for shell passthrough, plain text to chat."))
+	fmt.Println(u.paint("Type /help for commands, Tab completes /commands, ↑/↓ history, ! for shell, plain text to chat."))
 }
 
 func (u *UI) classic() error {
 	u.banner()
 	for {
-		fmt.Print(u.paint("\n❯ "))
-		line, err := u.reader.ReadString('\n')
+		line, err := u.readLine()
 		if err != nil {
+			if errors.Is(err, errQuitNow) {
+				fmt.Println("bye")
+				return nil
+			}
 			fmt.Println()
 			return nil
 		}
-		line = strings.TrimRight(line, "\r\n")
 		switch u.handle(line) {
 		case actionQuit:
 			fmt.Println("bye")
@@ -134,8 +138,8 @@ func (u *UI) handle(line string) int {
 	if strings.TrimSpace(line) == "" {
 		return actionNone
 	}
-	_ = session.HistoryAppend(u.a.Root, u.sess.ID, "command", line)
 	if strings.HasPrefix(line, "!") {
+		_ = session.HistoryAppend(u.a.Root, u.sess.ID, "command", line)
 		out, err := exec.Command("sh", "-c", strings.TrimPrefix(line, "!")).CombinedOutput()
 		fmt.Println(string(out))
 		if err != nil {
@@ -144,8 +148,10 @@ func (u *UI) handle(line string) int {
 		return actionNone
 	}
 	if strings.HasPrefix(line, "/") {
+		_ = session.HistoryAppend(u.a.Root, u.sess.ID, "command", line)
 		return u.slash(strings.TrimSpace(line[1:]))
 	}
+	// prompts are recorded once, as "message", inside prompt()
 	u.prompt(line)
 	return actionNone
 }
@@ -192,21 +198,27 @@ func (u *UI) ask(op, target string) bool {
 }
 
 // renderClassic streams engine events to the classic REPL (FR-1.6).
+// Tokens stream through the streamFilter so raw `<tool>` protocol text is not
+// printed (the →/← tool lines already report each call), and the final answer
+// is not re-printed by the result event (it was already streamed).
 func (u *UI) renderClassic(ev engine.Event) {
 	switch ev.Type {
 	case "token":
-		fmt.Print(ev.Content)
+		fmt.Print(u.sf.feed(ev.Content))
 	case "tool_start":
+		fmt.Print(u.sf.flush())
 		fmt.Printf("\n→ %s\n", ev.Tool)
 	case "tool_end":
 		fmt.Printf("← %s [%s]\n", ev.Tool, ev.Data["status"])
 	case "phase":
+		fmt.Print(u.sf.flush())
 		fmt.Printf("\n◇ %s\n", ev.Content)
 	case "status":
 		// transport status stays quiet in the REPL; visible in --stream-json
 	case "step":
 	case "result":
-		fmt.Printf("\n%s\n", ev.Content)
+		fmt.Print(u.sf.flush())
+		fmt.Println()
 	case "info":
 	}
 }

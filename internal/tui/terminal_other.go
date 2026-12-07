@@ -2,7 +2,10 @@
 
 package tui
 
-import "errors"
+import (
+	"errors"
+	"os"
+)
 
 type termState struct{}
 
@@ -10,5 +13,9 @@ func rawOn(int) (*termState, error) { return nil, errors.New("raw mode unsupport
 func rawOff(*termState)             {}
 
 func termSize(int) (rows, cols int, err error) { return 24, 80, errors.New("no terminal size") }
+
+func termCols() (cols int, ok bool) { return 0, false }
+
+func notifyWinch() (<-chan os.Signal, func()) { return nil, func() {} }
 
 func stdinFD() int { return 0 }
