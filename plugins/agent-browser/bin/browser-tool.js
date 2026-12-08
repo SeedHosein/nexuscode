@@ -35,6 +35,9 @@ const RT_BIN = path.join(RT_AB, "node_modules", ".bin",
 const RT_HOME = path.join(RT, "home");                 // scoped HOME for every child
 const RT_NPM_CACHE = path.join(RT, "npm-cache");
 const RT_STATE = path.join(RT_HOME, ".agent-browser"); // browsers land here
+const RT_SOCK = path.join(RT, "sock");                 // short socket dir: unix
+                                                       // sockets cap at ~103 bytes
+                                                       // and the state dir sits deep
 const LOCK = path.join(RT, "setup.lock");
 const LOG = path.join(RT, "setup.log");
 const READY = path.join(RT, "ready.json");
@@ -48,12 +51,17 @@ function trunc(s) {
 }
 
 function ensureDirs() {
-  for (const d of [RT, RT_AB, RT_HOME, RT_NPM_CACHE]) fs.mkdirSync(d, { recursive: true });
+  for (const d of [RT, RT_AB, RT_HOME, RT_NPM_CACHE, RT_SOCK]) fs.mkdirSync(d, { recursive: true });
 }
 
-// childEnv scopes HOME so browsers, sockets and caches stay inside .runtime.
+// childEnv scopes HOME so browsers, sockets and caches stay inside .runtime,
+// and keeps the daemon socket dir short (deep plugin paths would otherwise
+// exceed the ~103-byte unix-socket limit). A user-provided
+// AGENT_BROWSER_SOCKET_DIR always wins.
 function childEnv(extra) {
-  return Object.assign({}, process.env, { HOME: RT_HOME }, extra || {});
+  return Object.assign({}, process.env, { HOME: RT_HOME },
+    process.env.AGENT_BROWSER_SOCKET_DIR ? {} : { AGENT_BROWSER_SOCKET_DIR: RT_SOCK },
+    extra || {});
 }
 
 function readStdin() {

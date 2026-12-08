@@ -16,12 +16,12 @@
   },
   "min_core_version": "1.7.3",
   "checksums": {
-    "bin/browser-tool.js": "b980f676e7daf3610864ae59f55d32fe6b03e4d5ec4a1c7233345f260af7de9f",
+    "bin/browser-tool.js": "b063a9107df32da5614d9be8b05add19d4b04d5523ba33f9a45ebab475c0de78",
     "bin/browser-tool.sh": "e7fd1a38d57fed650a5de08de9d1b3aacad8f29bad4253e3ee658b1b11767c3c",
     "bin/preflight.sh": "2a4f9bb57f430e4f227a4fe3df270e65039f8dcb47ca6bb04b8503f3aed8be48",
     "skills/agent-browser.md": "f3247b5bbfbe003eb3b85585d769502f2f79a11e4aac633bea8be74b563aa817",
     "agents/web-driver.md": "b1de083bc437dd37982b57eccfa630f74d208254b7d6c71521ef8122e53893ce",
     "commands/browse.md": "ca94559ffb8bc73a8985c96409e213d40a8ae7f088ac4ace2ff0f093bea0db95",
-    "README.md": "93b48dac5acbbaa535ab586c1c7b46cd479b0a10c5fbf5b13db90a8194142dec"
+    "README.md": "ee85df3d4f90ef382310a40fca435250901fbb9a17655cdc2892d4ea2cbd2733"
   }
 }

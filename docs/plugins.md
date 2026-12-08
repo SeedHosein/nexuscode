@@ -227,6 +227,9 @@ Keep the core plugin-agnostic and the machine clean by provisioning them
 
 1. Scope every child process' environment at the plugin dir: set `HOME`
    (and cache dirs like `npm_config_cache`) to paths under `<plugin>/.runtime/`.
+   Watch OS limits too — unix sockets cap at ~103 bytes, so give daemons a
+   short socket dir inside the runtime (agent-browser:
+   `AGENT_BROWSER_SOCKET_DIR=<plugin>/.runtime/sock`).
 2. Vendor the engine on `install` (hook) and lazily re-provision on first
    use if the machine was offline; keep long downloads in a detached child
    writing a log, with a lock file and a ready marker so concurrent tool

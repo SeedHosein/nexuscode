@@ -28,8 +28,9 @@ private runtime **inside the installed plugin directory**:
 └── setup.log      browser download log
 ```
 
-Every child process runs with `HOME` pointed at `.runtime/home`, so state,
-sockets and the ~170 MB Chrome for Testing download never touch
+Every child process runs with `HOME` pointed at `.runtime/home` (and the
+daemon socket dir at `.runtime/sock`, keeping unix-socket paths short), so
+state, sockets and the ~170 MB Chrome for Testing download never touch
 `~/.agent-browser`, `~/.cache` or the npm cache — the runtime is isolated
 from the whole system and shared by all tools/agents of this plugin only.
 
