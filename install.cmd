@@ -53,7 +53,7 @@ if "%VERSION%"=="" (
   echo error: could not resolve the latest release tag.
   echo        Possible causes: no network, a proxy blocks GitHub, or no releases yet.
   echo        Fix: pin a version explicitly:
-  echo          set NEXUSCODE_VERSION=v1.6.1
+  echo          set NEXUSCODE_VERSION=v1.7.3
   echo          install.cmd
   exit /b 1
 )
@@ -76,19 +76,22 @@ if defined INSTALLED if /i "%INSTALLED%"=="%TARGET%" if not "%NEXUSCODE_FORCE%"=
   exit /b 0
 )
 echo ==^> existing install found: nexuscode %INSTALLED% (%EXISTING%)
-if not "%NEXUSCODE_FORCE%"=="1" (
-  if "%NEXUSCODE_ASSUME_YES%"=="1" (
-    echo ==^> updating nexuscode %INSTALLED% -^> %TARGET% (assumed yes^)
-  ) else (
-    echo update nexuscode %INSTALLED% -^> %TARGET%? [y/N]
-    set "ANSWER="
-    set /p ANSWER=
-    if /i not "%ANSWER%"=="y" if /i not "%ANSWER%"=="yes" (
-      echo update skipped - nexuscode %INSTALLED% stays installed
-      exit /b 0
-    )
-  )
+rem NOTE: the confirm prompt must NOT sit inside a parenthesized block —
+rem %ANSWER% would expand at parse time (before set /p runs) and every answer
+rem would read as "no". Goto labels keep each line parsed on its own.
+if "%NEXUSCODE_FORCE%"=="1" goto :confirmed
+if "%NEXUSCODE_ASSUME_YES%"=="1" (
+  echo ==^> updating nexuscode %INSTALLED% -^> %TARGET% (assumed yes^)
+  goto :confirmed
 )
+echo update nexuscode %INSTALLED% -^> %TARGET%? [y/N]
+set "ANSWER="
+set /p ANSWER=
+if /i "%ANSWER%"=="y" goto :confirmed
+if /i "%ANSWER%"=="yes" goto :confirmed
+echo update skipped - nexuscode %INSTALLED% stays installed
+exit /b 0
+:confirmed
 set "WAS_UPDATE=1"
 
 :install_now
