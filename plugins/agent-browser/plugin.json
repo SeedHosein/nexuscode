@@ -1,13 +1,13 @@
 {
   "name": "agent-browser",
   "version": "1.0.0",
-  "description": "Drive a real browser from the agent — open pages, snapshot interactive elements with refs, click/type/fill, capture screenshots — powered by the vercel-labs agent-browser CLI (not bundled; fetched on demand)",
+  "description": "Drive a real browser from the agent \u2014 open pages, snapshot interactive elements with refs, click/type/fill, capture screenshots. Fully automatic: provisions the vercel-labs agent-browser CLI and its Chrome for Testing inside the plugin's own isolated runtime (.runtime) \u2014 no global install, nothing outside the nexuscode plugin dir, plugin remove deletes it all.",
   "tools": [
     {
       "name": "browser",
-      "description": "run one agent-browser CLI command (open, snapshot, click, type, fill, get, screenshot, close, …)",
+      "description": "run one agent-browser CLI command (open, snapshot, click, type, fill, get, screenshot, close, \u2026)",
       "bin": "bin/browser-tool.sh",
-      "schema": "run one agent-browser command — args {\"cmd\":[\"open\",\"example.com\"]} or {\"cmd\":\"snapshot -i\"}; optional \"timeout\" ms (≤55000); refs from snapshot -i look like @e1; unknown command or failure returns the CLI's own error text"
+      "schema": "run one agent-browser command \u2014 args {\"cmd\":[\"open\",\"example.com\"]} or {\"cmd\":\"snapshot -i\"}; optional \"timeout\" ms (\u226455000); refs from snapshot -i look like @e1; unknown command or failure returns the CLI's own error text"
     }
   ],
   "hooks": {
@@ -16,12 +16,12 @@
   },
   "min_core_version": "1.7.3",
   "checksums": {
-    "bin/browser-tool.js": "1edc2025923280dc50dd7f79c8ef6b3831fe2ad0419e1150b502930e5e865200",
+    "bin/browser-tool.js": "b980f676e7daf3610864ae59f55d32fe6b03e4d5ec4a1c7233345f260af7de9f",
     "bin/browser-tool.sh": "e7fd1a38d57fed650a5de08de9d1b3aacad8f29bad4253e3ee658b1b11767c3c",
-    "bin/preflight.sh": "72f2d9cc00f458c31f1c07e49fb3a36964d6bc5162911d756541eba9a38071b1",
+    "bin/preflight.sh": "2a4f9bb57f430e4f227a4fe3df270e65039f8dcb47ca6bb04b8503f3aed8be48",
     "skills/agent-browser.md": "f3247b5bbfbe003eb3b85585d769502f2f79a11e4aac633bea8be74b563aa817",
     "agents/web-driver.md": "b1de083bc437dd37982b57eccfa630f74d208254b7d6c71521ef8122e53893ce",
     "commands/browse.md": "ca94559ffb8bc73a8985c96409e213d40a8ae7f088ac4ace2ff0f093bea0db95",
-    "README.md": "d025ba1e0bed14f15fa3058c33e56d5c2e57d728d0cfce4cddaf092e1792c04a"
+    "README.md": "93b48dac5acbbaa535ab586c1c7b46cd479b0a10c5fbf5b13db90a8194142dec"
   }
 }

@@ -4,3 +4,6 @@
 # build artifacts
 nexuscode
 dist/
+
+# plugin runtimes are generated at install time, never committed
+plugins/**/.runtime/

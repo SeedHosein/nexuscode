@@ -101,9 +101,16 @@ go build -trimpath -ldflags "-s -w" -o nexuscode .
 ./nexuscode acp
 
 # plugins from the official GitHub store (also: search / list / info / update / remove)
-./nexuscode plugin install agent-browser          # real browser for the agent (Node.js recommended)
+./nexuscode plugin install agent-browser          # real browser for the agent — fully self-provisioning:
+                                                  #   the CLI and its Chrome for Testing download into the
+                                                  #   plugin's own .runtime (scoped HOME), no global install;
+                                                  #   plugin remove deletes every downloaded byte
 ./nexuscode plugin call agent-browser browser open example.com
 ./nexuscode plugin list
+
+# write your own plugin or publish to the store — full guide in docs/plugins.md
+# (manifest, JSON-stdio tools, /commands, agents, skills, hooks, checksums,
+#  signing, hub index format, isolated-runtime pattern, publishing checklist)
 ```
 
 A minimal project config (`.nexuscode/config.json`):
