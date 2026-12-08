@@ -89,9 +89,10 @@ Status legend: **implemented** (this tree, with tests where testable) · **parti
 | FR-12.4 | hub install by name, scopes, plugin commands incl. `plugin call` | implemented | `Manager.Search/Install/Call` |
 | FR-12.5 | marketplace + local/tar.gz/git sources with guards | implemented | `InstallSource`, `extractTarGz` |
 | FR-12.6 | provenance `.origin`, outdated, update | implemented | `Origin`, `Outdated`, `Update` |
-| FR-12.7 | flagship agent-browser plugin pattern | partial | hub scaffolding + plugin-command slash support; browser engine lives in its own plugin payload |
+| FR-12.7 | flagship agent-browser plugin pattern | implemented | `plugins/agent-browser` store payload (browser tool + skill + web-driver agent + `/browse` command, checksummed); core never references it |
 | FR-12.8 | ed25519 signing, version pinning, min-core constraints | implemented | `verifyTrust`, `Locate(name@v)` |
 | FR-12.9 | hub categories/verified/downloads + filters | implemented | `HubEntry`, `Search` filters |
+| FR-12.10 | official store served from the GitHub repository when no local hub exists (branch/tag tarball, TTL cache, `NEXUSCODE_PLUGIN_STORE`/`NEXUSCODE_REPO`, exec bits preserved) | implemented | `plugin.Materialize`, `Manager.hubDirs` |
 | FR-13.1 | command set + bare-prompt fallthrough | implemented | `main.go` |
 | FR-13.2 | run flags incl. `--model m[/model]`, `--worktree`, `--no-session` | implemented | `cmd_run.go` |
 | FR-13.3 | `--json` / `--stream-json` / `--json-schema` | implemented | `cmdRun`, engine validation |

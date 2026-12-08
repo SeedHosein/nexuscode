@@ -1,6 +1,15 @@
 {
   "plugins": [
     {
+      "name": "agent-browser",
+      "version": "1.0.0",
+      "description": "Drive a real browser from the agent: open, snapshot interactive elements with refs, click/type/fill, screenshot — powered by the vercel-labs agent-browser CLI (npm)",
+      "path": "agent-browser",
+      "category": "browser",
+      "verified": true,
+      "downloads": 0
+    },
+    {
       "name": "hello-nexus",
       "version": "1.0.0",
       "description": "Self-contained demo plugin: executable plugin tool + agent + skill, sha256-verified",

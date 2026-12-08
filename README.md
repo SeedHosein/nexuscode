@@ -2,7 +2,7 @@
 
 **nexuscode** is a portable, single-binary, plugin-extensible AI coding agent that runs in the terminal and behind headless protocol surfaces. One static Go binary embeds the engine, tools, registries and TUI; all model inference, MCP servers, LSP servers, plugin tools and browsers are external processes or endpoints the binary orchestrates. The core is dependency-free and plugin-agnostic: any optional capability lives inside a plugin and disappears when the plugin is removed.
 
-This tree implements the full specification through **v1.7**: every shipped subsystem (v1.0 → v1.6) plus the v1.7 additions — self-update with SHA256 verification that also refreshes installed UI assets and hub plugins, two-stage Ctrl+C with process-group-safe agent interrupts, and an expanded in-app help (see `docs/reference-coverage.md` for the requirement-by-requirement status).
+This tree implements the full specification through **v1.7.3**: every shipped subsystem (v1.0 → v1.6), the v1.7 additions — self-update with SHA256 verification that also refreshes installed UI assets and hub plugins, two-stage Ctrl+C with process-group-safe agent interrupts, an expanded in-app help — plus the v1.7.3 additions: the official plugin store is served straight from this GitHub repository when no local hub exists, and the flagship `agent-browser` plugin ships in the store (see `docs/reference-coverage.md` for the requirement-by-requirement status).
 
 ## Install
 
@@ -55,7 +55,7 @@ nexuscode update --force    # reinstall the current version
 - **Orchestration** (FR-7): plan → 1–8 parallel subagents (isolated tool environments, per-subtask provider/model, path-scoped writes) → mandatory reviewer verdict gate → fix loop; fixed `team` runs; dynamic replan; shared scratchpad.
 - **Safety** (FR-8): six permission modes, last-match-wins glob rules, protected paths, OS sandbox profiles (Seatbelt/Bubblewrap), secret redaction, deny-by-ask in non-interactive runs.
 - **Snapshots** (FR-9): portable before/after snapshots powering undo/redo, and git-native snapshots — real blob/tree/commit objects written with stdlib zlib+sha1 under `refs/nexuscode/auto`.
-- **Extensions** (FR-11/12): MCP client (stdio + remote HTTP/SSE, OAuth 2.0 incl. PKCE + refresh grants, allowlists, spawn hardening), plugin hubs with sha256-verified manifests, ed25519 signing/pinning, executable plugin tools over JSON-stdio, self-contained lifecycle (install/remove hooks leave no trace).
+- **Extensions** (FR-11/12): MCP client (stdio + remote HTTP/SSE, OAuth 2.0 incl. PKCE + refresh grants, allowlists, spawn hardening), plugin hubs with sha256-verified manifests, ed25519 signing/pinning, executable plugin tools over JSON-stdio, self-contained lifecycle (install/remove hooks leave no trace); the official store lives in this repository's `plugins/` dir and is fetched over the network by standalone binaries, so `plugin install agent-browser` works everywhere and drops a real browser into the agent (open → snapshot with refs → click/type/fill → screenshot).
 - **Surfaces** (FR-13/14/15): four UIs (below), full CLI, HTTP API with SSE + Basic auth/CORS + first-party dashboard + remote runner, ACP over ndjson stdio, headless `--json` / `--stream-json` / `--json-schema`.
 - **Ops** (FR-16–20): lifecycle hooks (8 points), layered config with typed `set` and hints, opt-in telemetry honoring `DO_NOT_TRACK` (flushed on every exit path), stats + cost analytics, doctor, first-run wizard, golden-session eval harness, 11-platform release pipeline.
 
@@ -99,6 +99,11 @@ go build -trimpath -ldflags "-s -w" -o nexuscode .
 
 # Agent Client Protocol for editor integrations
 ./nexuscode acp
+
+# plugins from the official GitHub store (also: search / list / info / update / remove)
+./nexuscode plugin install agent-browser          # real browser for the agent (Node.js recommended)
+./nexuscode plugin call agent-browser browser open example.com
+./nexuscode plugin list
 ```
 
 A minimal project config (`.nexuscode/config.json`):

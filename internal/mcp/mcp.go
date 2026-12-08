@@ -152,7 +152,7 @@ func (c *Client) initialize() error {
 	raw, err := c.callRPC(context.Background(), "initialize", map[string]any{
 		"protocolVersion": "2024-11-05",
 		"capabilities":    map[string]any{},
-		"clientInfo":      map[string]any{"name": "nexuscode", "version": "1.7.2"},
+		"clientInfo":      map[string]any{"name": "nexuscode", "version": "1.7.3"},
 	})
 	if err != nil {
 		return err

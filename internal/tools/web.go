@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os/exec"
 	"regexp"
 	"strings"
 	"time"
@@ -150,11 +149,4 @@ func (t searchTool) Exec(ctx context.Context, args map[string]any, _ func(string
 		return "no results", nil
 	}
 	return b.String(), nil
-}
-
-// lookBrowser is a helper used by the agent-browser plugin era docs; kept
-// minimal so the core never links a browser engine (C-3).
-func lookBrowser(name string) (string, bool) {
-	p, err := exec.LookPath(name)
-	return p, err == nil
 }

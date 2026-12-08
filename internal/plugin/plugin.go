@@ -24,6 +24,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/SeedHosein/nexuscode/internal/agent"
@@ -87,15 +88,25 @@ type Manager struct {
 	GlobalDir string
 	Hubs      []string // extra hubs from config, checked before the official one
 	TrustKeys []string // base64 ed25519 public keys (FR-12.8)
+
+	mu       sync.Mutex
+	matCache map[string]string // hub spec → materialized dir ("" = failed)
+	hubErrs  map[string]error  // hub spec → last materialization error
 }
 
 // NewManager builds the manager; officialHub is the in-repo plugins dir.
+// Without a local hub the official store is served from the project
+// repository over the network (FR-12.10), so a standalone release binary can
+// install hub plugins exactly like a repository checkout.
 func NewManager(root string, cfg *config.Config, officialHub string) *Manager {
 	hubs := append([]string{}, cfg.PluginHubs...)
 	if officialHub != "" {
 		hubs = append(hubs, officialHub)
+	} else if spec := officialStoreSpec(); spec != "" {
+		hubs = append(hubs, spec)
 	}
-	return &Manager{Root: root, GlobalDir: config.GlobalDir(), Hubs: hubs, TrustKeys: cfg.PluginTrust}
+	return &Manager{Root: root, GlobalDir: config.GlobalDir(), Hubs: hubs, TrustKeys: cfg.PluginTrust,
+		matCache: map[string]string{}, hubErrs: map[string]error{}}
 }
 
 func (m *Manager) scopeDirs() []string {
@@ -191,7 +202,7 @@ func hubIndex(hubDir string) ([]HubEntry, string, error) {
 func (m *Manager) Search(query, category string, verifiedOnly bool) ([]HubEntry, string) {
 	var out []HubEntry
 	var hub string
-	for _, h := range m.Hubs {
+	for _, h := range m.hubDirs() {
 		entries, hdir, err := hubIndex(h)
 		if err != nil {
 			continue
@@ -220,7 +231,7 @@ func (m *Manager) Locate(nameSpec string) (HubEntry, string, error) {
 	if i := strings.IndexByte(nameSpec, '@'); i > 0 {
 		name, pin = nameSpec[:i], nameSpec[i+1:]
 	}
-	for _, h := range m.Hubs {
+	for _, h := range m.hubDirs() {
 		entries, hdir, err := hubIndex(h)
 		if err != nil {
 			continue
@@ -231,7 +242,7 @@ func (m *Manager) Locate(nameSpec string) (HubEntry, string, error) {
 			}
 		}
 	}
-	return HubEntry{}, "", fmt.Errorf("plugin %q not found in hubs %v", nameSpec, m.Hubs)
+	return HubEntry{}, "", fmt.Errorf("plugin %q not found in hubs %v%s", nameSpec, m.Hubs, m.hubHint())
 }
 
 // Install copies a hub plugin into a scope after checksum + signature
@@ -715,7 +726,12 @@ func extractTarGz(path, dest string) error {
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			return err
 		}
-		out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+		// keep the archive's permission bits so plugin tool executables stay executable
+		mode := os.FileMode(hdr.Mode).Perm()
+		if mode&0o111 == 0 {
+			mode = 0o644
+		}
+		out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
 		if err != nil {
 			return err
 		}

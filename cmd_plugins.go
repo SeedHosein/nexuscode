@@ -52,6 +52,24 @@ func cmdPlugin(args []string) int {
 			fmt.Println("installed at:", p.Dir, "version:", p.Manifest.Version, "scope:", p.Scope)
 		}
 		return 0
+	case "list":
+		installed := a.Plugins.Installed()
+		if len(installed) == 0 {
+			fmt.Println("no plugins installed (search the hub with: plugin search <query>)")
+			return 0
+		}
+		for _, p := range installed {
+			status := ""
+			if p.Disabled {
+				status = " (disabled)"
+			}
+			v := ""
+			if p.Manifest.Version != "" {
+				v = " " + p.Manifest.Version
+			}
+			fmt.Printf("%-18s %-8s %s%s\n", p.Manifest.Name, p.Scope+v, p.Manifest.Description, status)
+		}
+		return 0
 	case "install":
 		if len(args) < 2 {
 			return fail(fmt.Errorf("usage: plugin install <name[@version]> [--global]"))
