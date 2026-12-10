@@ -1,4 +1,4 @@
-//go:build !(linux || darwin || freebsd || openbsd || netbsd)
+//go:build !(linux || darwin || freebsd || openbsd || netbsd || windows)
 
 package tui
 
@@ -19,3 +19,6 @@ func termCols() (cols int, ok bool) { return 0, false }
 func notifyWinch() (<-chan os.Signal, func()) { return nil, func() {} }
 
 func stdinFD() int { return 0 }
+
+// consoleSetup is a no-op where the console needs no preparation.
+func consoleSetup() func() { return func() {} }

@@ -90,6 +90,8 @@ func Run(o Options) error {
 		model:    a.Cfg.Model,
 	}
 	u.render = u.renderClassic
+	restoreConsole := consoleSetup()
+	defer restoreConsole()
 	if o.Fullscreen {
 		return u.fullscreen()
 	}

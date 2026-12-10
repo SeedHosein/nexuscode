@@ -81,3 +81,7 @@ func notifyWinch() (<-chan os.Signal, func()) {
 	signal.Notify(ch, syscall.SIGWINCH)
 	return ch, func() { signal.Stop(ch) }
 }
+
+// consoleSetup is a no-op on unix: termios covers raw mode and the terminal
+// already speaks UTF-8.
+func consoleSetup() func() { return func() {} }
