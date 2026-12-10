@@ -72,6 +72,31 @@
     var flags = [].slice.call(d.getElementById('b-flags').querySelectorAll('button'));
     var prompt = d.getElementById('b-prompt');
     var out = d.getElementById('b-out');
+    /* options each command really accepts (from the CLI flag sets: cmd_run.go
+       parseRunFlags, runTUI, cmdOrchestrate/cmdTeam; ask = read-only run) */
+    var REL = {
+      run:         { modes: ['planner', 'agent', 'architect', 'coder', 'ask'], flags: ['-y', '-json', '-stream-json', '-continue'] },
+      ask:         { modes: ['ask', 'planner', 'architect'],                   flags: ['-json', '-stream-json', '-continue'] },
+      orchestrate: { modes: ['planner', 'agent', 'architect', 'coder', 'ask'], flags: ['-y', '-json', '-stream-json', '-continue'] },
+      team:        { modes: ['planner', 'agent', 'architect', 'coder', 'ask'], flags: ['-y', '-json', '-stream-json', '-continue'] },
+      serve:       { modes: [], flags: [] },
+      tui:         { modes: ['planner', 'agent', 'architect', 'coder', 'ask'], flags: ['-continue'] }
+    };
+    function applyRel() {
+      var rel = REL[firstActive(cmds) || 'run'] || { modes: [], flags: [] };
+      modes.forEach(function (b) {
+        var ok = rel.modes.indexOf(b.textContent.trim()) !== -1;
+        b.disabled = !ok;
+        b.classList.toggle('b-na', !ok);
+        if (!ok) setChip(b, false);
+      });
+      flags.forEach(function (b) {
+        var ok = rel.flags.indexOf(b.textContent.trim()) !== -1;
+        b.disabled = !ok;
+        b.classList.toggle('b-na', !ok);
+        if (!ok) setChip(b, false);
+      });
+    }
     function compose() {
       var cmd = firstActive(cmds) || 'run';
       var mode = firstActive(modes);
@@ -91,10 +116,11 @@
       });
       out.appendChild(d.createTextNode(compose()));
     }
-    cmds.forEach(function (b) { b.addEventListener('click', function () { cmds.forEach(function (x) { setChip(x, x === b); }); render(); }); });
+    cmds.forEach(function (b) { b.addEventListener('click', function () { cmds.forEach(function (x) { setChip(x, x === b); }); applyRel(); render(); }); });
     modes.forEach(function (b) { b.addEventListener('click', function () { modes.forEach(function (x) { setChip(x, x === b); }); render(); }); });
     flags.forEach(function (b) { b.addEventListener('click', function () { setChip(b, !isActive(b)); render(); }); });
     prompt.addEventListener('input', render);
+    applyRel();
     render();
   }
 
