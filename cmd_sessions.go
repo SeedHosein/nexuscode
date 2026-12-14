@@ -182,8 +182,26 @@ func cmdSession(args []string) int {
 		}
 		fmt.Printf("reindexed %d session(s)\n", n)
 		return 0
+	case "resume", "open":
+		if len(args) < 2 {
+			return fail(fmt.Errorf("usage: session resume <id>"))
+		}
+		return resumeSession(a, args[1])
+	}
+	// bare `nexuscode session <id>` — not a subcommand but a session id:
+	// reopen that session interactively (the exit hint prints this form)
+	if _, err := a.Store.Load(args[0]); err == nil {
+		return resumeSession(a, args[0])
 	}
 	return fail(fmt.Errorf("unknown session subcommand %q", args[0]))
+}
+
+// resumeSession drops into the interactive TUI with the given session loaded.
+func resumeSession(a *app.App, id string) int {
+	if _, err := a.Store.Load(id); err != nil {
+		return fail(err)
+	}
+	return runTUI([]string{"--session", id})
 }
 
 func cmdUndo(args []string) int {

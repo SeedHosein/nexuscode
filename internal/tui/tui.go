@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -62,12 +61,23 @@ type UI struct {
 	exit      exitGuard  // two-stage Ctrl+C exit window
 	mu        sync.Mutex // guards sess during concurrent renders
 	render    func(engine.Event)
+	// completion caches (shared by the classic editor and fullscreen)
+	modelsOnce sync.Once
+	models     []string
+	modelsErr  error
+	fileMu     sync.Mutex
+	fileIdx    []string
+	fileAt     time.Time
 }
 
-var atFileRe = regexp.MustCompile(`@([\w./\\-]+)`)
+// atFileRe carries @file references into the prompt: closed @"path" / @'path',
+// an unclosed @"path at the end of the line (mid-completion), or a bare @path
+// (paths with spaces must be quoted).
+var atFileRe = regexp.MustCompile(`@"([^"]*)"|@'([^']*)'|@"([^"]*)$|@'([^']*)$|@([^\s@]+)`)
 
 // Run starts the interactive loop.
 func Run(o Options) error {
+	initGlyphs()
 	a, err := app.Load(o.Root)
 	if err != nil {
 		return err
@@ -92,10 +102,19 @@ func Run(o Options) error {
 	u.render = u.renderClassic
 	restoreConsole := consoleSetup()
 	defer restoreConsole()
+	var runErr error
 	if o.Fullscreen {
-		return u.fullscreen()
+		runErr = u.fullscreen()
+	} else {
+		runErr = u.classic()
 	}
-	return u.classic()
+	if runErr == nil && !o.NoSession && isTTY(os.Stdin) {
+		// resume hint (v1.7.5): picking the session back up must be one line
+		fmt.Println()
+		fmt.Println(u.paint("continue this session:  nexuscode session " + u.sess.ID))
+		fmt.Println(u.paint("or open the most recent one:  nexuscode -c"))
+	}
+	return runErr
 }
 
 func isTTY(f *os.File) bool {
@@ -115,7 +134,7 @@ func (u *UI) paint(s string) string {
 
 func (u *UI) banner() {
 	fmt.Printf("nexuscode %s — session %s (%s)\n", app.Version, u.sess.ID, u.sess.Name)
-	fmt.Println(u.paint("Type /help for commands, Tab completes /commands, ↑/↓ history, ! for shell, plain text to chat."))
+	fmt.Println(u.paint("Type /help for commands, / or Tab opens the command menu with arguments, @ completes files, ↑/↓ history, ! for shell, plain text to chat."))
 }
 
 func (u *UI) classic() error {
@@ -148,12 +167,7 @@ func (u *UI) handle(line string) int {
 		return actionNone
 	}
 	if strings.HasPrefix(line, "!") {
-		_ = session.HistoryAppend(u.a.Root, u.sess.ID, "command", line)
-		out, err := exec.Command("sh", "-c", strings.TrimPrefix(line, "!")).CombinedOutput()
-		fmt.Println(string(out))
-		if err != nil {
-			fmt.Println("[exit]", err)
-		}
+		u.handleShellPassthrough(line)
 		return actionNone
 	}
 	if strings.HasPrefix(line, "/") {
@@ -168,7 +182,17 @@ func (u *UI) handle(line string) int {
 // prompt runs one agentic turn with streaming render.
 func (u *UI) prompt(prompt string) {
 	prompt = atFileRe.ReplaceAllStringFunc(prompt, func(m string) string {
-		p := m[1:]
+		// @"quoted path", @'quoted path' or @plain-path (spaces need quotes)
+		var p string
+		for _, g := range atFileRe.FindStringSubmatch(m)[1:] {
+			if g != "" {
+				p = g
+				break
+			}
+		}
+		if p == "" {
+			return m
+		}
 		if !filepath.IsAbs(p) {
 			p = filepath.Join(u.a.Root, p)
 		}
@@ -192,7 +216,7 @@ func (u *UI) prompt(prompt string) {
 	final, err := eng.Run(ctx, prompt)
 	done()
 	if interrupted(err) {
-		fmt.Println("\n· agent turn interrupted — transcript kept; continue with /retry or a new prompt")
+		fmt.Println("\n" + glyphs.bullet + "agent turn interrupted — transcript kept; continue with /retry or a new prompt")
 		return
 	}
 	if err != nil {
@@ -222,12 +246,12 @@ func (u *UI) renderClassic(ev engine.Event) {
 		fmt.Print(u.sf.feed(ev.Content))
 	case "tool_start":
 		fmt.Print(u.sf.flush())
-		fmt.Printf("\n→ %s\n", ev.Tool)
+		fmt.Printf("\n%s%s\n", glyphs.arrowR, ev.Tool)
 	case "tool_end":
-		fmt.Printf("← %s [%s]\n", ev.Tool, ev.Data["status"])
+		fmt.Printf("%s%s [%s]\n", glyphs.arrowL, ev.Tool, ev.Data["status"])
 	case "phase":
 		fmt.Print(u.sf.flush())
-		fmt.Printf("\n◇ %s\n", ev.Content)
+		fmt.Printf("\n%s%s\n", glyphs.phase, ev.Content)
 	case "status":
 		// transport status stays quiet in the REPL; visible in --stream-json
 	case "step":
@@ -241,6 +265,10 @@ func (u *UI) renderClassic(ev engine.Event) {
 // slash handles the classic command set (FR-14.2).
 func (u *UI) slash(rest string) int {
 	fields := strings.Fields(rest)
+	if len(fields) == 0 {
+		fmt.Println("type /help for the command list — / opens the autocomplete menu")
+		return actionNone
+	}
 	cmd := fields[0]
 	args := strings.TrimSpace(strings.TrimPrefix(rest, cmd))
 	switch cmd {
@@ -300,7 +328,7 @@ func (u *UI) slash(rest string) int {
 	case "stats":
 		fmt.Print(u.a.Stats(30).String())
 	case "export":
-		path := args
+		path := strings.Trim(args, `"'`) // accept @"my file.md"-style quotes
 		if path == "" {
 			path = u.sess.ID + ".md"
 		}
@@ -329,12 +357,12 @@ func (u *UI) slash(rest string) int {
 		verbose := strings.Contains(args, "-v")
 		list, _ := u.store.List(all, u.a.Root)
 		for _, s := range list {
-			mark := " "
+			mark := "  "
 			if s.Pin {
-				mark = "*"
+				mark = glyphs.mark
 			}
 			if u.sess != nil && s.ID == u.sess.ID {
-				mark = "▸"
+				mark = glyphs.phase
 			}
 			line := fmt.Sprintf("%s%s  %s", mark, s.ID, s.Name)
 			if verbose {
@@ -370,9 +398,9 @@ func (u *UI) slash(rest string) int {
 			n = 20
 		}
 		for _, e := range session.HistoryList(u.a.Root, u.sess.ID, n, "") {
-			icon := "❯"
+			icon := glyphs.prompt
 			if e.Kind == "command" {
-				icon = "⌘"
+				icon = glyphs.cmd + " "
 			}
 			fmt.Printf("%s %s\n", icon, e.Text)
 		}
@@ -413,7 +441,13 @@ func (u *UI) slash(rest string) int {
 			fmt.Println("engine:", err)
 			return actionNone
 		}
-		out, err := eng.FixRound(newCtx(), args, engine.OrchestratorOpts{})
+		ctx, done := u.turnContext() // Ctrl+C stops the fix round
+		out, err := eng.FixRound(ctx, args, engine.OrchestratorOpts{})
+		done()
+		if interrupted(err) {
+			fmt.Println(glyphs.bullet + "fix round stopped — applied changes stay in the working tree")
+			return actionNone
+		}
 		if err != nil {
 			fmt.Println("fix:", err)
 		} else {
@@ -422,7 +456,8 @@ func (u *UI) slash(rest string) int {
 	case "sidebar":
 		fmt.Println("the sidebar lives in fullscreen: /tui fullscreen (or Ctrl+B there)")
 	case "menu":
-		fmt.Println("the menu lives in fullscreen: /tui fullscreen (or Ctrl+O there)")
+		fmt.Println(strings.TrimSpace(helpText))
+		fmt.Println("(in fullscreen, Ctrl+O opens the overlay menu on top of the chat)")
 	case "tui":
 		if strings.Contains(args, "fullscreen") {
 			return actionFullscreen
@@ -479,7 +514,13 @@ func (u *UI) orchestrate(args string) {
 		fmt.Println("engine:", err)
 		return
 	}
-	out, err := eng.Orchestrate(newCtx(), task, engine.OrchestratorOpts{Reviewer: reviewer})
+	ctx, done := u.turnContext() // Ctrl+C stops the review→fix loop, work is kept
+	out, err := eng.Orchestrate(ctx, task, engine.OrchestratorOpts{Reviewer: reviewer})
+	done()
+	if interrupted(err) {
+		fmt.Println(glyphs.bullet + "orchestration stopped — plan, subtask and fix results so far stay in the session")
+		return
+	}
 	if err != nil {
 		fmt.Println("orchestrate:", err)
 		return
@@ -553,29 +594,34 @@ func (u *UI) lastOrFinal() string {
 }
 
 const helpText = `
-nexuscode commands — / completes with Tab (↑/↓ pick, Enter/Tab accept)
+nexuscode commands — typing "/" opens this menu; Tab/↑/↓ pick, Enter accepts.
+After a command, Space lists its arguments (filtered as you type); "@" anywhere
+completes project files and folders (paths with spaces complete as @"my file.txt").
 
 CHATTING
   plain text            chat with the agent (streamed; agent tools report →/←)
-  @file                 insert an absolute file path into the prompt
-  !cmd                  shell passthrough (output stays in the transcript)
+  @file                 insert a file/folder path into the prompt (Tab completes;
+                        paths with spaces are quoted automatically)
+  !cmd                  shell passthrough (output stays in the transcript;
+                        afterwards you can attach it to the chat with one key)
   /retry                re-run the last prompt (also continues an interrupted turn)
   /copy                 copy the last response to the clipboard (OSC 52)
 
 ORCHESTRATION
-  /orchestrate "task"   plan → parallel subagents → review gate → fix loop
+  /orchestrate "task"   plan → parallel subagents → review gate → fix loop,
+                        repeating until the reviewer approves — Ctrl+C stops it
   /team                 fixed parallel team of agents + single review
   fix <instruction>     run another fix round against the reviewer feedback
-  /agent <name>         switch the persona (planner agent architect coder ask …)
-  /mode <name>          switch the work mode (access level follows the mode)
-  /provider <name>      /model <name>   switch provider/model for new turns
+  /agent <name>         switch the persona (Tab lists agents)
+  /mode <name>          switch the work mode (Tab lists modes)
+  /provider <name>      /model <name>  switch provider/model (Tab lists them)
 
 SESSIONS & HISTORY
   /sessions [--all] [-v]  list sessions; --all spans every project, -v is verbose
   /fork [n]             branch the session after n messages
   /rewind n             trim the session back to its first n messages
   /tag <id> [+|-]tag    tag a session        /pin <id>   pin/unpin (sorts first)
-  /delete <id>          delete a session
+  /delete <id>          delete a session     (ids complete with Tab)
   /history [n]          recent prompts (❯) and commands (⌘) — ↑/↓ pages it too
   /export [path]        export the transcript as Markdown
   /memory add <fact>    remember a fact; /memory lists them
@@ -583,13 +629,15 @@ SESSIONS & HISTORY
   /stats                30-day usage report
 
 CONFIG & DIAGNOSTICS
-  /set key=value        persist a config key to .nexuscode/config.json
+  /set key=value        persist a config key (Tab lists keys)
   /provider             list providers (config plugin_hubs feed the plugin hub)
   /doctor               diagnostics: providers, permission, sandbox, plugins
+  /menu                 this menu (fullscreen: Ctrl+O opens the overlay)
   /tui fullscreen       fullscreen UI — Ctrl+B sidebar, Ctrl+O menu, Tab focus
 
 KEYS
-  Tab                   complete /commands, or toggle input ↔ sidebar focus (fs UI)
+  Tab                   complete /commands, their arguments and @files,
+                        or toggle input ↔ sidebar focus (fs UI)
   ↑/↓                   navigate suggestions when the popup is open, else history
   Ctrl+C                stop a running agent turn (work is kept, no exit flow);
                         on an idle input the first press arms a 4s exit window
@@ -598,6 +646,8 @@ KEYS
   Ctrl+B / Ctrl+O       fullscreen: sidebar / menu
 
 OUTSIDE THE CHAT
+  nexuscode session <id>     reopen a saved session (printed when you exit)
+  nexuscode -c               continue the most recent session
   nexuscode update [--check|--yes|--force]
                         self-update the binary from GitHub Releases (sha256
                         verified) and refresh installed web/GUI UI assets plus

@@ -263,7 +263,7 @@ func cmdOrchestrate(args []string) int {
 	var r runFlags
 	parseRunFlags(fs, &r)
 	reviewer := fs.String("reviewer", "review", "final reviewer agent name")
-	maxIters := fs.Int("max-iters", 2, "max review→fix rounds")
+	maxIters := fs.Int("max-iters", 0, "review→fix rounds: 0 (default) repeats until the reviewer approves; N caps the loop")
 	maxSubtasks := fs.Int("max-subtasks", 6, "max parallel subtasks (1-8)")
 	noReplan := fs.Bool("no-replan", false, "disable the dynamic replan round")
 	if err := fs.Parse(args); err != nil {

@@ -92,6 +92,7 @@ type editor struct {
 	u           *UI
 	prompt      string
 	raw         []rune
+	q           compQuery // what the cursor is completing right now
 	sugg        []slashCmd
 	sugSel      int
 	sugOpen     bool
@@ -113,7 +114,7 @@ func (u *UI) readLine() (string, error) {
 		}
 		return strings.TrimRight(line, "\r\n"), nil
 	}
-	e := &editor{u: u, prompt: "❯ ", histIdx: -1}
+	e := &editor{u: u, prompt: glyphs.prompt, histIdx: -1}
 	if cols, ok := termCols(); ok {
 		e.cols = cols
 	} else {
@@ -131,6 +132,7 @@ func (u *UI) readLine() (string, error) {
 	}
 	defer rawOff(st)
 	defer e.erasePopup()
+	e.repaint() // show the prompt immediately — output above, empty input below
 	for {
 		b, err := readByte(os.Stdin)
 		if err != nil {
@@ -217,8 +219,7 @@ func (e *editor) key(b byte) (bool, string, error) {
 		return true, "", errQuitNow
 	case 13, 10: // Enter: accept the highlighted suggestion, else submit
 		if e.sugOpen && e.sugSel < len(e.sugg) {
-			word := currentSlashWord(e.raw)
-			if word != "/"+e.sugg[e.sugSel].name {
+			if tok := tokenText(e.q, e.sugg[e.sugSel]); string(e.raw[e.q.tokStart:]) != tok {
 				e.completeSelected()
 				return false, "", nil
 			}
@@ -328,42 +329,38 @@ func (e *editor) afterInputChange() {
 	e.repaint()
 }
 
-// recomputeSuggestions rebuilds the popup for the current input. When force
-// is set (Tab with no popup) an empty query lists every command.
+// recomputeSuggestions rebuilds the popup for the current input. A lone "/"
+// opens the command list right away; after a space the arguments complete;
+// an "@" anywhere completes project files.
 func (e *editor) recomputeSuggestions(force bool) {
 	text := string(e.raw)
 	e.sugOpen = false
-	if !strings.HasPrefix(text, "/") {
-		return
+	e.q = analyzeLine(e.raw)
+	if e.q.kind == compNone {
+		if force && strings.HasPrefix(text, "/") {
+			// Tab with no popup: list every command
+			e.q = compQuery{kind: compSlashCmd, word: strings.TrimPrefix(text, "/"), tokStart: 1}
+		} else {
+			return
+		}
 	}
-	if strings.ContainsAny(text, " \t") {
-		return // args being typed: no completion
-	}
-	if len(text) == 1 && !force {
-		return // lone slash: wait for the first character
-	}
-	e.sugg = slashSuggestions(e.u.allSlashCommands(), text, 0)
+	e.sugg = e.u.completionsFor(e.q)
 	e.sugOpen = len(e.sugg) > 0
 	if e.sugSel >= len(e.sugg) {
 		e.sugSel = 0
 	}
 }
 
+// completeSelected replaces the current token with the highlighted candidate
+// and recomputes — accepting a folder lists its entries, accepting a command
+// keeps the popup ready for arguments.
 func (e *editor) completeSelected() {
-	if e.sugSel >= len(e.sugg) {
+	if e.sugSel >= len(e.sugg) || e.q.tokStart > len(e.raw) {
 		return
 	}
-	e.raw = []rune("/" + e.sugg[e.sugSel].name)
-	e.sugOpen = false
-	e.repaint()
-}
-
-func currentSlashWord(raw []rune) string {
-	s := string(raw)
-	if i := strings.IndexAny(s, " \t"); i >= 0 {
-		s = s[:i]
-	}
-	return s
+	repl := []rune(tokenText(e.q, e.sugg[e.sugSel]))
+	e.raw = append(e.raw[:e.q.tokStart], repl...)
+	e.afterInputChange()
 }
 
 // erasePopup clears previously drawn suggestion lines.
@@ -388,10 +385,15 @@ func (e *editor) repaint() {
 		e.noticeDrawn = false
 	}
 	if e.notice != "" {
-		fmt.Print("\x1b[2m· " + e.notice + "\x1b[0m\r\n")
+		fmt.Print("\x1b[2m" + glyphs.bullet + e.notice + "\x1b[0m\r\n")
 		e.noticeDrawn = true
 	}
 	if e.sugOpen {
+		if e.drawn == 0 {
+			// popup opening: the cursor sits on the input line — clear its
+			// leftover text so the first row never glues onto "❯ /"
+			fmt.Print("\r\x1b[2K")
+		}
 		maxName := 0
 		for _, c := range e.sugg {
 			if l := len(c.name) + 1; l > maxName {
@@ -406,7 +408,10 @@ func (e *editor) repaint() {
 			e.sugSel = len(rows) - 1
 		}
 		for i, c := range rows {
-			name := "/" + c.name
+			name := c.name
+			if e.q.kind == compSlashCmd {
+				name = "/" + c.name
+			}
 			line := fmt.Sprintf("  %-*s  %s", maxName, name, c.desc)
 			if i == e.sugSel {
 				fmt.Print("\x1b[7m" + truncVisible(line, e.cols-1) + "\x1b[0m\r\n")

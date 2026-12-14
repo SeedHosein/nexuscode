@@ -86,12 +86,65 @@ func TestSlashSuggestionsLimit(t *testing.T) {
 	}
 }
 
-func TestCurrentSlashWord(t *testing.T) {
-	if w := currentSlashWord([]rune("/fork 3")); w != "/fork" {
-		t.Fatalf("want /fork, got %q", w)
+func TestAnalyzeLineSlashCommand(t *testing.T) {
+	q := analyzeLine([]rune("/"))
+	if q.kind != compSlashCmd || q.word != "" || q.tokStart != 1 {
+		t.Fatalf("lone slash must open the command list: %+v", q)
 	}
-	if w := currentSlashWord([]rune("/clea")); w != "/clea" {
-		t.Fatalf("want /clea, got %q", w)
+	q = analyzeLine([]rune("/clea"))
+	if q.kind != compSlashCmd || q.word != "clea" {
+		t.Fatalf("partial command: %+v", q)
+	}
+	q = analyzeLine([]rune("/model gpt"))
+	if q.kind != compSlashArg || q.cmd != "model" || q.word != "gpt" {
+		t.Fatalf("argument token: %+v", q)
+	}
+	q = analyzeLine([]rune("/model "))
+	if q.kind != compSlashArg || q.word != "" {
+		t.Fatalf("trailing space must list arguments: %+v", q)
+	}
+}
+
+func TestAnalyzeLineAtFile(t *testing.T) {
+	q := analyzeLine([]rune("fix @src/ma"))
+	if q.kind != compFile || q.word != "src/ma" || q.quoted {
+		t.Fatalf("plain @ref: %+v", q)
+	}
+	if i := strings.Index("fix @src/ma", "src/ma"); i != q.tokStart { // tokStart points right after '@'
+		t.Fatalf("tokStart %d does not match the token at %d", q.tokStart, i)
+	}
+	q = analyzeLine([]rune(`@"my docs/file with space`))
+	if q.kind != compFile || q.word != "my docs/file with space" || !q.quoted {
+		t.Fatalf("quoted @ref: %+v", q)
+	}
+	q = analyzeLine([]rune("plain text has no ref but email me@example.com works"))
+	if q.kind != compNone {
+		t.Fatalf("mid-word @ must not complete: %+v", q)
+	}
+}
+
+func TestReplacementQuotesSpaces(t *testing.T) {
+	q := analyzeLine([]rune("see @a"))
+	cand := slashCmd{"my file.txt", ""}
+	if got := replacementFor(q, cand); got != `"my file.txt"` {
+		t.Fatalf("spaces must be quoted: %q", got)
+	}
+	q = analyzeLine([]rune(`@"my `))
+	if got := replacementFor(q, cand); got != `my file.txt"` {
+		t.Fatalf("inside an open quote the raw keeps its opener: %q", got)
+	}
+	q = analyzeLine([]rune("/"))
+	cand = slashCmd{"help", ""}
+	if got := tokenText(q, cand); got != "help" {
+		t.Fatalf("slash token replaces after the leading /: %q", got)
+	}
+}
+
+func TestFilterCandidatesRanking(t *testing.T) {
+	all := []slashCmd{{"fullscreen", ""}, {"fix", ""}, {"fork", ""}}
+	got := filterCandidates(all, "f")
+	if len(got) != 3 || got[0].name != "fix" || got[1].name != "fork" || got[2].name != "fullscreen" {
+		t.Fatalf("prefix ranking wrong: %v", got)
 	}
 }
 

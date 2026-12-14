@@ -19,8 +19,9 @@ import (
 
 // OrchestratorOpts tune the pipeline.
 type OrchestratorOpts struct {
-	Reviewer                    string // agent name for the final reviewer (default "review")
-	MaxIters                    int    // review→fix rounds (default 2)
+	Reviewer string // agent name for the final reviewer (default "review")
+	MaxIters int    // review→fix rounds; 0 (default) repeats until the reviewer
+	// approves or the caller cancels the context, N caps the loop at N rounds
 	MaxSubtasks                 int    // 1–8 (default 6)
 	PlanProvider, PlanModel     string // per-stage routing (FR-4.7)
 	ReviewProvider, ReviewModel string
@@ -57,9 +58,9 @@ func (e *Engine) Orchestrate(ctx context.Context, task string, oo OrchestratorOp
 	if oo.Reviewer == "" {
 		oo.Reviewer = "review"
 	}
-	if oo.MaxIters <= 0 {
-		oo.MaxIters = 2
-	}
+	// MaxIters <= 0 means: keep the review→fix loop going until the reviewer
+	// approves or the caller cancels (v1.7.5 — previously it stopped after 2
+	// rounds, leaving reviewer feedback unaddressed)
 	if oo.MaxSubtasks <= 0 {
 		oo.MaxSubtasks = 6
 	}
@@ -91,8 +92,12 @@ func (e *Engine) Orchestrate(ctx context.Context, task string, oo OrchestratorOp
 		}
 	}
 
-	// Phase 2: review gate (FR-7.1)
-	for iter := 0; iter < oo.MaxIters; iter++ {
+	// Phase 2: review gate (FR-7.1) — repeats until approved, the caller
+	// cancels, or MaxIters caps the loop
+	for iter := 0; oo.MaxIters <= 0 || iter < oo.MaxIters; iter++ {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
 		e.emit(Event{Type: "phase", Content: fmt.Sprintf("orchestration: review round %d", iter+1)})
 		v, err := e.reviewRun(ctx, task, results, oo)
 		if err != nil {
@@ -121,7 +126,10 @@ func (e *Engine) Orchestrate(ctx context.Context, task string, oo OrchestratorOp
 		e.emit(Event{Type: "phase", Content: fmt.Sprintf("orchestration: %d fix subtask(s)", len(fixes))})
 		results = append(results, e.runWave(ctx, task, fixes, oo)...)
 	}
-	return e.finalize("Max review iterations reached; review still not approved.\n" + aggregate(results))
+	if oo.MaxIters > 0 {
+		return e.finalize("Max review iterations reached; review still not approved.\n" + aggregate(results))
+	}
+	return e.finalize("Review loop ended without approval.\n" + aggregate(results))
 }
 
 // FixRound runs another fix round against the same session until the reviewer
