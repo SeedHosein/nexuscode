@@ -86,7 +86,7 @@ func (u *UI) fullscreen() error {
 
 	s := &fsState{ui: u, sidebar: true, running: true, panels: panelNames, focus: focusInput, pal: detectPalette()}
 	s.resize()
-	fmt.Print("\x1b[?1049h\x1b[?25l") // alt screen + hide cursor
+	fmt.Print("\x1b[?1049h\x1b[?25l")   // alt screen + hide cursor
 	fmt.Print("\x1b[?1000h\x1b[?1006h") // mouse wheel tracking (SGR mode)
 	defer fmt.Print("\x1b[?1006l\x1b[?1000l")
 	defer fmt.Print("\x1b[?25h\x1b[?1049l")
