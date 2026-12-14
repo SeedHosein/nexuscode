@@ -110,6 +110,10 @@ Usage:
   nexuscode run [flags] "prompt"      one-shot agentic run
   nexuscode ask "question"            read-only run
   nexuscode orchestrate [flags] "task"   plan → parallel agents → review → fix loop
+  nexuscode company [flags] "task"       recursive agent org: hire/supervise employees,
+                                         graph + chat tabs + permission sidebar
+                                         (--max-parallel, --allow-provider/--allow-model,
+                                         --agent director|--manager, --yes)
   nexuscode team [flags] "task"       fixed parallel team + single review
   nexuscode agent list|add|show|remove|edit
   nexuscode skill list|add|show|remove
