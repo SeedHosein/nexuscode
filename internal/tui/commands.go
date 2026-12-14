@@ -20,6 +20,7 @@ type slashCmd struct {
 var builtinSlash = []slashCmd{
 	{"help", "list every command"},
 	{"orchestrate", "plan → parallel subagents → review gate → fix loop"},
+	{"company", "run a company of agents: recursive delegation, graph, tabs (/company open [id] | list)"},
 	{"fix", "run another fix round until the reviewer approves"},
 	{"retry", "re-run the last prompt"},
 	{"copy", "copy the last response (OSC 52)"},
@@ -42,7 +43,7 @@ var builtinSlash = []slashCmd{
 	{"memory", "list facts, or /memory add <fact>"},
 	{"sidebar", "the sidebar lives in fullscreen (/tui fullscreen)"},
 	{"menu", "the menu lives in fullscreen (/tui fullscreen)"},
-	{"tui", "switch surface: /tui fullscreen"},
+	{"tui", "switch surface: /tui fullscreen | /tui company"},
 	{"browse", "run an installed plugin's browse command"},
 	{"clear", "clear the screen"},
 	{"quit", "leave nexuscode (also: /exit, /q)"},

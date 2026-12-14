@@ -26,6 +26,7 @@ const (
 	actionNone = iota
 	actionQuit
 	actionFullscreen
+	actionCompany
 )
 
 func newCtx() context.Context { return context.Background() }
@@ -68,6 +69,11 @@ type UI struct {
 	fileMu     sync.Mutex
 	fileIdx    []string
 	fileAt     time.Time
+	// company mode (FR-21)
+	companyLive   *engine.Company
+	companyCancel context.CancelFunc
+	companyDone   func()
+	companyTask   string // pending /company request chained from fullscreen
 }
 
 // atFileRe carries @file references into the prompt: closed @"path" / @'path',
@@ -105,6 +111,12 @@ func Run(o Options) error {
 	var runErr error
 	if o.Fullscreen {
 		runErr = u.fullscreen()
+		// /company inside fullscreen chains into the company surface
+		if runErr == nil && u.companyTask != "" {
+			if cerr := u.companyChain(); cerr != nil {
+				runErr = cerr
+			}
+		}
 	} else {
 		runErr = u.classic()
 	}
@@ -158,6 +170,11 @@ func (u *UI) classic() error {
 			return nil
 		case actionFullscreen:
 			return u.fullscreen()
+		case actionCompany:
+			if err := u.companyChain(); err != nil {
+				return err
+			}
+			// back to the REPL — the company surface has returned
 		}
 	}
 }
@@ -462,7 +479,43 @@ func (u *UI) slash(rest string) int {
 		if strings.Contains(args, "fullscreen") {
 			return actionFullscreen
 		}
-		fmt.Println("usage: /tui fullscreen")
+		if strings.Contains(args, "company") {
+			return actionCompany
+		}
+		fmt.Println("usage: /tui fullscreen | /tui company")
+	case "company":
+		// FR-21: a task runs the company; open [id] browses history;
+		// the surface launches by chaining through Run (both REPL & fullscreen)
+		args = strings.TrimSpace(args)
+		switch {
+		case args == "":
+			u.companyTask = "open"
+			return actionCompany
+		case args == "list":
+			list := engine.ListCompanies(u.a.Root)
+			if len(list) == 0 {
+				fmt.Println("no company runs yet — /company \"task\" starts one")
+				return actionNone
+			}
+			for _, st := range list {
+				mark := " "
+				if st.Done {
+					mark = "✓"
+				}
+				fmt.Printf("%s %s  %s  agents=%d\n", mark, st.ID, firstLineStr(st.Task), len(st.Nodes))
+			}
+		case strings.HasPrefix(args, "open"):
+			u.companyTask = "open " + strings.TrimSpace(strings.TrimPrefix(args, "open"))
+			return actionCompany
+		default:
+			task := strings.Trim(args, `"`)
+			if task == "" {
+				fmt.Println("usage: /company \"task\" | /company open [id] | /company list")
+				return actionNone
+			}
+			u.companyTask = "run " + task
+			return actionCompany
+		}
 	case "browse":
 		u.pluginCommand("browse", args)
 	default:
@@ -611,6 +664,12 @@ ORCHESTRATION
   /orchestrate "task"   plan → parallel subagents → review gate → fix loop,
                         repeating until the reviewer approves — Ctrl+C stops it
   /team                 fixed parallel team of agents + single review
+  /company "task"       company mode (FR-21): a recursive org of agents — the
+                        root director hires employees (each with its own
+                        agent/provider/model), they hire teams of their own;
+                        graph view, chat tabs + side-by-side panes, permission
+                        sidebar (Ctrl+P), max-parallel cap; /company open
+                        browses the saved run afterwards
   fix <instruction>     run another fix round against the reviewer feedback
   /agent <name>         switch the persona (Tab lists agents)
   /mode <name>          switch the work mode (Tab lists modes)

@@ -61,6 +61,7 @@ type Options struct {
 	ReadOnly          bool
 	Events            func(Event)
 	Telemetry         *telemetry.Recorder
+	Slots             *Slots // shared parallel-work limiter (company mode, FR-21.5)
 }
 
 // Engine is one run context: provider + tools + permissions + session.
@@ -265,7 +266,19 @@ func (e *Engine) finalize(content string) (string, error) {
 }
 
 // callProvider wraps one provider call with streaming + failover (FR-4.6).
-func (e *Engine) callProvider(ctx context.Context, req model.Request) (model.Response, error) {
+// Provider calls are real work: they hold a parallel-work slot (FR-21.5).
+func (e *Engine) callProvider(ctx context.Context, req model.Request) (resp model.Response, err error) {
+	werr := e.withSlot(ctx, func() error {
+		resp, err = e.providerCall(ctx, req)
+		return nil
+	})
+	if werr != nil {
+		return model.Response{}, werr
+	}
+	return resp, err
+}
+
+func (e *Engine) providerCall(ctx context.Context, req model.Request) (model.Response, error) {
 	stream := e.opts.Events != nil
 	var onToken func(string)
 	if stream {
@@ -333,8 +346,21 @@ func (e *Engine) execCall(ctx context.Context, call toolCall) {
 	} else if errs := e.opts.Tools.Validate(name, args); len(errs) > 0 {
 		result = "INVALID ARGS for " + name + ":\n- " + strings.Join(errs, "\n- ") + "\nCall it again with corrected arguments."
 		status = "invalid_args"
-	} else {
+	} else if skip, _ := tool.(SlotSkipper); skip != nil && skip.SkipSlot() {
+		// coordination tool (company hire/talk): waiting for employees is
+		// not "running" — execute without occupying a work slot (FR-21.5)
 		result, status = e.gatedExec(ctx, tool, args)
+	} else {
+		// tool execution is real work: a running command, a file read, or a
+		// wait for the user's permission all count toward the parallel cap
+		werr := e.withSlot(ctx, func() error {
+			result, status = e.gatedExec(ctx, tool, args)
+			return nil
+		})
+		if werr != nil {
+			result = "[tool] cancelled while waiting for a work slot: " + werr.Error()
+			status = "cancelled"
+		}
 	}
 	result = e.opts.Env.Redact(truncate(result, tools.OutCap))
 	e.opts.Session.Messages = append(e.opts.Session.Messages, model.Message{
@@ -640,3 +666,7 @@ func estimateCost(pricing map[string]config.PriceCfg, provider, model string, u 
 	}
 	return 0
 }
+
+// OptionsCopy returns a copy of the engine's options — the template company
+// mode builds its hierarchy from (FR-21.1).
+func (e *Engine) OptionsCopy() Options { return e.opts }

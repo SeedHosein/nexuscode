@@ -25,6 +25,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/SeedHosein/nexuscode/internal/engine"
 	"github.com/SeedHosein/nexuscode/internal/session"
 )
 
@@ -55,6 +56,14 @@ type fsState struct {
 	q          compQuery // what the input is completing right now
 	chatOff    int       // mouse-wheel scrollback: 0 = pinned to the bottom
 	lastSideW  int       // rendered sidebar width (wheel hit-testing)
+	// company tabs (FR-21.6): main chat + graph + one tab per agent chat
+	coLive     *engine.Company
+	coState    *engine.CompanyState
+	coTabs     []string
+	coTab      int // 0 = main chat, 1 = graph, 2.. = node chats
+	coGraphSel int
+	coGraphIDs []string
+	coScroll   map[string]int
 	width      int
 	height     int
 }
@@ -93,6 +102,7 @@ func (u *UI) fullscreen() error {
 	s.logf("nexuscode %s fullscreen — Ctrl+B sidebar · Ctrl+O menu · Tab focus · Tab/Enter completes /commands", appVersion())
 	s.logf("session %s (%s)", u.sess.ID, u.sess.Name)
 	s.loadTranscript()
+	s.companyInit()
 	s.bindRender()
 	s.history = u.historyTexts()
 	s.histIdx = len(s.history)
@@ -135,6 +145,7 @@ func (u *UI) fullscreen() error {
 			// conpty, some multiplexers) — the ioctl is cheap and the render
 			// loop repaints anyway
 			s.resize()
+			s.companyRefresh()
 			s.render()
 		}
 	}
@@ -364,7 +375,7 @@ func (s *fsState) render() {
 	if s.turnCancel != nil {
 		statR = "● running — Ctrl+C stops the turn "
 	} else {
-		statR = "plain text to chat · Tab completes /commands "
+		statR = "plain text to chat · Ctrl+T company tabs · Tab completes /commands "
 	}
 	b.WriteString2(p.bar(fitLeftRight(statL, statR, usable)), "\r\n")
 
@@ -378,8 +389,8 @@ func (s *fsState) render() {
 		inputRow = truncVisible(inputRow, usable-1)
 	}
 	b.WriteString2("\x1b[K", inputRow)
-	if hint := p.dim("Tab completes /commands and args · @ files · ↑/↓ history"); usable-len([]rune(inputRow)) > 40 {
-		b.WriteString2(strings.Repeat(" ", usable-len([]rune(inputRow))-len([]rune("Tab completes /commands and args · @ files · ↑/↓ history"))-1), hint)
+	if hint := p.dim("Tab completes /commands and args · @ files · Ctrl+T company tabs · ↑/↓ history"); usable-len([]rune(inputRow)) > 40 {
+		b.WriteString2(strings.Repeat(" ", usable-len([]rune(inputRow))-len([]rune("Tab completes /commands and args · @ files · Ctrl+T company tabs · ↑/↓ history"))-1), hint)
 	}
 	if s.focus == focusInput && !s.menuOpen {
 		b.WriteString2("\x1b[?25h")
@@ -565,6 +576,11 @@ func (s *fsState) panelBodyLines(panel, max int) []string {
 // plain lines of width w. Wrapped lines are split into separate rows so no
 // raw newline ever lands mid-row.
 func (s *fsState) chatLines(w, rows int) []string {
+	if s.companyHasTabs() && s.coTab > 0 {
+		strip := s.companyStrip(w)
+		content := s.companyLines(w, rows-1)
+		return append([]string{strip}, content...)
+	}
 	s.ui.mu.Lock()
 	var lines []string
 	for _, l := range s.log {
@@ -784,6 +800,26 @@ func (s *fsState) wheel(up bool, col int) {
 		}
 		return
 	}
+	if s.companyHasTabs() && s.coTab > 0 {
+		if s.coTabs[s.coTab] == "graph" {
+			if up && s.coGraphSel > 0 {
+				s.coGraphSel--
+			} else if !up && s.coGraphSel < len(s.coGraphIDs)-1 {
+				s.coGraphSel++
+			}
+			return
+		}
+		id := s.coTabs[s.coTab]
+		if up {
+			s.coScroll[id] += wheelStep
+		} else if s.coScroll[id] > 0 {
+			s.coScroll[id] -= wheelStep
+			if s.coScroll[id] < 0 {
+				s.coScroll[id] = 0
+			}
+		}
+		return
+	}
 	if up {
 		s.chatOff += wheelStep
 	} else {
@@ -829,6 +865,10 @@ func (s *fsState) keyByte(b byte) {
 		} else {
 			s.focus = focusInput
 		}
+	case 20: // Ctrl+T: cycle company tabs (chat / graph / agent chats)
+		if s.companyHasTabs() {
+			s.coTab = (s.coTab + 1) % len(s.coTabs)
+		}
 	case 15: // Ctrl+O menu
 		s.menuOpen = !s.menuOpen
 		s.menuSel = 0
@@ -846,6 +886,18 @@ func (s *fsState) keyByte(b byte) {
 			}
 		}
 	case 13, 10: // Enter
+		if s.companyHasTabs() && s.coTab > 0 && s.coTabs[s.coTab] == "graph" {
+			if s.coGraphSel < len(s.coGraphIDs) {
+				id := s.coGraphIDs[s.coGraphSel]
+				for i, t := range s.coTabs {
+					if t == id {
+						s.coTab = i
+						break
+					}
+				}
+			}
+			return
+		}
 		s.enter()
 	case 127, 8: // backspace
 		if n := len(s.input); n > 0 {
@@ -877,6 +929,19 @@ func (s *fsState) typeRune(r rune) {
 func (s *fsState) escape(seq string) {
 	switch seq {
 	case "A", "OA": // up
+		if s.companyHasTabs() && s.coTab > 0 {
+			if s.coTabs[s.coTab] == "graph" {
+				if s.coGraphSel > 0 {
+					s.coGraphSel--
+				}
+				return
+			}
+			id := s.coTabs[s.coTab]
+			if s.coScroll[id] < 100000 {
+				s.coScroll[id] += 3
+			}
+			return
+		}
 		if s.sugOpen {
 			if s.sugSel > 0 {
 				s.sugSel--
@@ -903,6 +968,22 @@ func (s *fsState) escape(seq string) {
 			s.recomputeSuggestions(false)
 		}
 	case "B", "OB": // down
+		if s.companyHasTabs() && s.coTab > 0 {
+			if s.coTabs[s.coTab] == "graph" {
+				if s.coGraphSel < len(s.coGraphIDs)-1 {
+					s.coGraphSel++
+				}
+				return
+			}
+			id := s.coTabs[s.coTab]
+			if s.coScroll[id] > 0 {
+				s.coScroll[id] -= 3
+				if s.coScroll[id] < 0 {
+					s.coScroll[id] = 0
+				}
+			}
+			return
+		}
 		if s.sugOpen {
 			if s.sugSel < len(s.sugg)-1 {
 				s.sugSel++
@@ -1050,6 +1131,9 @@ func (s *fsState) enter() {
 			s.running = false
 		} else if outcome == actionFullscreen {
 			s.logLine("already in fullscreen")
+		} else if outcome == actionCompany {
+			// /company: leave fullscreen; Run chains into the company surface
+			s.running = false
 		}
 		return
 	}
@@ -1389,4 +1473,197 @@ func enabledLabel(on bool) string {
 		return "enabled"
 	}
 	return "disabled"
+}
+
+// --- company tabs (FR-21.6) ------------------------------------------------------
+
+// companyInit loads a company into the tab strip: the live run when one is
+// active, else the newest saved run (view-only).
+func (s *fsState) companyInit() {
+	s.coScroll = map[string]int{}
+	if s.ui.companyLive != nil {
+		s.coLive = s.ui.companyLive
+	}
+	s.companyRefresh()
+	if s.coState == nil {
+		return
+	}
+	s.coTabs = []string{"main", "graph"}
+	for _, id := range s.coState.Order {
+		s.coTabs = append(s.coTabs, id)
+	}
+}
+
+// companyRefresh re-snapshots the live run into the tab strip.
+func (s *fsState) companyRefresh() {
+	if s.coLive != nil {
+		st := s.coLive.State()
+		s.coState = &st
+		if s.coTabs == nil {
+			s.coTabs = []string{"main", "graph"}
+			for _, id := range st.Order {
+				s.coTabs = append(s.coTabs, id)
+			}
+		}
+	}
+}
+
+func (s *fsState) companyHasTabs() bool { return s.coState != nil && s.coState.Root != "" }
+
+// companyStrip renders the tab row shown at the top of the chat panel.
+func (s *fsState) companyStrip(w int) string {
+	p := s.pal
+	var out strings.Builder
+	for i, t := range s.coTabs {
+		label := " "
+		switch {
+		case t == "main":
+			label += "chat"
+		case t == "graph":
+			label += "graph"
+		default:
+			if n := s.coState.Nodes[t]; n != nil {
+				label += companyIcon[n.Status] + " " + n.Name
+			} else {
+				label += "?"
+			}
+		}
+		label += " "
+		if i == s.coTab {
+			out.WriteString(p.rev(label))
+		} else {
+			out.WriteString(p.dim(label))
+		}
+	}
+	return truncVisible(out.String(), w)
+}
+
+// companyLines renders the company graph or one agent chat as chat-panel rows.
+func (s *fsState) companyLines(w, rows int) []string {
+	p := s.pal
+	if s.coState == nil {
+		return nil
+	}
+	if s.coTabs[s.coTab] == "graph" {
+		var lines []string
+		ids := []string{}
+		var walk func(id string, depth int)
+		walk = func(id string, depth int) {
+			n := s.coState.Nodes[id]
+			if n == nil {
+				return
+			}
+			ids = append(ids, id)
+			line := fmt.Sprintf("%s├─%s %s · %s [%s/%s] · %s", strings.Repeat("  ", depth), companyIcon[n.Status],
+				n.Name, n.Agent, n.Provider, n.Model, n.Status)
+			if n.Tokens > 0 {
+				line += fmt.Sprintf(" · %d tok", n.Tokens)
+			}
+			if n.Summary != "" && (n.Status == "done" || n.Status == "failed") {
+				one := strings.ReplaceAll(strings.SplitN(n.Summary, "\n", 2)[0], "\n", " ")
+				if len(one) > 60 {
+					one = one[:60] + "…"
+				}
+				line += " · " + one
+			}
+			if len(ids)-1 == s.coGraphSel {
+				line = p.rev(line)
+			} else if n.Status == "working" {
+				line = p.ok(line)
+			} else if n.Status == "failed" {
+				line = p.err(line)
+			}
+			lines = append(lines, strings.Split(wrap(truncVisible(line, w), w), "\n")...)
+			for _, kid := range s.companyChildren(id) {
+				walk(kid, depth+1)
+			}
+		}
+		walk(s.coState.Root, 0)
+		s.coGraphIDs = ids
+		lines = append(lines, "", p.dim(glyphs.bullet+"↑/↓ pick · Enter opens the agent chat · Ctrl+T tabs"))
+		if len(lines) > rows {
+			lines = lines[len(lines)-rows:]
+		}
+		for len(lines) < rows {
+			lines = append(lines, "")
+		}
+		return lines
+	}
+	// one agent's chat (persisted transcript — view-oriented)
+	id := s.coTabs[s.coTab]
+	n := s.coState.Nodes[id]
+	if n == nil {
+		return nil
+	}
+	var lines []string
+	lines = append(lines, p.accent(p.bold(fmt.Sprintf("%s %s — %s [%s/%s]", companyIcon[n.Status], n.Name, n.Agent, n.Provider, n.Model))))
+	for _, m := range n.Messages {
+		switch m.Role {
+		case "user":
+			lines = append(lines, p.warn("▼ "+strings.SplitN(m.Content, "\n", 2)[0]))
+		case "assistant":
+			text := toolSpanRe.ReplaceAllString(m.Content, "")
+			if strings.TrimSpace(text) == "" {
+				continue
+			}
+			lines = append(lines, strings.Split(wrap(strings.TrimSpace(text), w), "\n")...)
+		case "tool":
+			one := strings.SplitN(strings.TrimPrefix(m.Content, "TOOL RESULTS for "), ":", 2)
+			lines = append(lines, p.dim("→ "+strings.TrimSpace(one[0])))
+		}
+	}
+	off := s.coScroll[id]
+	if off > 0 && len(lines) > rows {
+		if off > len(lines)-rows {
+			off = len(lines) - rows
+		}
+		lines = lines[:len(lines)-off]
+	}
+	if len(lines) > rows {
+		lines = lines[len(lines)-rows:]
+	}
+	for len(lines) < rows {
+		lines = append(lines, "")
+	}
+	return lines
+}
+
+func (s *fsState) companyChildren(id string) []string {
+	var out []string
+	for _, k := range s.coState.Order {
+		if n := s.coState.Nodes[k]; n != nil && n.Parent == id {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// mouseClick routes a mouse press: the company tab strip (first chat-panel
+// row) selects tabs; elsewhere it is ignored (wheel already scrolls).
+func (s *fsState) mouseClick(col, row int) {
+	if !s.companyHasTabs() {
+		return
+	}
+	// chat panel: header row 1, top border row 2, strip row 3 (1-based)
+	if row != 3 {
+		return
+	}
+	x := s.lastSideW + 2 // sidebar (incl. its border) + chat border
+	for i, t := range s.coTabs {
+		label := " chat"
+		switch {
+		case t == "graph":
+			label = " graph"
+		default:
+			if n := s.coState.Nodes[t]; n != nil {
+				label = " " + companyIcon[n.Status] + " " + n.Name
+			}
+		}
+		w := utf8.RuneCountInString(label) + 1
+		if col >= x && col < x+w {
+			s.coTab = i
+			return
+		}
+		x += w
+	}
 }

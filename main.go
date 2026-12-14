@@ -27,6 +27,8 @@ func main() {
 		os.Exit(cmdRun(args[1:], true))
 	case "orchestrate":
 		os.Exit(cmdOrchestrate(args[1:]))
+	case "company":
+		os.Exit(cmdCompany(args[1:]))
 	case "team":
 		os.Exit(cmdTeam(args[1:]))
 	case "agent", "agents":

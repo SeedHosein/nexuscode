@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/SeedHosein/nexuscode/internal/app"
@@ -378,3 +379,99 @@ func interruptibleRun() (context.Context, func()) {
 	}()
 	return ctx, func() { cancel(); signal.Stop(sig) }
 }
+
+// cmdCompany runs the recursive company hierarchy headlessly (FR-21):
+// nexuscode company "task" --max-parallel 4 --allow-provider mock,openai
+func cmdCompany(args []string) int {
+	fs := flag.NewFlagSet("company", flag.ContinueOnError)
+	var r runFlags
+	parseRunFlags(fs, &r)
+	maxParallel := fs.Int("max-parallel", 0, "concurrent working agents; 0 = unlimited")
+	allowProviders := fs.String("allow-provider", "", "comma list: providers employees may use")
+	allowModels := fs.String("allow-model", "", "comma list: models employees may use")
+	rootAgent := fs.String("agent", "director", "root persona (director | manager | …)")
+	maxDepth := fs.Int("max-depth", 0, "delegation depth cap; 0 = unlimited")
+	maxAgents := fs.Int("max-agents", 0, "total agent cap (default 64)")
+	autoYes := fs.Bool("yes", false, "auto-approve permission asks (headless)")
+	if err := fs.Parse(args); err != nil {
+		return fail(err)
+	}
+	task := strings.Trim(joinPrompt(fs.Args()), `"`)
+	if task == "" {
+		fmt.Fprintln(os.Stderr, `usage: nexuscode company [flags] "task"`)
+		return 2
+	}
+	root, err := os.Getwd()
+	if err != nil {
+		return fail(err)
+	}
+	a, err := app.Load(root)
+	if err != nil {
+		return fail(err)
+	}
+	_ = app.EnsureWorkspace(root, false)
+	r.autoYes = true
+	sess, _, err := a.NewSession(r.engineOpts(nil), r.sessionID, r.cont, r.noSess)
+	if err != nil {
+		return fail(err)
+	}
+	eng, err := a.NewEngine(r.engineOpts(func(ev engine.Event) {
+		if ev.Type == "phase" {
+			fmt.Println(ev.Content)
+		}
+	}), sess)
+	if err != nil {
+		return fail(err)
+	}
+	var providers, models []string
+	for _, p := range strings.Split(*allowProviders, ",") {
+		if strings.TrimSpace(p) != "" {
+			providers = append(providers, strings.TrimSpace(p))
+		}
+	}
+	for _, m := range strings.Split(*allowModels, ",") {
+		if strings.TrimSpace(m) != "" {
+			models = append(models, strings.TrimSpace(m))
+		}
+	}
+	comp := engine.NewCompany(eng.OptionsCopy(), engine.CompanyOpts{
+		Task:             task,
+		RootAgent:        *rootAgent,
+		MaxParallel:      *maxParallel,
+		AllowedProviders: providers,
+		AllowedModels:    models,
+		MaxDepth:         *maxDepth,
+		MaxAgents:        *maxAgents,
+		AutoApprove:      *autoYes || r.autoYes,
+	})
+	fmt.Printf("company starting — root %s · max parallel %s · providers %s · models %s\n",
+		*rootAgent, parallelLabel(*maxParallel), listOrAny(providers), listOrAny(models))
+	final, err := comp.Run(ctxOrBackground())
+	st := comp.State()
+	fmt.Println()
+	fmt.Println(engine.RenderTree(&st))
+	fmt.Println()
+	if err != nil && st.Final == "" {
+		return fail(err)
+	}
+	fmt.Println(final)
+	fmt.Println()
+	fmt.Println("company history saved:", st.ID)
+	return 0
+}
+
+func parallelLabel(n int) string {
+	if n <= 0 {
+		return "unlimited"
+	}
+	return strconv.Itoa(n)
+}
+
+func listOrAny(list []string) string {
+	if len(list) == 0 {
+		return "any"
+	}
+	return strings.Join(list, ",")
+}
+
+func ctxOrBackground() context.Context { return context.Background() }

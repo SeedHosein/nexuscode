@@ -1,0 +1,96 @@
+package tui
+
+// Company mode launch plumbing (FR-21): builds the company runtime on top of
+// the current session's engine, runs the hierarchy in the background and
+// opens the company surface (graph + chats + permission sidebar).
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/SeedHosein/nexuscode/internal/engine"
+)
+
+// companyChain resolves a stashed /company request (from the REPL or chained
+// out of fullscreen) and opens the company surface.
+func (u *UI) companyChain() error {
+	req := strings.TrimSpace(u.companyTask)
+	u.companyTask = ""
+	switch {
+	case req == "open" || req == "open ":
+		return u.companyOpen("")
+	case strings.HasPrefix(req, "open"):
+		return u.companyOpen(strings.TrimSpace(strings.TrimPrefix(req, "open")))
+	case strings.HasPrefix(req, "run "):
+		return u.companyRunChain(strings.TrimSpace(strings.TrimPrefix(req, "run ")))
+	}
+	if req == "" {
+		return nil
+	}
+	return u.companyRunChain(strings.Trim(req, `"`))
+}
+
+// companyOpen browses a saved company run (view-only). Empty id = newest.
+func (u *UI) companyOpen(id string) error {
+	st, err := engine.LoadCompany(u.a.Root, id)
+	if err != nil {
+		fmt.Println("company:", err)
+		return nil
+	}
+	return u.companySurface(nil, *st)
+}
+
+// companyRunChain starts a live company run and opens its surface. Exiting
+// the surface while the run is active stops it (partial reports are kept).
+func (u *UI) companyRunChain(task string) error {
+	if strings.TrimSpace(task) == "" {
+		fmt.Println("usage: /company \"task\"")
+		return nil
+	}
+	eng, err := u.a.NewEngine(engineOptsFor(u), u.sess)
+	if err != nil {
+		fmt.Println("engine:", err)
+		return nil
+	}
+	// root persona: the company default is director (FR-21)
+	root := "director"
+	if u.agent != "" {
+		root = u.agent
+	}
+	ctx, done := u.turnContext() // Ctrl+C in the REPL stops the company too
+	u.companyCancel = done
+	comp := engine.NewCompany(eng.OptionsCopy(), engine.CompanyOpts{
+		Task:      task,
+		RootAgent: root,
+	})
+	u.companyLive = comp
+	fmt.Println(u.paint("company starting — root agent: " + root + " (Ctrl+C/q in the surface stops it)"))
+	var runErr error
+	go func() {
+		_, runErr = comp.Run(ctx)
+		done() // release the busy flag when the run ends on its own
+	}()
+	serr := u.companySurface(comp, comp.State())
+	// after the surface: report the outcome into the REPL transcript
+	st := comp.State()
+	fmt.Println()
+	if st.Done {
+		fmt.Println(engine.RenderTree(&st))
+		fmt.Println()
+		fmt.Println(u.paint("company finished — history: /company open " + st.ID))
+		if ex := firstLineStr(st.Final); ex != "" {
+			fmt.Println(u.paint("final: " + ex))
+		}
+	} else {
+		fmt.Println(engine.RenderTree(&st))
+		fmt.Println()
+		fmt.Println(u.paint("company stopped — partial reports stay in the graph (/company open " + st.ID + ")"))
+	}
+	u.companyLive = nil
+	u.companyCancel = nil
+	if serr != nil {
+		return serr
+	}
+	_ = runErr
+	return nil
+}
