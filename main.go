@@ -87,6 +87,10 @@ func main() {
 		fmt.Printf("nexuscode %s (%s/%s, %s)\n", app.Version, runtime.GOOS, runtime.GOARCH, runtime.Version())
 	case "?", "help", "--help", "-h":
 		printUsage()
+	case "-c", "--continue":
+		// continue the most recent session in the interactive TUI (the exit
+		// hint prints `nexuscode -c`); runTUI owns the -c/--continue flags
+		os.Exit(runTUI(args))
 	default:
 		// bare prompt without subcommand falls through to run (FR-13.1)
 		os.Exit(cmdRun(args, false))

@@ -229,8 +229,9 @@ func cmdRun(args []string, readOnly bool) int {
 	_ = session.HistoryAppend(root, sess.ID, "message", prompt)
 	ctx, cancel := interruptibleRun() // Ctrl+C stops the agent, not the process
 	final, err := eng.Run(ctx, prompt)
+	interrupted := ctx.Err() != nil // measure BEFORE cancel() — any later error would masquerade as an interruption
 	cancel()
-	if err != nil && ctx.Err() != nil {
+	if err != nil && interrupted {
 		if r.jsonOut || r.streamJSON {
 			b, _ := json.Marshal(map[string]any{"error": "interrupted", "session": sess.ID})
 			fmt.Println(string(b))
@@ -389,7 +390,6 @@ func cmdCompany(args []string) int {
 	maxParallel := fs.Int("max-parallel", 0, "concurrent working agents; 0 = unlimited")
 	allowProviders := fs.String("allow-provider", "", "comma list: providers employees may use")
 	allowModels := fs.String("allow-model", "", "comma list: models employees may use")
-	rootAgent := fs.String("agent", "director", "root persona (director | manager | …)")
 	maxDepth := fs.Int("max-depth", 0, "delegation depth cap; 0 = unlimited")
 	maxAgents := fs.Int("max-agents", 0, "total agent cap (default 64)")
 	autoYes := fs.Bool("yes", false, "auto-approve permission asks (headless)")
@@ -434,9 +434,13 @@ func cmdCompany(args []string) int {
 			models = append(models, strings.TrimSpace(m))
 		}
 	}
+	rootPersona := r.agent
+	if strings.TrimSpace(rootPersona) == "" {
+		rootPersona = "director"
+	}
 	comp := engine.NewCompany(eng.OptionsCopy(), engine.CompanyOpts{
 		Task:             task,
-		RootAgent:        *rootAgent,
+		RootAgent:        rootPersona,
 		MaxParallel:      *maxParallel,
 		AllowedProviders: providers,
 		AllowedModels:    models,
@@ -445,7 +449,7 @@ func cmdCompany(args []string) int {
 		AutoApprove:      *autoYes || r.autoYes,
 	})
 	fmt.Printf("company starting — root %s · max parallel %s · providers %s · models %s\n",
-		*rootAgent, parallelLabel(*maxParallel), listOrAny(providers), listOrAny(models))
+		rootPersona, parallelLabel(*maxParallel), listOrAny(providers), listOrAny(models))
 	final, err := comp.Run(ctxOrBackground())
 	st := comp.State()
 	fmt.Println()

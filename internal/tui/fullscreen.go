@@ -385,12 +385,15 @@ func (s *fsState) render() {
 		prompt = p.warn("menu > ")
 	}
 	inputRow := prompt + string(s.input)
-	if len([]rune(inputRow)) > usable-1 {
+	inputW := visibleLen(inputRow)
+	if inputW > usable-1 {
 		inputRow = truncVisible(inputRow, usable-1)
+		inputW = visibleLen(inputRow)
 	}
 	b.WriteString2("\x1b[K", inputRow)
-	if hint := p.dim("Tab completes /commands and args · @ files · Ctrl+T company tabs · ↑/↓ history"); usable-len([]rune(inputRow)) > 40 {
-		b.WriteString2(strings.Repeat(" ", usable-len([]rune(inputRow))-len([]rune("Tab completes /commands and args · @ files · Ctrl+T company tabs · ↑/↓ history"))-1), hint)
+	hintText := "Tab completes /commands and args · @ files · Ctrl+T company tabs · ↑/↓ history"
+	if hint := p.dim(hintText); usable-inputW > visibleLen(hintText)+2 {
+		b.WriteString2(strings.Repeat(" ", usable-inputW-visibleLen(hintText)-1), hint)
 	}
 	if s.focus == focusInput && !s.menuOpen {
 		b.WriteString2("\x1b[?25h")
@@ -401,19 +404,15 @@ func (s *fsState) render() {
 // fitLeftRight joins a left and a right fragment into one row of exactly w
 // visible cells (both truncated as plain text before any styling).
 func fitLeftRight(left, right string, w int) string {
-	l := []rune(left)
-	r := []rune(right)
-	if len(l)+len(r) > w {
-		if len(l) > w {
-			l = []rune(truncVisible(left, w))
-		}
-		r = nil
-		if len(l)+len(r) > w {
-			return string(l[:w])
-		}
+	lw, rw := visibleLen(left), visibleLen(right)
+	if lw+rw <= w {
+		return left + strings.Repeat(" ", w-lw-rw) + right
 	}
-	mid := w - len(l) - len(r)
-	return left + strings.Repeat(" ", mid) + right
+	// the pair does not fit: drop the right side, truncate the left
+	if lw <= w {
+		return left
+	}
+	return truncVisible(left, w)
 }
 
 // styleLogLine colors one chat row by its kind. Applied per cell after the
@@ -1368,16 +1367,7 @@ func (s *fsState) menuActivate() {
 
 // --- text helpers -----------------------------------------------------------
 
-func truncVisible(s string, w int) string {
-	if w <= 0 {
-		return ""
-	}
-	r := []rune(s)
-	if len(r) <= w {
-		return s
-	}
-	return string(r[:maxInt(w-1, 0)]) + "…"
-}
+// truncVisible lives in width.go — ANSI-aware since v1.8.1.
 
 // sideCell returns sidebar row r truncated AND padded to exactly w cells so
 // the box border always lands on the same column.
@@ -1389,13 +1379,13 @@ func sideCell(lines []string, r, w int) string {
 	if r < len(lines) {
 		c = lines[r]
 	}
-	runes := []rune(c)
-	if len(runes) > w {
+	vw := visibleLen(c)
+	if vw > w {
 		c = truncVisible(c, w)
-		runes = []rune(c)
+		vw = visibleLen(c)
 	}
-	if len(runes) < w {
-		c += strings.Repeat(" ", w-len(runes))
+	if vw < w {
+		c += strings.Repeat(" ", w-vw)
 	}
 	return c
 }
@@ -1410,13 +1400,13 @@ func chatCellStyled(lines []string, r, w int, p palette) string {
 		return ""
 	}
 	c := lines[r]
-	runes := []rune(c)
-	if len(runes) > w {
+	vw := visibleLen(c)
+	if vw > w {
 		c = truncVisible(c, w)
-		runes = []rune(c)
+		vw = visibleLen(c)
 	}
-	if len(runes) < w {
-		c += strings.Repeat(" ", w-len(runes))
+	if vw < w {
+		c += strings.Repeat(" ", w-vw)
 	}
 	return styleLogLine(c, p)
 }
@@ -1573,7 +1563,7 @@ func (s *fsState) companyLines(w, rows int) []string {
 			} else if n.Status == "failed" {
 				line = p.err(line)
 			}
-			lines = append(lines, strings.Split(wrap(truncVisible(line, w), w), "\n")...)
+			lines = append(lines, strings.Split(wrapVisible(truncVisible(line, w), w), "\n")...)
 			for _, kid := range s.companyChildren(id) {
 				walk(kid, depth+1)
 			}
@@ -1606,7 +1596,7 @@ func (s *fsState) companyLines(w, rows int) []string {
 			if strings.TrimSpace(text) == "" {
 				continue
 			}
-			lines = append(lines, strings.Split(wrap(strings.TrimSpace(text), w), "\n")...)
+			lines = append(lines, strings.Split(wrapVisible(strings.TrimSpace(text), w), "\n")...)
 		case "tool":
 			one := strings.SplitN(strings.TrimPrefix(m.Content, "TOOL RESULTS for "), ":", 2)
 			lines = append(lines, p.dim("→ "+strings.TrimSpace(one[0])))

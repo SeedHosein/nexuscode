@@ -709,7 +709,7 @@ func (cv *companyView) graphLines(w, rows int) []string {
 	p := cv.pal
 	var lines []string
 	for _, l := range cv.log {
-		lines = append(lines, strings.Split(wrap(p.dim(truncVisible(l, w)), w), "\n")...)
+		lines = append(lines, strings.Split(wrapVisible(p.dim(truncVisible(l, w)), w), "\n")...)
 	}
 	lines = append(lines, "")
 	for i, r := range cv.graphRows {
@@ -738,7 +738,7 @@ func (cv *companyView) graphLines(w, rows int) []string {
 				line = p.warn(line)
 			}
 		}
-		lines = append(lines, strings.Split(wrap(truncVisible(line, w), w), "\n")...)
+		lines = append(lines, strings.Split(wrapVisible(truncVisible(line, w), w), "\n")...)
 	}
 	lines = append(lines, "", p.dim(glyphs.bullet+"Enter opens the agent's chat; chats stack up as tabs (v = side-by-side)."))
 	if len(lines) > rows {
@@ -783,7 +783,7 @@ func (cv *companyView) chatLinesFor(id string, w, rows, scroll int) []string {
 	// scroll offset: 0 = pinned to the newest rows
 	wrapped := []string{}
 	for _, l := range lines {
-		wrapped = append(wrapped, strings.Split(wrap(l, w), "\n")...)
+		wrapped = append(wrapped, strings.Split(wrapVisible(l, w), "\n")...)
 	}
 	if scroll > 0 && len(wrapped) > rows {
 		off := scroll
@@ -819,7 +819,7 @@ func (cv *companyView) sidebarLines(w, rows int) []string {
 			row = p.warn(row)
 		}
 		lines = append(lines, row)
-		for _, seg := range strings.Split(wrap(pr.Target, w-4), "\n") {
+		for _, seg := range strings.Split(wrapVisible(pr.Target, w-4), "\n") {
 			lines = append(lines, "   "+seg)
 		}
 		if i == cv.sideSel && cv.focus == 2 {
@@ -862,7 +862,7 @@ func companyCell(lines []string, r, w int) string {
 	if r < len(lines) {
 		l = lines[r]
 	}
-	lw := utf8.RuneCountInString(l)
+	lw := visibleLen(l)
 	if lw > w {
 		return truncVisible(l, w)
 	}
