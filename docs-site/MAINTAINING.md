@@ -1,6 +1,6 @@
 # Documentation maintenance
 
-Current documentation target: **v1.8.2** (development maintenance update). Historical changelog and requirement-introduction versions are not current-version stamps.
+Current documentation target: **v1.8.3** (development maintenance update). Historical changelog and requirement-introduction versions are not current-version stamps.
 
 From the repository root:
 

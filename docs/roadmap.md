@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current development version: **v1.8.2**. See [changelog](changelog.md) for the maintenance update.
+Current development version: **v1.8.3**. See [changelog](changelog.md) for the maintenance update.
 
 ## Shipped since v1.6
 

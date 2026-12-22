@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent
-VERSION = '1.8.2'
+VERSION = '1.8.3'
 
 class Page(HTMLParser):
     def __init__(self, text):

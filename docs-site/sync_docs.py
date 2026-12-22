@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-VERSION = '1.8.2'
+VERSION = '1.8.3'
 overview = ROOT / 'docs/index.html'
 source = overview.read_text()
 panel = re.search(r'<div id="tn-panel".*?(?=<div class="relative)', source)

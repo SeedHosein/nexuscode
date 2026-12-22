@@ -1,12 +1,12 @@
 # Changelog
 
-## v1.8.2 (unreleased maintenance update)
+## v1.8.3 (unreleased maintenance update)
 
 - Make headless company permission asks fail closed by default; `--yes`/`-y` approves asks only. Deterministic command/engine regressions verify explicit-deny and read-only preservation; live mode refusals alone do not exercise engine denial.
 - Seed orchestration workers' user prompts in their session transcripts before entering the subengine loop. Real OmniRoute team/orchestrate reruns completed tiny tasks with reviewer approval after the original prompt-delivery failures.
 - Resolve persona mode before applying read-only policy, closing the orchestrator/planner write-policy gap; use resolved persona mode/provider/model in session and JSON metadata. Deterministic tests cover all eleven persona modes/write guards and custom routing metadata.
-- Keep first-run tips and legacy-session migration notices on stderr so upgrades preserve pristine `--json` stdout; regression tests cover both legacy session layouts. Emit structured `team --json` output (`session`, `result`, `tokens`). CLI fixes passed build/full tests and focused race checks; a post-fix live CLI rerun is not yet recorded here.
-- Record December 22 real OmniRoute (`omniroute-free`) QA: 5/5 mode tasks, 11/11 standalone agent tasks and 16/16 company history checks passed. The duplicate company hire was rejected at the agent cap; read-only modes voluntarily refused edits. See [verification scope and limitations](qa-1.8.2.md); these constrained runs are not exhaustive assurance.
+- Keep first-run tips and legacy-session migration notices on stderr so upgrades preserve pristine `--json` stdout; regression tests cover both legacy session layouts. Emit structured `team --json` output (`session`, `result`, `tokens`). CLI fixes passed build/full tests and focused race checks, with a post-fix live CLI rerun confirming pristine JSON and effective persona mode.
+- Record December 22 real OmniRoute (`omniroute-free`) QA: 5/5 mode tasks, 11/11 standalone agent tasks and 16/16 company history checks passed. The duplicate company hire was rejected at the agent cap; read-only modes voluntarily refused edits. See [verification scope and limitations](qa-1.8.3.md); these constrained runs are not exhaustive assurance.
 - Handle headless company SIGINT by cancelling, saving stopped state, printing the history ID and exiting with status 130.
 - Open the latest saved history with `/tui company`; render full user/assistant company transcripts while hiding system prompts and raw tool spans.
 - Automatically load the newest saved company in fullscreen; Ctrl+T cycles main chat, graph and agent chats. Fullscreen tool/user summaries remain abbreviated.
