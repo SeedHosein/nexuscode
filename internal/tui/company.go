@@ -762,7 +762,42 @@ func (cv *companyView) chatLinesFor(id string, w, rows, scroll int) []string {
 	}
 	head := fmt.Sprintf("%s %s — %s [%s/%s]", companyIcon[n.Status], n.Name, n.Agent, n.Provider, n.Model)
 	lines = append(lines, p.accent(p.bold(head)))
-	lines = append(lines, p.dim("▼ brief: "+oneLine(n.Instruction)))
+	// History uses the persisted conversation, not the ephemeral live feed.
+	// Keep brief/report fallbacks for older or partially saved runs, but do
+	// not repeat them when they are already present in the transcript.
+	history := cv.live == nil && len(n.Messages) > 0
+	briefShown, reportShown := false, false
+	if history {
+		for _, m := range n.Messages {
+			if m.Role == "user" && strings.TrimSpace(m.Content) == strings.TrimSpace(n.Instruction) {
+				briefShown = true
+			}
+			if m.Role == "assistant" && strings.TrimSpace(toolSpanRe.ReplaceAllString(m.Content, "")) == strings.TrimSpace(n.Summary) {
+				reportShown = true
+			}
+		}
+	}
+	if !briefShown {
+		lines = append(lines, p.dim("▼ brief: "+oneLine(n.Instruction)))
+	}
+	if history {
+		for _, m := range n.Messages {
+			text := m.Content
+			switch m.Role {
+			case "user":
+				text = p.warn("▼ " + text)
+			case "assistant":
+				text = strings.TrimSpace(toolSpanRe.ReplaceAllString(text, ""))
+			case "tool":
+				text = p.dim("→ " + text)
+			default:
+				continue // system prompts are not chat rows
+			}
+			if strings.TrimSpace(text) != "" {
+				lines = append(lines, strings.Split(text, "\n")...)
+			}
+		}
+	}
 	if cv.live != nil && len(cv.chatFeed[id]) > 0 {
 		for _, l := range cv.chatFeed[id] {
 			switch l.Kind {
@@ -777,7 +812,7 @@ func (cv *companyView) chatLinesFor(id string, w, rows, scroll int) []string {
 			}
 		}
 	}
-	if n.Summary != "" {
+	if n.Summary != "" && !reportShown {
 		lines = append(lines, p.ok("✓ report: "+oneLine(n.Summary)))
 	}
 	// scroll offset: 0 = pinned to the newest rows

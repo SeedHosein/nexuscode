@@ -17,13 +17,15 @@ company mode differs from the orchestrator.
   a builder hires a reviewer — until the work is fully divided
   (`--max-depth` and `--max-agents` are optional safety caps).
 - **Per-employee routing.** `hire` requires the hiring agent to pick, per
-  employee: a persona (`agent`), a `provider` and a `model`. The fallback
-  chain is: explicit hire choice → the persona's own defaults → the parent's
-  routing. Planner/architect-style work can go to a read-only persona on a
-  strong model while mechanical work goes to a coder persona on a fast one.
+  employee: a persona (`agent`), a `provider` and a `model`. All three must
+  be non-empty; omitted routing is rejected rather than inherited from the
+  persona or parent. Planner/architect-style work can go to a read-only
+  persona on a strong model while mechanical work goes to a coder persona
+  on a fast one.
 - **User filters.** The user can restrict what employees may use:
-  `--allow-provider p1,p2` and `--allow-model m1,m2` (or `/company` from the
-  REPL — the filter travels in `CompanyOpts.AllowedProviders/AllowedModels`).
+  CLI flags `--allow-provider p1,p2` and `--allow-model m1,m2`. These apply
+  to employees, not the root. The REPL `/company` command accepts a task or
+  history action only; it does not parse these flags.
   A hire request naming a provider or model outside the filter is rejected
   with the allowed list in the error text, so the agent reroutes itself.
 - **Supervision.** `hire` blocks until the employee's whole subtree finishes
@@ -35,8 +37,8 @@ company mode differs from the orchestrator.
 - **Denial escalation.** When the user denies a permission request, three
   things happen: the employee's tool call returns "denied by the user"; the
   parent is notified with what the employee has done so far and what it
-  wanted to run; and the parent's guidance is queued into the employee's chat
-  before it resumes, so the employee continues another way. The parent reacts
+  wanted to run; and the parent can queue guidance into the employee's chat
+  before it resumes (the guidance wait times out after 60 seconds). The parent reacts
   while it waits for its team — waiting parents are not counted as running.
 
 ## 2. Parallel capacity (the slot limiter)
@@ -59,13 +61,15 @@ employees can use the capacity.
 
 ## 3. Surfaces
 
-- **Company surface** (`/company "task"` from the REPL, `/tui company`,
-  or `/company` from fullscreen — the surface replaces the current one):
+- **Company surface** (`/company "task"` from the REPL or fullscreen;
+  `/company` with no task opens the newest saved run read-only):
   an alternate-screen UI with
   - a **graph tab** (permanent, not closable) showing the whole org tree with
     live status icons, routing and token counts — Enter/click opens any agent;
-  - **chat tabs** — one per agent; `Tab`/number keys cycle, `Esc` closes,
-    `v` shows two chats **side-by-side**, the mouse wheel scrolls;
+  - **chat tabs** — Enter opens the selected agent; `Tab` cycles open tabs
+    (switches pane focus when split), `1`–`9` select a tab, and Backspace
+    closes the active chat. `v` toggles **side-by-side** panes; `Esc` exits
+    split view or hides the sidebar, not the chat. The mouse wheel scrolls;
   - a **permission sidebar** on the right (Ctrl+P) listing every pending ask
     with the agent, the operation and the target — navigate with ↑/↓ or a
     click, decide with Enter/`a` (approve), `l` (always, for this run) or
@@ -73,22 +77,33 @@ employees can use the capacity.
   - a status bar with running/waiting/done counts.
 - **Classic REPL**: `/company "task"` opens the surface; afterwards the tree
   and the final report are printed into the transcript. `/company list` lists
-  saved runs; `/company open [id]` re-opens one (read-only).
-- **Fullscreen**: the same company rides along as tabs over the chat panel —
-  `chat / graph / agent…` (Ctrl+T cycles, mouse click selects, Enter opens a
-  graph node).
-- **Headless / web / GUI**: `nexuscode company "task"` runs the same engine
-  without a TTY (phase events on stdout, `--yes` auto-approves). The web/GUI
-  surfaces read the same engine events and the persisted state file, so any
-  dashboard can render the graph.
+  saved runs; `/company open [id]` re-opens one (read-only). `/tui company`
+  opens the latest saved history instead of an empty company surface.
+- **Fullscreen**: `/company "task"` leaves fullscreen and opens the separate
+  company surface. Fullscreen automatically loads the newest saved company;
+  Ctrl+T cycles the main chat, company graph and agent chats. Tool/user
+  summaries in fullscreen remain abbreviated.
+- **Headless CLI**: `nexuscode company [flags] "task"` runs without a TTY
+  and prints phase events, the tree and the final report. Put flags before
+  the task. Permission asks fail closed by default; `--yes`/`-y` explicitly
+  approves asks only. It is not a request to bypass explicit deny rules or
+  read-only modes. Engine preservation of these restrictions is the intended
+  safety contract; its latest regression work is still awaiting verification.
+  The task-first mint-styled web/GUI dashboard has a main run panel, sidebar
+  and collapsible health details, but no company launcher, graph or permission
+  sidebar.
 
 ## 4. History
 
 Every run persists to `.nexuscode/company/<id>.json`: the task, the user
 filters, the full node graph (persona, provider, model, status, tokens) and
 each agent's complete transcript including briefs, guidance and reports.
-It stays browsable after the run ends — `/company open` (newest) or
-`/company open <id>`, in the company surface or in fullscreen's tabs.
+The graph, briefs and report summaries stay browsable after the run ends via
+`/company open` (newest) or `/company open <id>` in the company surface.
+The dedicated company history surface renders the saved user/assistant
+message stream, not just briefs and final reports. System prompts and raw
+tool spans are hidden; the complete underlying transcript remains in JSON.
+Fullscreen agent chats still abbreviate tool/user summaries.
 
 ## 5. Company vs orchestrator — when to use which
 
@@ -119,8 +134,12 @@ organise, staff and supervise the work themselves while you steer.
 
 ## 7. Safety caps
 
-`--max-agents` (default 64) bounds the org size; `--max-depth` bounds the
-delegation chain; `--max-parallel` bounds concurrency; the two-stage Ctrl+C
-stops the whole company and keeps every partial report. Denials always reach
-the parent — an employee whose permissions are refused cannot silently retry
-the same operation forever: the parent must reroute it.
+`--max-agents` (default 64, including the root) bounds the org size;
+`--max-depth` bounds the
+delegation chain (root depth is 0; `--max-depth 1` allows direct employees
+only); `--max-parallel` bounds concurrency. In the company surface, Ctrl+C
+stops the active run and a subsequent Ctrl+C exits; `q` leaves the surface
+and stops an active run. In the headless CLI, SIGINT cancels the run,
+saves stopped state, prints the saved history ID and exits with status 130.
+Permission-ask denials notify the parent, but escalation guidance
+can time out; it is not a guarantee against repeated model requests.

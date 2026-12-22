@@ -1492,6 +1492,8 @@ func (s *fsState) companyInit() {
 	s.coScroll = map[string]int{}
 	if s.ui.companyLive != nil {
 		s.coLive = s.ui.companyLive
+	} else if st, err := engine.LoadCompany(s.ui.a.Root, ""); err == nil {
+		s.coState = st
 	}
 	s.companyRefresh()
 	if s.coState == nil {

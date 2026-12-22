@@ -480,6 +480,7 @@ func (u *UI) slash(rest string) int {
 			return actionFullscreen
 		}
 		if strings.Contains(args, "company") {
+			u.companyTask = "open"
 			return actionCompany
 		}
 		fmt.Println("usage: /tui fullscreen | /tui company")

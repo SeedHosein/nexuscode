@@ -59,6 +59,9 @@ func (c *Company) Run(ctx context.Context) (string, error) {
 	c.save()
 
 	final, err := c.runNode(ctx, root)
+	// A terminal node status makes its report available before its final
+	// save/events finish. Join employees before publishing company completion.
+	c.workers.Wait()
 	c.mu.Lock()
 	c.st.Done = true
 	c.st.Final = final
@@ -214,7 +217,13 @@ func (c *Company) buildNodeEngine(node *CompanyNode, ag *agent.Agent) (*Engine, 
 	opts.Store = c.store
 	opts.Events = c.nodeEvents(node)
 	opts.Ask = c.askFor(node)
-	opts.Perms = permission.New(c.baseMode())
+	opts.Perms = permission.New("default")
+	if c.base.Perms != nil {
+		// Keep configured rules and guards, but isolate node callbacks and
+		// persona read-only changes from the base and sibling engines.
+		policy := *c.base.Perms
+		opts.Perms = &policy
+	}
 	opts.MaxSteps = nodeMaxSteps(agCopy, c.base.MaxSteps)
 	opts.Tools = c.registryFor(node)
 
@@ -240,14 +249,6 @@ func (c *Company) registryFor(node *CompanyNode) *tools.Registry {
 	reg.Register(&hireTool{c: c, node: node}, hireSchema())
 	reg.Register(&talkTool{c: c, node: node}, talkSchema())
 	return reg
-}
-
-// baseMode preserves the run's permission mode for node engines.
-func (c *Company) baseMode() string {
-	if c.base.Perms != nil {
-		return string(c.base.Perms.Mode)
-	}
-	return "default"
 }
 
 // nodeEvents routes engine events into the per-node chat view + global feed.

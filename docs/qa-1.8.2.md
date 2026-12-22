@@ -2,6 +2,19 @@
 
 Verified on Linux amd64, 2026-12-22, with Go 1.27.5 and Chromium 158. This is a development maintenance update; the latest published binary release remains v1.8.1 until a release is cut.
 
+## Verification scope
+
+The integrated follow-up was rebuilt and verified with uncached full tests,
+the full race suite, vet and documentation validation. Command subprocess regressions
+verify default-denied asks, explicit approval, read-only and configured deny
+preservation, and SIGINT persistence/exit 130. Engine regressions cover policy
+isolation, employee persona retention and joining workers before completion.
+Native-terminal company history/graph/transcript views were exercised. The redesigned
+dashboard passed 17 browser assertions using deterministic fixtures and responsive
+checks at 320/375/640/768/1024/1280 pixels. Fresh captures also used the rebuilt
+installed dashboard against the real local backend. No external-model inference
+is implied by these checks.
+
 ## Executed checks
 
 - `go build ./...`, `go test ./...`, `go test -race ./...`, `go vet ./...`, and `git diff --check`: passed after integrating the fixes.

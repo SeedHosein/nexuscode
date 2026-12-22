@@ -107,7 +107,8 @@ type CompanyState struct {
 // Company runs the hierarchy. Build one per run via NewCompany.
 type Company struct {
 	mu      sync.Mutex
-	saveMu  sync.Mutex // serialize snapshots and atomic replacement of the state file
+	workers sync.WaitGroup // employee lifetimes, including final saves and events
+	saveMu  sync.Mutex     // serialize snapshots and atomic replacement of the state file
 	opts    CompanyOpts
 	base    Options // template engine options (root workspace, registry, pricing…)
 	st      *CompanyState

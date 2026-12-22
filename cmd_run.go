@@ -410,7 +410,7 @@ func cmdCompany(args []string) int {
 		return fail(err)
 	}
 	_ = app.EnsureWorkspace(root, false)
-	r.autoYes = true
+	r.autoYes = r.autoYes || *autoYes
 	sess, _, err := a.NewSession(r.engineOpts(nil), r.sessionID, r.cont, r.noSess)
 	if err != nil {
 		return fail(err)
@@ -446,15 +446,28 @@ func cmdCompany(args []string) int {
 		AllowedModels:    models,
 		MaxDepth:         *maxDepth,
 		MaxAgents:        *maxAgents,
-		AutoApprove:      *autoYes || r.autoYes,
+		AutoApprove:      r.autoYes,
 	})
+	// Unlike the interactive company surface, headless runs have no permission
+	// sidebar. Resolve asks immediately with the same fail-closed callback as run.
+	ask := r.engineOpts(nil).Ask
+	comp.AskHook = func(_ *engine.CompanyNode, op, target string) bool {
+		return ask(op, target)
+	}
 	fmt.Printf("company starting — root %s · max parallel %s · providers %s · models %s\n",
 		rootPersona, parallelLabel(*maxParallel), listOrAny(providers), listOrAny(models))
-	final, err := comp.Run(ctxOrBackground())
+	ctx, cancel := interruptibleRun()
+	defer cancel()
+	final, err := comp.Run(ctx)
+	interrupted := ctx.Err() != nil
 	st := comp.State()
 	fmt.Println()
 	fmt.Println(engine.RenderTree(&st))
 	fmt.Println()
+	if interrupted {
+		fmt.Println("company interrupted — history saved:", st.ID)
+		return 130
+	}
 	if err != nil && st.Final == "" {
 		return fail(err)
 	}
@@ -477,5 +490,3 @@ func listOrAny(list []string) string {
 	}
 	return strings.Join(list, ",")
 }
-
-func ctxOrBackground() context.Context { return context.Background() }

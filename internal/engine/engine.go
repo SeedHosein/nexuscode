@@ -134,6 +134,7 @@ func New(opts Options) (*Engine, error) {
 		}
 	}
 	e.Model = opts.ModelName
+	e.opts = opts
 	e.opts.Perms.AskFn = opts.Ask
 	e.opts.Compaction.Normalize()
 	return e, nil
@@ -379,6 +380,9 @@ func (e *Engine) gatedExec(ctx context.Context, tool tools.Tool, args map[string
 	// orchestration paths scope (FR-7.4)
 	if len(e.pathsScope) > 0 && permission.IsWriteOp(op) && !underAnyScope(e.pathsScope, target) {
 		return fmt.Sprintf("[tool] DENIED: %s targets %q outside this subtask's assigned paths (%s)", op, target, strings.Join(e.pathsScope, ", ")), "denied"
+	}
+	if permission.IsWriteOp(op) && e.opts.Perms.ReadOnly {
+		return "[tool] DENIED: this run is read-only", "denied"
 	}
 	switch e.opts.Perms.Check(op, target) {
 	case permission.Deny:

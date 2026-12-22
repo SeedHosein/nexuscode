@@ -127,7 +127,7 @@ func (h *hireTool) Exec(ctx context.Context, args map[string]any, _ func(string)
 		return fmt.Sprintf("[hire] model %q is not allowed by the user; allowed: %s", mdl, allowed), nil
 	}
 	c.seq++
-	ag, agErr := c.base.Env.Agents.Get(agName)
+	ag, agOK := c.base.Env.Agents.Get(agName)
 	// employee routing fallback: agent defaults → parent's routing
 	node := &CompanyNode{
 		ID:          fmt.Sprintf("n%d", c.seq),
@@ -141,7 +141,7 @@ func (h *hireTool) Exec(ctx context.Context, args map[string]any, _ func(string)
 		Status:      nodePending,
 		StartedAt:   stamp(),
 	}
-	if agErr || ag == nil {
+	if !agOK || ag == nil {
 		node.Agent = "build"
 		node.Messages = []model.Message{{Role: "user", Content: "[company] unknown agent \"" + agName + "\" — running as build instead", Time: stamp()}}
 	}
@@ -152,7 +152,11 @@ func (h *hireTool) Exec(ctx context.Context, args map[string]any, _ func(string)
 	c.mu.Unlock()
 	c.emitNode(node, "phase", "company: "+h.node.Name+" hired "+node.Name+" ("+node.Agent+" on "+node.Provider+"/"+node.Model+")", nil)
 	c.save()
-	go c.runNode(c.ctx, node)
+	c.workers.Add(1)
+	go func() {
+		defer c.workers.Done()
+		_, _ = c.runNode(c.ctx, node)
+	}()
 	c.setNodeStatus(h.node, nodeWaiting) // waiting for employees ≠ running
 	defer c.setNodeStatus(h.node, nodeWorking)
 	return c.waitForEmployees(ctx, h.node, node.ID)

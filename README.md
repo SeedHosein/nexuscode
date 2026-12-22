@@ -2,11 +2,13 @@
 
 **nexuscode** is a portable, single-binary, plugin-extensible AI coding agent that runs in the terminal and behind headless protocol surfaces. One static Go binary embeds the engine, tools, registries and TUI; all model inference, MCP servers, LSP servers, plugin tools and browsers are external processes or endpoints the binary orchestrates. The core is dependency-free and plugin-agnostic: any optional capability lives inside a plugin and disappears when the plugin is removed.
 
-Current development version: **v1.8.2** (maintenance update; see the [changelog](docs/changelog.md)). Includes company mode, self-update, the official plugin store and the four UI surfaces. Requirement status, including partial and planned work, is tracked in [docs/reference-coverage.md](docs/reference-coverage.md).
+Current development version: **v1.8.2** (unreleased maintenance update; see the [changelog](docs/changelog.md)). Includes company mode, self-update, the official plugin store and the four UI surfaces. Requirement status, including partial and planned work, is tracked in [docs/reference-coverage.md](docs/reference-coverage.md).
+
+[Documentation](https://seedhosein.github.io/nexuscode/) · [Command reference](https://seedhosein.github.io/nexuscode/docs/cli/commands.html) · [Releases and downloads](https://github.com/SeedHosein/nexuscode/releases) · [MIT license](LICENSE)
 
 ## Install
 
-Installers check prerequisites first and fail with readable, actionable errors; on success the binary lands in a directory on your `PATH` and its SHA-256 checksum is verified against the release `SHA256SUMS`.
+Installers download published release binaries, not the unreleased development checkout. They check prerequisites and print installation/PATH guidance. Downloads are checked against the release `SHA256SUMS`; the POSIX installer currently warns and continues if the checksum file or a SHA-256 tool is unavailable. For a verified POSIX install, ensure `sha256sum` or `shasum` is available and confirm the installer reports `checksum verified`.
 
 ```sh
 # macOS / Linux / FreeBSD / OpenBSD
@@ -23,9 +25,9 @@ Optional UI surfaces install the binary first, then register the UI (`nexuscode 
 
 | Script | What it does |
 |---|---|
-| `install-web.sh` / `install-web.cmd` / `install-web.ps1` | base install + `installui web` → launch with `nexuscode web` |
-| `install-gui.sh` / `install-gui.cmd` / `install-gui.ps1` | base install + `installui gui` → launch with `nexuscode gui` |
-| `install-all.sh` / `install-all.cmd` / `install-all.ps1` | base install + both web and GUI |
+| [install-web.sh](install-web.sh) / [install-web.cmd](install-web.cmd) / [install-web.ps1](install-web.ps1) | base install + `installui web` → launch with `nexuscode web` |
+| [install-gui.sh](install-gui.sh) / [install-gui.cmd](install-gui.cmd) / [install-gui.ps1](install-gui.ps1) | base install + `installui gui` → launch with `nexuscode gui` |
+| [install-all.sh](install-all.sh) / [install-all.cmd](install-all.cmd) / [install-all.ps1](install-all.ps1) | base install + both web and GUI |
 
 Prerequisites: POSIX `sh` + `curl`/`wget` (macOS/Linux scripts); on Windows `install.cmd` is pure cmd.exe (`curl.exe` + `certutil.exe`, both built into Windows 10 1803+) and `install.ps1` is pure PowerShell — everything else is checked at runtime. Overrides: `NEXUSCODE_VERSION` (pin a tag), `NEXUSCODE_INSTALL_DIR` / `--dir` (default `~/.local/bin` on unix, `%LOCALAPPDATA%\Programs\nexuscode` on Windows), and `NEXUSCODE_REPO`. Build from source instead: `go build -trimpath -ldflags "-s -w" -o nexuscode .` (Go ≥ 1.27, no third-party modules). Every external command, slash command and per-UI shortcut is documented in the in-repo command guide (`docs-site/docs/cli/commands.html`, served live at https://seedhosein.github.io/nexuscode/docs/cli/commands.html).
 
@@ -45,7 +47,7 @@ nexuscode update --force    # reinstall the current version
 ## Highlights
 
 - **Agentic engine** (FR-1): provider-neutral `<tool>{…}</tool>` text protocol, JSON-Schema validated arguments, hook chain, token accounting, prompt-cache-stable system prompt (+ Anthropic `cache_control` with cache-hit usage), request budgets.
-- **Five modes + agents + skills** (FR-2/10): planner/agent/architect/coder/ask, 8 built-in agents, markdown-defined agents/skills/modes with shadowing, inheritance and `{{placeholder}}` skill args.
+- **Five modes + agents + skills** (FR-2/10): planner/agent/architect/coder/ask, 11 built-in agents, markdown-defined agents/skills/modes with shadowing, inheritance and `{{placeholder}}` skill args.
 - **Tool subsystem** (FR-3): bash, read/write/edit, gitignore-aware glob/grep/list, fetch, web_search, LSP bridge, todo_write, apply_patch (multi-file unified diff), memory, plugin/MCP bridges, `--attach` file attachments.
 - **Providers** (FR-4): openai, anthropic, gemini, openai/anthropic-compatible, offline mock — SSE streaming, retry/backoff, live model discovery, failover chains, proxy env support, key resolution env → `<NAME>_FILE` → credential store.
 - **Context management** (FR-5): auto-compaction with token-aware sizing against the model context window, hierarchical era digests, durable MEMORY.md, history capped at 60 messages, full transcript always on disk.
@@ -69,6 +71,21 @@ Two are built-in defaults; two are optional surfaces that install and uninstall 
 | 4 | **GUI** (native app window + desktop launcher) | `nexuscode installui gui` | `nexuscode gui` (Chromium-family `--app` frame, isolated profile) |
 
 `nexuscode ui` shows the status; `nexuscode uninstallui web|gui` removes assets, launchers and state markers — a self-contained UI leaves no trace. Installing the web UI writes an editable SPA copy to `.nexuscode/ui/web/index.html`; `serve` prefers it over the embedded page.
+
+The shared web/GUI dashboard has a task-first main run panel, mint styling, a sidebar and collapsible health details. It does not provide company visualization. Company history in the dedicated TUI renders full user/assistant transcripts while hiding system prompts and raw tool spans; fullscreen tool/user summaries remain abbreviated.
+
+The GUI app window requires a Chromium-family browser (Chrome, Edge or Chromium); without one it falls back to your default browser. Both web and GUI bind to `127.0.0.1` by default; `--no-browser` runs without opening a window.
+
+## Company mode
+
+Company mode builds a recursive team rather than a single orchestrated wave: a director hires employees, employees can hire their own teams, and parents supervise through `hire` and `talk`. Each employee can use a different persona, provider and model under user-defined filters.
+
+```sh
+# Headless company run: flags must precede the task
+nexuscode company --max-parallel 4 --max-agents 16 --max-depth 3 "implement the project plan"
+```
+
+In the interactive TUI, `/company "task"` opens the live org graph, per-agent chats and permission sidebar. `/company list` lists saved runs and `/company open [id]` browses history. `/tui company` opens the latest saved company read-only; fullscreen also loads the newest saved company and uses Ctrl+T to cycle chat/graph tabs. Runs persist under `.nexuscode/company/`. Use `--allow-provider` and `--allow-model` to constrain employee routing; `--max-parallel` defaults to unlimited and the default total-agent cap is 64. **Headless permission asks fail closed by default**; `--yes`/`-y` approves asks only, not explicit denies or read-only restrictions. Preserving those engine restrictions is the intended safety contract; the engine regression work is still awaiting verification. SIGINT stops the headless run, saves stopped state, prints the history ID and exits with status 130. See the [company guide](docs/company.md) for supervision, limits and the comparison with `orchestrate`.
 
 ## Quickstart
 
@@ -124,7 +141,7 @@ A minimal project config (`.nexuscode/config.json`):
 }
 ```
 
-See `examples/config.full.json` for every section (MCP servers, hooks, LSP, hubs, pricing, sandbox, …).
+See [examples/config.full.json](examples/config.full.json) for every section (MCP servers, hooks, LSP, hubs, pricing, sandbox, …).
 
 ## Workspace layout
 
@@ -138,7 +155,9 @@ See `examples/config.full.json` for every section (MCP servers, hooks, LSP, hubs
 ## Development
 
 ```bash
-go test ./internal/...        # package test suites
+go build ./...               # build all packages
+go test ./...                # CLI and package test suites
+go test -race ./...          # race checks (requires CGO and a C compiler)
 go vet ./... && gofmt -l .
 python3 docs-site/validate.py # offline docs links, navigation, versions
 ./nexuscode eval run evals    # golden-session regression harness
@@ -147,4 +166,8 @@ python3 docs-site/validate.py # offline docs links, navigation, versions
 
 Docs: [docs/architecture.md](docs/architecture.md) · [docs/roadmap.md](docs/roadmap.md) · [docs/reference-coverage.md](docs/reference-coverage.md)
 
-Module: `github.com/SeedHosein/nexuscode` — standard library only, CGO off, identical behavior across the 11 release targets.
+Module: `github.com/SeedHosein/nexuscode` — standard library only. Release binaries use `CGO_ENABLED=0`; the release workflow cross-compiles 11 OS/architecture targets. Browser, sandbox and desktop integration depend on the host platform.
+
+## License
+
+[MIT](LICENSE) — Copyright (c) 2026 SeedHosein. External providers, browsers, servers and other separately obtained components remain subject to their own terms and licenses.

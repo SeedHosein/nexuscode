@@ -14,9 +14,17 @@ func TestDashboardRunFeedbackContract(t *testing.T) {
 }
 
 func TestDashboardLoadingAndLayoutContract(t *testing.T) {
-	for _, want := range []string{"minmax(min(100%, 320px), 1fr)", "min-width:0", "overflow-wrap:anywhere", "Loading sessions", "Loading agents", "Loading skills", ".catch(error =>", "response.ok"} {
+	for _, want := range []string{"grid-template-areas", "minmax(0, 1fr)", "min-width:0", "overflow-wrap:anywhere", "Loading sessions", "Loading agents", "Loading skills", ".catch(error =>", "response.ok"} {
 		if !strings.Contains(WebIndex, want) {
 			t.Errorf("dashboard loading/layout missing %q", want)
+		}
+	}
+}
+
+func TestDashboardStatusAndEmptyStates(t *testing.T) {
+	for _, want := range []string{`<summary>View health JSON</summary>`, `id="health-summary"`, `id="connection"`, "No sessions yet", "No agents available", "No skills available", "dataset.state", "white-space:pre-wrap", `aria-labelledby="run-title"`} {
+		if !strings.Contains(WebIndex, want) {
+			t.Errorf("dashboard status/empty state missing %q", want)
 		}
 	}
 }
