@@ -358,7 +358,12 @@ func cmdTeam(args []string) int {
 	if err != nil {
 		return fail(err)
 	}
-	fmt.Println(out)
+	if r.jsonOut {
+		b, _ := json.MarshalIndent(map[string]any{"session": sess.ID, "result": out, "tokens": sess.Tokens}, "", "  ")
+		fmt.Println(string(b))
+	} else {
+		fmt.Println(out)
+	}
 	return 0
 }
 

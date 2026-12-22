@@ -71,7 +71,7 @@ func EnsureWorkspace(root string, interactive bool) error {
 				fmt.Println("added .nexuscode.hiden/ to .gitignore")
 			}
 		} else {
-			fmt.Println("tip: add `.nexuscode.hiden/` to .gitignore (machine-local state must not be committed)")
+			fmt.Fprintln(os.Stderr, "tip: add `.nexuscode.hiden/` to .gitignore (machine-local state must not be committed)")
 		}
 	}
 	if _, err := os.Stat(filepath.Join(proj, "config.json")); os.IsNotExist(err) {

@@ -305,7 +305,11 @@ func (a *App) NewEngine(o EngineOpts, sess *session.Session) (*engine.Engine, er
 		}
 		sess.Agent = o.Agent
 	}
-	sess.Mode = engine.ResolveMode(o.Mode, a.Root)
+	mode := o.Mode
+	if ag != nil && ag.Mode != "" {
+		mode = ag.Mode
+	}
+	sess.Mode = engine.ResolveMode(mode, a.Root)
 	sess.Provider = provider
 	sess.Model = modelName
 
@@ -339,7 +343,7 @@ func (a *App) NewEngine(o EngineOpts, sess *session.Session) (*engine.Engine, er
 	fallbacks := provCfg.FallbackProviders
 
 	// redaction layer (FR-3.9/8.6)
-	return engine.New(engine.Options{
+	eng, err := engine.New(engine.Options{
 		Root:          a.Root,
 		Reg:           a.Reg,
 		ProviderName:  provider,
@@ -367,6 +371,16 @@ func (a *App) NewEngine(o EngineOpts, sess *session.Session) (*engine.Engine, er
 		Telemetry:     a.Telemetry,
 		Ask:           o.Ask,
 	})
+	if err != nil {
+		return nil, err
+	}
+	// Persona routing is resolved by engine.New; report the effective run,
+	// not the config defaults used to create the session.
+	resolved := eng.OptionsCopy()
+	sess.Mode = eng.Mode
+	sess.Provider = resolved.ProviderName
+	sess.Model = resolved.ModelName
+	return eng, nil
 }
 
 func pickMaxSteps(flag, cfg int, ag *agent.Agent) int {

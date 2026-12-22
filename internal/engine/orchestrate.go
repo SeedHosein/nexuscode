@@ -315,10 +315,11 @@ func (e *Engine) runSubtask(ctx context.Context, task string, st subtaskPlan, oo
 	if sub.opts.MaxSteps <= 0 {
 		sub.opts.MaxSteps = 12
 	}
-	// fresh ephemeral transcript per subagent (isolated from the orchestrator)
+	// Fresh ephemeral transcript per subagent (isolated from the orchestrator).
+	// loop consumes Session.Messages; unlike Run, it does not append instruction.
 	ephemeral := *e.opts.Session
 	ephemeral.ID = e.opts.Session.ID + "-sub-" + st.Name
-	ephemeral.Messages = nil
+	ephemeral.Messages = []model.Message{{Role: "user", Content: instruction, Time: stamp()}}
 	ephemeral.Todos = nil
 	sub.opts.Session = &ephemeral
 	sub.opts.Store = e.opts.Store

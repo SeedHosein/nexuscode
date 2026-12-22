@@ -85,7 +85,7 @@ Company mode builds a recursive team rather than a single orchestrated wave: a d
 nexuscode company --max-parallel 4 --max-agents 16 --max-depth 3 "implement the project plan"
 ```
 
-In the interactive TUI, `/company "task"` opens the live org graph, per-agent chats and permission sidebar. `/company list` lists saved runs and `/company open [id]` browses history. `/tui company` opens the latest saved company read-only; fullscreen also loads the newest saved company and uses Ctrl+T to cycle chat/graph tabs. Runs persist under `.nexuscode/company/`. Use `--allow-provider` and `--allow-model` to constrain employee routing; `--max-parallel` defaults to unlimited and the default total-agent cap is 64. **Headless permission asks fail closed by default**; `--yes`/`-y` approves asks only, not explicit denies or read-only restrictions. Preserving those engine restrictions is the intended safety contract; the engine regression work is still awaiting verification. SIGINT stops the headless run, saves stopped state, prints the history ID and exits with status 130. See the [company guide](docs/company.md) for supervision, limits and the comparison with `orchestrate`.
+In the interactive TUI, `/company "task"` opens the live org graph, per-agent chats and permission sidebar. `/company list` lists saved runs and `/company open [id]` browses history. `/tui company` opens the latest saved company read-only; fullscreen also loads the newest saved company and uses Ctrl+T to cycle chat/graph tabs. Runs persist under `.nexuscode/company/`. Use `--allow-provider` and `--allow-model` to constrain employee routing; `--max-parallel` defaults to unlimited and the default total-agent cap is 64. **Headless permission asks fail closed by default**; `--yes`/`-y` approves asks only, not explicit denies or read-only restrictions. Deterministic command/engine regressions cover preservation of those restrictions; the live read-only mode checks observed voluntary refusals, not attempted writes denied by the engine. SIGINT stops the headless run, saves stopped state, prints the history ID and exits with status 130. See the [company guide](docs/company.md) for supervision, limits and the comparison with `orchestrate`.
 
 ## Quickstart
 
@@ -151,6 +151,18 @@ See [examples/config.full.json](examples/config.full.json) for every section (MC
 | `.nexuscode.hiden/` | machine-local: snapshots/, history/, scratch/ | no (gitignored) |
 | `~/.config/nexuscode/` | global agents/skills/plugins + config.json | — |
 | `~/.local/share/nexuscode/` | sessions store, index.json, credentials, telemetry | — |
+
+## Verification status
+
+The [v1.8.2 QA report](docs/qa-1.8.2.md) records December 22 live OmniRoute
+(`omniroute-free`) checks: 5/5 mode tasks, 11/11 standalone agent tasks, and
+16/16 company history checks passed. The company director attempted a duplicate
+hire, which the agent cap rejected. After fixing missing worker prompts, team
+and orchestrate reruns received reviewer approval. These were small constrained
+runs, not exhaustive assurance: read-only modes voluntarily refused edits, and
+JSON-output/persona-mode fixes have deterministic regression coverage but await
+a post-fix live CLI rerun. Development
+remains **v1.8.2 unreleased**; published downloads remain **v1.8.1**.
 
 ## Development
 
