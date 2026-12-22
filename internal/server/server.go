@@ -34,6 +34,7 @@ type Server struct {
 }
 
 type job struct {
+	request  runReq    // immutable request retained for execution
 	ID       string    `json:"id"`
 	Prompt   string    `json:"prompt"`
 	Status   string    `json:"status"` // queued|running|done|error
@@ -63,6 +64,10 @@ func New(a *app.App, port int, hostname string, cors, runner bool) *Server {
 }
 
 func (s *Server) routes() {
+	// Method-specific routes otherwise reject OPTIONS before guard can handle it.
+	if s.cors {
+		s.mux.HandleFunc("OPTIONS /", s.guard(func(http.ResponseWriter, *http.Request) {}))
+	}
 	s.mux.HandleFunc("GET /api/health", s.guard(s.handleHealth))
 	s.mux.HandleFunc("GET /api/sessions", s.guard(s.handleSessions))
 	s.mux.HandleFunc("GET /api/sessions/{id}", s.guard(s.handleSession))
@@ -84,7 +89,8 @@ func (s *Server) guard(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.cors {
 			w.Header().Set("Access-Control-Allow-Origin", "*")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Webhook-URL")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, POST, DELETE, OPTIONS")
 			if r.Method == http.MethodOptions {
 				w.WriteHeader(http.StatusNoContent)
 				return
@@ -306,17 +312,27 @@ func (s *Server) handleJobCreate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "prompt is required", 400)
 		return
 	}
-	j := &job{ID: fmt.Sprintf("job-%d", time.Now().UnixNano()), Prompt: req.Prompt, Status: "queued", Webhook: r.Header.Get("X-Webhook-URL")}
+	j := &job{request: req, ID: "job-" + session.NewID(), Prompt: req.Prompt, Status: "queued", Webhook: r.Header.Get("X-Webhook-URL")}
 	s.jobsMu.Lock()
 	s.jobs[j.ID] = j
+	accepted := *j
 	s.jobsMu.Unlock()
 	go s.runJob(j)
-	writeJSON(w, 202, j)
+	writeJSON(w, 202, accepted)
 }
 
+// runnerLifecycleMu protects durable session read/modify/write transactions,
+// including engine-internal saves, across runner jobs and Server instances.
+var runnerLifecycleMu sync.Mutex
+
 func (s *Server) runJob(j *job) {
+	runnerLifecycleMu.Lock()
+	defer runnerLifecycleMu.Unlock()
+
+	s.jobsMu.Lock()
 	j.Status = "running"
 	j.Started = time.Now()
+	s.jobsMu.Unlock()
 	// workspace isolation: one linked worktree per job when git is present
 	root := s.app.Root
 	if out, err := exec.Command("git", "-C", root, "rev-parse", "--git-dir").CombinedOutput(); err == nil {
@@ -334,25 +350,55 @@ func (s *Server) runJob(j *job) {
 }
 
 func (s *Server) executeJob(j *job, a *app.App) {
-	sess := a.Store.Create(a.Root, "", "", a.Cfg.Provider, a.Cfg.Model)
-	eng, err := a.NewEngine(app.EngineOpts{}, sess)
-	if err != nil {
-		j.Status = "error"
-		j.Result = err.Error()
-	} else {
-		final, err := eng.Run(context.Background(), j.Prompt)
-		if err != nil {
-			j.Status = "error"
-			j.Result = err.Error()
-		} else {
-			j.Status = "done"
-			j.Result = final
+	req := j.request
+	opts := app.EngineOpts{
+		Mode: req.Mode, Agent: req.Agent, Provider: req.Provider, Model: req.Model,
+		Permission: req.Permission, MaxSteps: req.MaxSteps,
+		AppendSystem: req.AppendSystem, ReplaceSystem: req.ReplaceSystem,
+		JSONSchema: req.JSONSchema,
+	}
+	// Continue belongs to the original project, never the temporary worktree.
+	// Resolve there first, then use the stable ID in the execution app. An
+	// explicit session retains precedence over continue, as in NewSession.
+	var err error
+	if req.Continue && req.Session == "" {
+		var original *session.Session
+		original, _, err = s.app.NewSession(opts, "", true, false)
+		if err == nil {
+			req.Session = original.ID
 		}
 	}
-	j.Finished = time.Now()
-	if j.Webhook != "" {
-		payload, _ := json.Marshal(j)
-		req, _ := http.NewRequest(http.MethodPost, j.Webhook, strings.NewReader(string(payload)))
+	var sess *session.Session
+	var store *session.Store
+	if err == nil {
+		sess, store, err = a.NewSession(opts, req.Session, false, false)
+	}
+	status, result := "error", ""
+	if err == nil {
+		var eng *engine.Engine
+		eng, err = a.NewEngine(opts, sess)
+		if err == nil {
+			result, err = eng.Run(context.Background(), j.Prompt)
+			if err == nil {
+				err = store.Save(sess)
+			}
+		}
+	}
+	if err != nil {
+		result = err.Error()
+	} else {
+		status = "done"
+	}
+	s.jobsMu.Lock()
+	j.Status, j.Result, j.Finished = status, result, time.Now()
+	completed := *j
+	s.jobsMu.Unlock()
+	if completed.Webhook != "" {
+		payload, _ := json.Marshal(completed)
+		req, err := http.NewRequest(http.MethodPost, completed.Webhook, strings.NewReader(string(payload)))
+		if err != nil {
+			return
+		}
 		req.Header.Set("Content-Type", "application/json")
 		client := &http.Client{Timeout: 10 * time.Second}
 		if resp, err := client.Do(req); err == nil {
@@ -363,11 +409,11 @@ func (s *Server) executeJob(j *job, a *app.App) {
 
 func (s *Server) handleJobList(w http.ResponseWriter, _ *http.Request) {
 	s.jobsMu.Lock()
-	defer s.jobsMu.Unlock()
-	var out []*job
+	var out []job
 	for _, j := range s.jobs {
-		out = append(out, j)
+		out = append(out, *j)
 	}
+	s.jobsMu.Unlock()
 	writeJSON(w, 200, out)
 }
 

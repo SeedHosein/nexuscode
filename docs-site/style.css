@@ -186,3 +186,11 @@ footer.site a:hover { text-decoration: none; color: #d4d4d8; }
 .border-emerald-500 { border-color: #10b981; }
 /* command builder: options not relevant to the selected command */
 .b-na { opacity: 0.35; cursor: not-allowed; }
+/* Keep spec/testing headers readable without expanding the mobile viewport. */
+@media (max-width: 767px) {
+  header > div { height: auto !important; min-height: 3.5rem; flex-wrap: wrap; padding-top: .5rem; padding-bottom: .5rem; }
+  header nav { flex-wrap: wrap; min-width: 0; gap: .25rem; }
+  header nav a { padding: .25rem .5rem; }
+  main { min-width: 0; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
+}

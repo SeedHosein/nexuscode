@@ -26,6 +26,9 @@ jobs:
       # the docs site is static (docs-site/), no build step required;
       # enablement:true creates the Pages site on first run (admin-free fix
       # for "Get Pages site failed ... Not Found")
+      - name: Validate documentation links and version synchronization
+        run: python3 docs-site/validate.py
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:

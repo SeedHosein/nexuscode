@@ -1,5 +1,12 @@
 # nexuscode roadmap
 
+Current development version: **v1.8.2**. See [changelog](changelog.md) for the maintenance update.
+
+## Shipped since v1.6
+
+- v1.7: verified self-update, UI/plugin refresh, interrupt handling and official plugin store.
+- v1.8: recursive company-mode orchestration and company UI; session reopening and terminal-width fixes.
+
 ## Shipped through v1.5 (implemented in this tree)
 
 v1.0 — engine loop, tool protocol, five modes, providers with SSE, sessions, permission engine, six builtin agents, MCP stdio, orchestration pipeline, TUI/REPL, apply-worthy CLI set.
@@ -50,7 +57,7 @@ v1.5 — executable plugin tools over JSON-stdio with lazy builds and collision-
 | Plugins | FR-12.8 ed25519 signing + version pinning | implemented |
 | Plugins | FR-12.9 hub curation (categories/verified) | implemented |
 
-## Beyond v1.6
+## Remaining work
 
 - FR-3.8 native multimodal content blocks (provider-shaped image parts).
 - FR-5.7 local semantic index with cached embeddings (`.nexuscode.hiden/index/`).

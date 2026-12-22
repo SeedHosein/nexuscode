@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/SeedHosein/nexuscode/internal/model"
@@ -68,12 +69,12 @@ func dataRoot() string {
 
 func (s *Store) path(id string) string { return filepath.Join(s.Dir, id+".json") }
 
-var idCounter int64
+var idCounter atomic.Uint64
 
-// NewID mints a sortable session id.
+// NewID mints a sortable session id. The process-wide sequence never wraps at
+// 10,000, so bursts of concurrent requests cannot reuse an ID in one second.
 func NewID() string {
-	idCounter++
-	return fmt.Sprintf("s%s-%04d", time.Now().UTC().Format("20060102-150405"), idCounter%10000)
+	return fmt.Sprintf("s%s-%04d", time.Now().UTC().Format("20060102-150405"), idCounter.Add(1))
 }
 
 // Create starts a session; name is derived later from the first prompt.

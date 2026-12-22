@@ -2,7 +2,7 @@
 
 **nexuscode** is a portable, single-binary, plugin-extensible AI coding agent that runs in the terminal and behind headless protocol surfaces. One static Go binary embeds the engine, tools, registries and TUI; all model inference, MCP servers, LSP servers, plugin tools and browsers are external processes or endpoints the binary orchestrates. The core is dependency-free and plugin-agnostic: any optional capability lives inside a plugin and disappears when the plugin is removed.
 
-This tree implements the full specification through **v1.7.3**: every shipped subsystem (v1.0 → v1.6), the v1.7 additions — self-update with SHA256 verification that also refreshes installed UI assets and hub plugins, two-stage Ctrl+C with process-group-safe agent interrupts, an expanded in-app help — plus the v1.7.3 additions: the official plugin store is served straight from this GitHub repository when no local hub exists, and the flagship `agent-browser` plugin ships in the store (see `docs/reference-coverage.md` for the requirement-by-requirement status).
+Current development version: **v1.8.2** (maintenance update; see the [changelog](docs/changelog.md)). Includes company mode, self-update, the official plugin store and the four UI surfaces. Requirement status, including partial and planned work, is tracked in [docs/reference-coverage.md](docs/reference-coverage.md).
 
 ## Install
 
@@ -23,13 +23,11 @@ Optional UI surfaces install the binary first, then register the UI (`nexuscode 
 
 | Script | What it does |
 |---|---|
-| Script | What it does |
-|---|---|
 | `install-web.sh` / `install-web.cmd` / `install-web.ps1` | base install + `installui web` → launch with `nexuscode web` |
 | `install-gui.sh` / `install-gui.cmd` / `install-gui.ps1` | base install + `installui gui` → launch with `nexuscode gui` |
 | `install-all.sh` / `install-all.cmd` / `install-all.ps1` | base install + both web and GUI |
 
-Prerequisites: POSIX `sh` + `curl`/`wget` (macOS/Linux scripts); on Windows `install.cmd` is pure cmd.exe (`curl.exe` + `certutil.exe`, both built into Windows 10 1803+) and `install.ps1` is pure PowerShell — everything else is checked at runtime. Overrides: `NEXUSCODE_VERSION` (pin a tag), `NEXUSCODE_INSTALL_DIR` / `--dir` (default `~/.local/bin` on unix, `%LOCALAPPDATA%\Programs\nexuscode` on Windows), and `NEXUSCODE_REPO`. Build from source instead: `go build -trimpath -ldflags "-s -w" -o nexuscode .` (Go ≥ 1.27, no third-party modules). Every external command, slash command and per-UI shortcut is documented in the in-repo command guide (`docs-site/commands.html`, served live at https://seedhosein.github.io/nexuscode/commands.html).
+Prerequisites: POSIX `sh` + `curl`/`wget` (macOS/Linux scripts); on Windows `install.cmd` is pure cmd.exe (`curl.exe` + `certutil.exe`, both built into Windows 10 1803+) and `install.ps1` is pure PowerShell — everything else is checked at runtime. Overrides: `NEXUSCODE_VERSION` (pin a tag), `NEXUSCODE_INSTALL_DIR` / `--dir` (default `~/.local/bin` on unix, `%LOCALAPPDATA%\Programs\nexuscode` on Windows), and `NEXUSCODE_REPO`. Build from source instead: `go build -trimpath -ldflags "-s -w" -o nexuscode .` (Go ≥ 1.27, no third-party modules). Every external command, slash command and per-UI shortcut is documented in the in-repo command guide (`docs-site/docs/cli/commands.html`, served live at https://seedhosein.github.io/nexuscode/docs/cli/commands.html).
 
 ## Update
 
@@ -140,8 +138,9 @@ See `examples/config.full.json` for every section (MCP servers, hooks, LSP, hubs
 ## Development
 
 ```bash
-go test ./internal/...        # 16 suites, 90 test functions
+go test ./internal/...        # package test suites
 go vet ./... && gofmt -l .
+python3 docs-site/validate.py # offline docs links, navigation, versions
 ./nexuscode eval run evals    # golden-session regression harness
 ./nexuscode doctor            # config / connectivity / proxy / plugin report
 ```

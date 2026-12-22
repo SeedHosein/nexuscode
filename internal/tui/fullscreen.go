@@ -331,7 +331,8 @@ func (s *fsState) render() {
 		return
 	}
 	sideW := 0
-	if s.sidebar {
+	// Preserve the preference, but give small terminals the full chat width.
+	if s.sidebar && usable >= 79 {
 		sideW = minInt(sideMaxW, usable/3)
 		if sideW < 12 && usable >= 40 {
 			sideW = 12
@@ -405,7 +406,7 @@ func (s *fsState) render() {
 // visible cells (both truncated as plain text before any styling).
 func fitLeftRight(left, right string, w int) string {
 	lw, rw := visibleLen(left), visibleLen(right)
-	if lw+rw <= w {
+	if lw+rw+1 <= w {
 		return left + strings.Repeat(" ", w-lw-rw) + right
 	}
 	// the pair does not fit: drop the right side, truncate the left
@@ -1417,15 +1418,33 @@ func wrap(s string, w int) string {
 	}
 	var out []string
 	for _, para := range strings.Split(s, "\n") {
-		r := []rune(para)
-		if len(r) == 0 {
-			out = append(out, "")
-			continue
+		indent := len(para) - len(strings.TrimLeft(para, " "))
+		// Deep help-table indentation must not consume a narrow pane.
+		if indent > w/3 {
+			indent = minInt(2, w/3)
+			para = strings.Repeat(" ", indent) + strings.TrimLeft(para, " ")
 		}
-		for i := 0; i < len(r); i += w {
-			end := minInt(i+w, len(r))
-			out = append(out, string(r[i:end]))
+		padding := strings.Repeat(" ", indent)
+		for visibleLen(para) > w {
+			r := []rune(para)
+			end, cells, space := 0, 0, -1
+			for end < len(r) && cells+runeWidth(r[end]) <= w {
+				if r[end] == ' ' && end >= indent {
+					space = end
+				}
+				cells += runeWidth(r[end])
+				end++
+			}
+			if end == 0 { // a wide glyph in a one-cell pane: consume it
+				end = 1
+			}
+			if space > indent {
+				end = space
+			}
+			out = append(out, strings.TrimRight(string(r[:end]), " "))
+			para = padding + strings.TrimLeft(string(r[end:]), " ")
 		}
+		out = append(out, para)
 	}
 	return strings.Join(out, "\n")
 }

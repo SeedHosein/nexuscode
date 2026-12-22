@@ -145,11 +145,11 @@ func (m *Manager) writeLauncher(kind Kind) string {
 	var body string
 	switch runtime.GOOS {
 	case "windows":
-		body = fmt.Sprintf("@echo off\r\nstart \"\" \"%s\" %s --open\r\n", bin, kind)
+		body = fmt.Sprintf("@echo off\r\nstart \"\" \"%s\" %s\r\n", bin, kind)
 	case "darwin":
-		body = fmt.Sprintf("#!/bin/sh\nexec \"%s\" %s --open\n", bin, kind)
+		body = fmt.Sprintf("#!/bin/sh\nexec \"%s\" %s\n", bin, kind)
 	default:
-		body = fmt.Sprintf("[Desktop Entry]\nType=Application\nName=nexuscode %s\nExec=%s %s --open\nTerminal=false\nCategories=Development;\n", kind, bin, kind)
+		body = fmt.Sprintf("[Desktop Entry]\nType=Application\nName=nexuscode %s\nExec=%s %s\nTerminal=false\nCategories=Development;\n", kind, bin, kind)
 	}
 	path := m.launcherPath(kind)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

@@ -110,6 +110,9 @@ func (c *Company) runNode(ctx context.Context, node *CompanyNode) (string, error
 	c.mu.Lock()
 	node.Summary = final
 	node.Tokens = eng.opts.Session.Tokens
+	// A parent can resume this node as soon as its done status is visible.
+	// Keep this turn's count for the completion event, not the resumed count.
+	tokens := node.Tokens
 	// the full transcript lands in the persisted state (user-visible history)
 	node.mu.Lock()
 	node.Messages = eng.opts.Session.Messages
@@ -129,7 +132,7 @@ func (c *Company) runNode(ctx context.Context, node *CompanyNode) (string, error
 	close(node.done)
 	c.save()
 	if rerr == nil {
-		c.emitNode(node, "phase", fmt.Sprintf("company: %s finished (%d tok)", node.Name, node.Tokens), nil)
+		c.emitNode(node, "phase", fmt.Sprintf("company: %s finished (%d tok)", node.Name, tokens), nil)
 	} else if errors.Is(rerr, context.Canceled) {
 		c.emitNode(node, "phase", "company: "+node.Name+" stopped by user", nil)
 	} else {

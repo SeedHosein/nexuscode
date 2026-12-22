@@ -29,10 +29,24 @@
   /* ---------- landing: pipeline tabs ---------- */
   var tabTriggers = [].slice.call(d.querySelectorAll('[data-slot="tabs-trigger"]'));
   tabTriggers.forEach(function (t) {
+    t.setAttribute('role', 'tab');
+    t.setAttribute('aria-selected', String(t.dataset.state === 'active'));
+    t.tabIndex = t.dataset.state === 'active' ? 0 : -1;
+    if (t.parentElement) t.parentElement.setAttribute('role', 'tablist');
+    t.addEventListener('keydown', function (e) {
+      var i = tabTriggers.indexOf(t), next;
+      if (e.key === 'ArrowRight') next = (i + 1) % tabTriggers.length;
+      if (e.key === 'ArrowLeft') next = (i + tabTriggers.length - 1) % tabTriggers.length;
+      if (e.key === 'Home') next = 0;
+      if (e.key === 'End') next = tabTriggers.length - 1;
+      if (next !== undefined) { e.preventDefault(); tabTriggers[next].click(); tabTriggers[next].focus(); }
+    });
     t.addEventListener('click', function () {
       tabTriggers.forEach(function (x) {
         var on = x === t;
         x.dataset.state = on ? 'active' : 'inactive';
+        x.setAttribute('aria-selected', String(on));
+        x.tabIndex = on ? 0 : -1;
         var c = d.getElementById(x.getAttribute('aria-controls'));
         if (c) { c.dataset.state = on ? 'active' : 'inactive'; c.hidden = !on; }
       });
@@ -84,6 +98,7 @@
     };
     function applyRel() {
       var rel = REL[firstActive(cmds) || 'run'] || { modes: [], flags: [] };
+      prompt.disabled = ['serve', 'tui'].indexOf(firstActive(cmds)) >= 0;
       modes.forEach(function (b) {
         var ok = rel.modes.indexOf(b.textContent.trim()) !== -1;
         b.disabled = !ok;
@@ -103,11 +118,11 @@
       var fl = allActive(flags);
       var pr = prompt.value.trim();
       if (cmd === 'serve') return 'nexuscode serve';
-      if (cmd === 'tui') { var t = ['nexuscode', 'tui']; return t.join(' '); }
       var parts = ['nexuscode', cmd];
       if (mode) parts = parts.concat(['--mode', mode]);
       fl.forEach(function (f) { parts.push(f); });
-      if (pr) parts.push('"' + pr + '"');
+      // POSIX shell quoting: literal apostrophes close/reopen a single-quoted word.
+      if (pr && cmd !== 'tui') parts.push("'" + pr.replace(/'/g, "'\"'\"'") + "'");
       return parts.join(' ');
     }
     function render() {
@@ -216,7 +231,7 @@
   if (nav) {
     d.addEventListener('keydown', function (e) {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
-      if (d.activeElement && /INPUT|TEXTAREA/.test(d.activeElement.tagName)) return;
+      if (e.defaultPrevented || (d.activeElement && (d.activeElement.isContentEditable || /INPUT|TEXTAREA|SELECT|BUTTON|A/.test(d.activeElement.tagName)))) return;
       var goto = null;
       if (e.key === 'ArrowRight' && nav.next) goto = nav.next;
       if (e.key === 'ArrowLeft' && nav.prev) goto = nav.prev;
@@ -225,6 +240,22 @@
     [].slice.call(d.querySelectorAll('[data-goto]')).forEach(function (b) {
       b.addEventListener('click', function () { window.location.href = b.getAttribute('data-goto'); });
     });
+  }
+
+  /* Resolve published download assets, independent of the development version.
+     Static links pin a known published release and remain usable offline/API-limited. */
+  var downloads = [].slice.call(d.querySelectorAll('a[href*="/releases/download/"]'));
+  if (downloads.length && window.fetch) {
+    fetch('https://api.github.com/repos/SeedHosein/nexuscode/releases/latest')
+      .then(function (r) { if (!r.ok) throw new Error('release lookup failed'); return r.json(); })
+      .then(function (release) {
+        downloads.forEach(function (a) {
+          var suffix = a.getAttribute('href').match(/nexuscode-v[\d.]+-(.+)$/);
+          if (!suffix) return;
+          var asset = (release.assets || []).filter(function (x) { return x.name === 'nexuscode-' + release.tag_name + '-' + suffix[1]; })[0];
+          if (asset && /^https:\/\/github\.com\/SeedHosein\/nexuscode\/releases\/download\//.test(asset.browser_download_url)) a.href = asset.browser_download_url;
+        });
+      }).catch(function () { /* Keep known-good static release links. */ });
   }
 
   /* ---------- brand scroll to top ---------- */

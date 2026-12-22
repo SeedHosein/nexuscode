@@ -107,6 +107,7 @@ type CompanyState struct {
 // Company runs the hierarchy. Build one per run via NewCompany.
 type Company struct {
 	mu      sync.Mutex
+	saveMu  sync.Mutex // serialize snapshots and atomic replacement of the state file
 	opts    CompanyOpts
 	base    Options // template engine options (root workspace, registry, pricing…)
 	st      *CompanyState
@@ -149,7 +150,7 @@ func NewCompany(base Options, opts CompanyOpts) *Company {
 	}
 }
 
-// State returns a deep-ish snapshot for renderers (messages copied).
+// State returns an independent snapshot for renderers and persistence.
 func (c *Company) State() CompanyState {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -157,6 +158,11 @@ func (c *Company) State() CompanyState {
 		return CompanyState{Nodes: map[string]*CompanyNode{}}
 	}
 	snap := *c.st
+	snap.AllowedProviders = append([]string(nil), c.st.AllowedProviders...)
+	snap.AllowedModels = append([]string(nil), c.st.AllowedModels...)
+	snap.Order = append([]string(nil), c.st.Order...)
+	snap.PermLog = append([]PermRequest(nil), c.st.PermLog...)
+	snap.AlwaysAllowed = append([]string(nil), c.st.AlwaysAllowed...)
 	snap.Nodes = map[string]*CompanyNode{}
 	for id, n := range c.st.Nodes {
 		n.mu.Lock()
@@ -284,19 +290,25 @@ func (c *Company) dir() string { return filepath.Join(c.root, ".nexuscode", "com
 func (c *Company) path() string { return filepath.Join(c.dir(), c.st.ID+".json") }
 
 func (c *Company) save() {
-	c.mu.Lock()
-	st := *c.st
-	c.mu.Unlock()
+	// Take the snapshot after acquiring saveMu so an older concurrent save
+	// cannot replace a newer one, or share its temporary file.
+	c.saveMu.Lock()
+	defer c.saveMu.Unlock()
+	st := c.State()
+	if st.ID == "" {
+		return
+	}
 	b, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
 		return
 	}
 	_ = os.MkdirAll(c.dir(), 0o755)
-	tmp := c.path() + ".tmp"
+	path := filepath.Join(c.dir(), st.ID+".json")
+	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o644); err != nil {
 		return
 	}
-	_ = os.Rename(tmp, c.path())
+	_ = os.Rename(tmp, path)
 }
 
 // ListCompanies returns the persisted company runs, newest first.

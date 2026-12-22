@@ -124,9 +124,13 @@ Status legend: **implemented** (this tree, with tests where testable) · **parti
 | FR-19.1 | opt-in telemetry, DO_NOT_TRACK, flush on exit | implemented | `internal/telemetry` (package-level `FlushDefault` deferred in `main`) |
 | FR-19.2 | stats 30-day report | implemented | `app.Stats` |
 | FR-19.3 | pricing table + cost analytics | implemented | `pricing` config, `EstimateCost`, `/cost` |
-| FR-20.1 | per-package test suites; CI gofmt/build/vet; 11-platform releases | implemented | 17 suites / 90+ tests; `.github/workflows/release.yml` |
+| FR-20.1 | per-package test suites; CI gofmt/build/vet; 11-platform releases | implemented | package test suites; `.github/workflows/release.yml` |
 | FR-20.2 | eval harness (fixtures → tool sequence/permission/final diffs) | implemented | `internal/eval` + `evals/` |
 | FR-20.3 | pricing/budget plumbing shared by engine + stats | implemented | `estimateCost`, `EstimateCost` |
+
+## FR-21 — Company mode
+
+Recursive hire/talk orchestration, per-employee provider/model routing, permission escalation, saved company state and company graph/chat surfaces are implemented in `internal/engine/company.go`, `internal/tui/company.go` and `cmd_company.go`. Regression tests live in `internal/engine/company_test.go`; this is a source coverage map, not a claim that a particular test run passed. See [company guide](company.md).
 
 ## UI surfaces (product requirement, beyond the core FR set)
 
