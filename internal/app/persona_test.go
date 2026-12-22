@@ -71,6 +71,9 @@ func TestPersonaProviderModelSessionMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	resolved := eng.OptionsCopy()
+	if resolved.ProviderName != "routed" || resolved.ModelName != "routed-model" {
+		t.Fatalf("persona routing: provider=%q model=%q; want routed/routed-model", resolved.ProviderName, resolved.ModelName)
+	}
 	if sess.Provider != resolved.ProviderName || sess.Model != resolved.ModelName || sess.Mode != eng.Mode {
 		t.Fatalf("session metadata not effective: %s/%s/%s; engine %s/%s/%s", sess.Provider, sess.Model, sess.Mode, resolved.ProviderName, resolved.ModelName, eng.Mode)
 	}

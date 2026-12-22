@@ -27,7 +27,7 @@ func TestJSONCommandProcess(t *testing.T) {
 	t.Fatal("unknown child command")
 }
 
-func jsonCommandFixture(t *testing.T, command string, flags []string) (string, []byte, []byte) {
+func jsonCommandFixture(t *testing.T, command string, flags []string, setup ...func(string)) (string, []byte, []byte) {
 	t.Helper()
 	root, cmd := companyCommandFixture(t, flags, nil)
 	// Reuse the isolated process/config fixture, but provide deterministic final
@@ -38,6 +38,9 @@ func jsonCommandFixture(t *testing.T, command string, flags []string) (string, [
 	cmd.Args = []string{os.Args[0], "-test.run=^TestJSONCommandProcess$"}
 	cmd.Env = append(cmd.Env, "NEXUSCODE_COMPANY_TEST_CHILD=0", "NEXUSCODE_JSON_TEST_COMMAND="+command,
 		"NEXUSCODE_CONFIG=", "NEXUSCODE_DATA_DIR="+filepath.Join(root, "data"), "HOME="+root)
+	for _, prepare := range setup {
+		prepare(root)
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -58,6 +61,32 @@ func TestRunJSONFirstWorkspaceStdout(t *testing.T) {
 	}
 	if !strings.Contains(string(errOut), "tip: add") {
 		t.Errorf("missing stderr onboarding tip: %s", errOut)
+	}
+}
+
+func TestRunJSONLegacyMigrationStdout(t *testing.T) {
+	for _, layout := range []string{".nexuscode", ".nexuscode.hiden"} {
+		t.Run(layout, func(t *testing.T) {
+			root, out, errOut := jsonCommandFixture(t, "run", []string{"--json"}, func(root string) {
+				dir := filepath.Join(root, layout, "sessions")
+				if err := os.MkdirAll(dir, 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, "legacy.json"), []byte(`{"id":"legacy","name":"Legacy session","messages":[]}`), 0600); err != nil {
+					t.Fatal(err)
+				}
+			})
+			var result map[string]any
+			if err := json.Unmarshal(out, &result); err != nil {
+				t.Fatalf("stdout is not one JSON result: %v\n%s", err, out)
+			}
+			if !strings.Contains(string(errOut), "migrated 1 legacy session(s) from "+filepath.Join(root, layout, "sessions")) {
+				t.Errorf("missing stderr migration notice: %s", errOut)
+			}
+			if _, err := os.Stat(filepath.Join(root, "data", "sessions", "legacy.json")); err != nil {
+				t.Fatalf("legacy session was not imported: %v", err)
+			}
+		})
 	}
 }
 

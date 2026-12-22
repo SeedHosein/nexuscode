@@ -94,7 +94,7 @@ func migrateLegacy(root string) {
 				continue
 			}
 			if n, err := store.Import(legacy); err == nil && n > 0 {
-				fmt.Printf("migrated %d legacy session(s) from %s\n", n, legacy)
+				fmt.Fprintf(os.Stderr, "migrated %d legacy session(s) from %s\n", n, legacy)
 			}
 		}
 	}
