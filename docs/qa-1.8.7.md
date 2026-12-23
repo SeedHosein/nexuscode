@@ -1,6 +1,6 @@
 # v1.8.7 verification scope
 
-Date: 2026-12-23. Status: **unreleased development version**. Current source and documentation target v1.8.7; published downloads remain pinned to the verified v1.8.6 release. Historical QA reports describe their own releases, not this checkout.
+Date: 2026-12-23. Status: **v1.8.7 published**. Release run `51342355334` and Pages run `51342348532` succeeded for commit `6cb5c20` (main and tag pushed). The coordinating pass downloaded all 12 release assets, verified all 11 platform binaries against `SHA256SUMS`, and executed the native Linux amd64 binary: `1.8.7`. Homepage downloads now target v1.8.7. Historical QA reports describe their own releases, not this checkout.
 
 ## Changes and acceptance scope
 
@@ -16,7 +16,7 @@ The coordinating integration pass reports successful `go test -race ./...`, `go 
 
 Native-terminal evidence includes classic startup; fullscreen help, completion and menu states; 120×32 → 50×26 → 120×32 resizing; selected Commands rows through resize; company graph, saved chats, tabs, split focus and return to classic. Evidence manifests and paired terminal-buffer images/text were retained privately for integration review, not published with local session data. A terminal-buffer renderer does not establish every desktop terminal's font/shaping behavior.
 
-Windows and Darwin TUI test targets were **cross-compiled only**. No native Windows console, macOS terminal or native GUI-shell runtime verification is claimed. No new authenticated provider inference, clipboard-platform coverage or v1.8.7 publication/checksum verification is claimed.
+Windows and Darwin TUI test targets were **cross-compiled only**. No native Windows console, macOS terminal or native GUI-shell runtime verification is claimed. No new authenticated provider inference or clipboard-platform coverage is claimed.
 
 ## Independent review follow-up
 

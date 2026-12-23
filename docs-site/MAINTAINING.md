@@ -35,7 +35,7 @@ python3 -m http.server 8767 --directory docs-site
 
 A second sync must report **0 generated pages updated**. Validation checks all HTML links/assets/fragments, duplicate IDs, Pages-subpath compatibility, exact source/output inventory, shared shell/asset presence, one header/footer/main/h1 per non-home page, inline-script regressions, navigation completeness, generated drift and application-version agreement. Tests exercise read-only drift detection, rebuild idempotence, home isolation, escaping and deliberately broken pages. Only Python's standard library is needed.
 
-`VERSION` lives in `sync_docs.py` and is imported by the validator. Advance it with `internal/app/app.go` only when the application version advances. Update current-version body copy deliberately; never globally replace historical release notes or requirement badges. Download URLs and visible filenames are pinned together to verified published v1.8.6 assets. Promote them only after a successful release workflow and verification of all platform downloads; do not rewrite only URLs at runtime.
+`VERSION` lives in `sync_docs.py` and is imported by the validator. Advance it with `internal/app/app.go` only when the application version advances. Update current-version body copy deliberately; never globally replace historical release notes or requirement badges. Download URLs and visible filenames are pinned together to verified published v1.8.7 assets. Promote them only after a successful release workflow and verification of all platform downloads; do not rewrite only URLs at runtime.
 
 ## Release preflight
 
