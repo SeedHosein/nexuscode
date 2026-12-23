@@ -1,145 +1,271 @@
 # Company mode (FR-21, since v1.8.0)
 
-Company mode is nexuscode's recursive multi-agent hierarchy: one root agent
-takes the task, hires its own employees, every employee can hire employees of
-its own, and the work divides itself down the tree until it is fully done.
-The user watches the whole thing as a live graph, opens any agent's chat,
-answers permission requests in a sidebar, and caps how many agents run at
-once. This document explains the model, the controls and — importantly — how
-company mode differs from the orchestrator.
+Company mode lets agents organise a task as a recursive tree rather than a fixed
+pipeline. A root agent can work directly, hire employees with their own routing,
+review their reports and request fixes. Employees can do the same. Delegation
+and review are model-driven: the tree is not a predetermined staffing plan or a
+guarantee that work is correct.
 
-## 1. The model
+## Quick start and entry points
 
-- **Everyone can manage.** Every agent in the company has the `hire` and
-  `talk` tools. Small work is done inline with the normal tools; anything
-  that splits naturally into two or more pieces gets delegated. There is no
-  fixed depth: a director can hire a manager, the manager hires builders,
-  a builder hires a reviewer — until the work is fully divided
-  (`--max-depth` and `--max-agents` are optional safety caps).
-- **Per-employee routing.** `hire` requires the hiring agent to pick, per
-  employee: a persona (`agent`), a `provider` and a `model`. All three must
-  be non-empty; omitted routing is rejected rather than inherited from the
-  persona or parent. Planner/architect-style work can go to a read-only
-  persona on a strong model while mechanical work goes to a coder persona
-  on a fast one.
-- **User filters.** The user can restrict what employees may use:
-  CLI flags `--allow-provider p1,p2` and `--allow-model m1,m2`. These apply
-  to employees, not the root. The REPL `/company` command accepts a task or
-  history action only; it does not parse these flags.
-  A hire request naming a provider or model outside the filter is rejected
-  with the allowed list in the error text, so the agent reroutes itself.
-- **Supervision.** `hire` blocks until the employee's whole subtree finishes
-  and returns the final report to the hiring agent. The parent reads it
-  critically; if the work is wrong or unverified it continues the employee's
-  chat with `talk` (the employee keeps its full context) and asks for concrete
-  fixes. Employees that are still mid-turn receive the message queued into
-  their transcript and read it on their next turn.
-- **Denial escalation.** When the user denies a permission request, three
-  things happen: the employee's tool call returns "denied by the user"; the
-  parent is notified with what the employee has done so far and what it
-  wanted to run; and the parent can queue guidance into the employee's chat
-  before it resumes (the guidance wait times out after 60 seconds). The parent reacts
-  while it waits for its team — waiting parents are not counted as running.
+Run these slash commands inside the classic REPL or fullscreen terminal UI:
 
-## 2. Parallel capacity (the slot limiter)
+```text
+/company "inspect this project and propose a migration plan"
+/company list
+/company open
+/company open <id>
+/company
+/tui company
+```
 
-`--max-parallel N` caps how many agents are **running** at once (0 or unset =
-unlimited). The semantics are precise:
+- `/company "task"` starts a new run in the dedicated company surface.
+- `/company list` lists this workspace's saved runs, newest first, with IDs,
+  task summaries and agent counts. Its check mark means the run ended, not
+  necessarily that it succeeded; inspect node errors and the final report.
+- `/company open [id]` opens saved history **read-only**; omitting the ID opens
+  the newest run. Bare `/company` and `/tui company` also open the newest run.
+- The interactive root is the current agent selection, or `director` if none
+  is selected. Current session settings supply the base engine configuration.
+- The slash command accepts a task or history action, **not CLI flags**.
+  `open` and `list` are history actions, not task examples.
 
-| Activity | Counts as running? |
-| --- | --- |
-| Generating tokens with the provider (LLM call) | yes |
-| Executing a tool: command, file read/write, fetch … | yes |
-| Waiting for the user's permission decision | yes |
-| Waiting for employees to finish (`hire`/`talk` wait) | **no** |
-| Waiting for a free slot | **no** |
+For unattended execution, use the headless CLI from the project directory:
 
-Internally `engine.Slots` is a counting semaphore acquired around provider
-calls and tool executions; the company coordination tools implement
-`SlotSkipper` so a manager blocked on its team releases its slot and its
-employees can use the capacity.
+```sh
+nexuscode company --max-parallel 2 --max-agents 8 --max-depth 2 "inspect the project and report risks"
+nexuscode company --agent director --allow-provider openai --max-agents 4 --yes "implement the scoped change and verify it"
+```
 
-## 3. Surfaces
+Use providers and models configured in your workspace. The second example
+explicitly approves permission asks; review your policy before using it. Put
+**all flags before the task**: parsing stops at the first positional argument,
+so a flag after the task becomes task text, not a safety setting. The CLI prints
+phase events, the tree, the final report and the saved history ID; it does not
+open the interactive surface. An empty task prints usage and exits with status 2.
 
-- **Company surface** (`/company "task"` from the REPL or fullscreen;
-  `/company` with no task opens the newest saved run read-only):
-  an alternate-screen UI with
-  - a **graph tab** (permanent, not closable) showing the whole org tree with
-    live status icons, routing and token counts — Enter/click opens any agent;
-  - **chat tabs** — Enter opens the selected agent; `Tab` cycles open tabs
-    (switches pane focus when split), `1`–`9` select a tab, and Backspace
-    closes the active chat. `v` toggles **side-by-side** panes; `Esc` exits
-    split view or hides the sidebar, not the chat. The mouse wheel scrolls;
-  - a **permission sidebar** on the right (Ctrl+P) listing every pending ask
-    with the agent, the operation and the target — navigate with ↑/↓ or a
-    click, decide with Enter/`a` (approve), `l` (always, for this run) or
-    `d` (deny);
-  - a status bar with running/waiting/done counts.
-- **Classic REPL**: `/company "task"` opens the surface; afterwards the tree
-  and the final report are printed into the transcript. `/company list` lists
-  saved runs; `/company open [id]` re-opens one (read-only). `/tui company`
-  opens the latest saved history instead of an empty company surface.
-- **Fullscreen**: `/company "task"` leaves fullscreen and opens the separate
-  company surface. Fullscreen automatically loads the newest saved company;
-  Ctrl+T cycles the main chat, company graph and agent chats. Tool/user
-  summaries in fullscreen remain abbreviated.
-- **Headless CLI**: `nexuscode company [flags] "task"` runs without a TTY
-  and prints phase events, the tree and the final report. Put flags before
-  the task. Permission asks fail closed by default; `--yes`/`-y` explicitly
-  approves asks only. It is not a request to bypass explicit deny rules or
-  read-only modes. Engine preservation of these restrictions is the intended
-  safety contract; its latest regression work is still awaiting verification.
-  The task-first mint-styled web/GUI dashboard has a main run panel, sidebar
-  and collapsible health details, but no company launcher, graph or permission
-  sidebar.
+## CLI flags and defaults
 
-## 4. History
+### Company-specific controls
 
-Every run persists to `.nexuscode/company/<id>.json`: the task, the user
-filters, the full node graph (persona, provider, model, status, tokens) and
-each agent's complete transcript including briefs, guidance and reports.
-The graph, briefs and report summaries stay browsable after the run ends via
-`/company open` (newest) or `/company open <id>` in the company surface.
-The dedicated company history surface renders the saved user/assistant
-message stream, not just briefs and final reports. System prompts and raw
-tool spans are hidden; the complete underlying transcript remains in JSON.
-Fullscreen agent chats still abbreviate tool/user summaries.
-
-## 5. Company vs orchestrator — when to use which
-
-| | **orchestrator** (`/orchestrate`) | **company** (`/company`) |
+| Flag | Default | Effect |
 | --- | --- | --- |
-| Shape | fixed 3-phase pipeline: plan → one parallel wave → reviewer gate | recursive org tree; every agent can manage its own team |
-| Depth | two levels (orchestrator → subagents) | unlimited (capped only by `--max-depth`/`--max-agents`) |
-| Routing | per-subtask provider/model from the plan JSON | per-employee agent+provider+model chosen at hire time, under user filters |
-| Follow-up | one reviewer verdict drives a fix loop against the wave output | every parent continuously supervises and coaches its own employees (`talk`) |
-| Permissions | none surfaced mid-run (subagents run with the run's mode) | every ask queues into the sidebar for the user, denials escalate up |
-| Visibility | phase + tool events in the transcript | live graph, per-agent chat tabs, side-by-side panes, saved history |
-| Determinism | high — plan schema, review protocol, verdict gate | emergent — the org organises itself around the task |
-| Best for | "fan out, then gate": migrations, sweeps, reviews over a finished wave | open-ended builds that decompose into sub-projects, where steering during the run matters |
+| `--max-parallel N` | `0` (unlimited) | Limit simultaneous working agents, not the number hired. Non-positive values are unlimited. |
+| `--max-agents N` | effective `64` | Limit total nodes **including the root**. `0` or negative uses 64; `1` allows only the root. Completed and failed nodes still count. |
+| `--max-depth N` | `0` (unlimited) | Bound delegation depth. Root is depth 0; `1` allows direct employees but no grandchildren. Non-positive values are unlimited. |
+| `--allow-provider p1,p2` | empty (any) | Exact provider-name allowlist for employees at every depth, not the root. |
+| `--allow-model m1,m2` | empty (any) | Exact model-name allowlist for employees at every depth, not the root; no glob or provider/model pair matching. |
+| `--yes`, `-y` | `false` | Approve permission **asks** without a sidebar; does not override explicit denies, protected paths or read-only guards. |
 
-Rule of thumb: **orchestrate** when you already know the subtasks and want a
-review gate over their output; **company** when you want the agents to
-organise, staff and supervise the work themselves while you steer.
+Allowlist entries are comma-separated, trimmed and case-sensitive. Empty entries
+are ignored. Leaving filters empty does not install providers or credentials;
+normal routing configuration must still work. Caps are headless CLI controls;
+the interactive launcher uses unlimited parallelism/depth, the default 64-node
+cap and no employee routing filters. There is no in-surface cap editor.
 
-## 6. New default agents
+### Shared run options that company uses
 
-- **director** — company top agent: reads the task, staffs the org, routes
-  every employee, supervises, integrates the final report.
-- **manager** — middle manager: takes a scoped objective, splits it into
-  2-4 workstreams, staffs and supervises them, reports upward.
-- **supervisor** — read-only observer: audits work in progress, reports what
-  is good/missing/wrong; never edits files. Useful as an employee whose sole
-  job is quality control.
+| Flag | Default / scope |
+| --- | --- |
+| `--agent NAME` | Root persona, `director` when omitted. Does not force employees to use that persona. |
+| `--provider NAME`, `--model NAME` | Base/root routing from normal configuration when unset; `--model` accepts the normal provider/model shorthand. Employee routing is explicit at hire time. |
+| `--mode NAME` | Base interaction mode from configuration when unset. Personas can override mode; `director` and `manager` use `agent`. This is not the permission mode. |
+| `--permission MODE` | Configured permission mode when unset. Accepted modes: `default`, `acceptEdits`, `plan`, `auto`, `dontAsk`, `bypassPermissions`. |
+| `--max-steps N`, `--max-turns N` | Base per-agent loop limit; shared parser defaults to 0 (normal config/engine resolution, engine fallback 25). If both are supplied their maximum is used. A persona's own positive step limit takes precedence in its node engine. Not a company-wide turn quota. |
+| `--max-cost USD`, `--max-requests N` | Default 0 (no such limit). Copied to node engines; counters are per engine, **not an aggregate company budget**. Estimated cost depends on configured pricing. |
+| `--system-prompt TEXT`, `--system-prompt-file PATH` | Replace the normal composed prompt; unset by default. |
+| `--append-system-prompt TEXT`, `--append-system-prompt-file PATH` | Append instructions; unset by default. Inline text wins over the matching file option. The company protocol is appended to node prompts. |
+| `--json-schema SCHEMA` | Unset by default; normal engine final-output schema validation (inline JSON or `@file`), not a company JSON export option. |
+| `--session ID`, `--continue`, `-c`, `--no-session` | Select/reuse or avoid persisting the **base session** using normal session plumbing; all unset/false by default. They do not resume a saved company graph or disable company JSON history. |
 
-## 7. Safety caps
+**Parser compatibility is not feature support.** Company also accepts the shared
+`--json`, `--stream-json`, `--attach`, `--worktree` and `-w` flags, but its command
+handler does not implement their run-command behaviors: output remains plain
+text, attachment material is not added, and no worktree is created/switched.
+Do not rely on them for structured company output or workspace isolation. There
+are no `nexuscode company list`, `open`, `resume`, `--root-agent` or `--read-only`
+company controls; use the documented slash history commands and supported
+persona/mode/permission settings instead.
 
-`--max-agents` (default 64, including the root) bounds the org size;
-`--max-depth` bounds the
-delegation chain (root depth is 0; `--max-depth 1` allows direct employees
-only); `--max-parallel` bounds concurrency. In the company surface, Ctrl+C
-stops the active run and a subsequent Ctrl+C exits; `q` leaves the surface
-and stops an active run. In the headless CLI, SIGINT cancels the run,
-saves stopped state, prints the saved history ID and exits with status 130.
-Permission-ask denials notify the parent, but escalation guidance
-can time out; it is not a guarantee against repeated model requests.
+## Roles, tree and hiring policy
+
+A possible organisation (illustration, not fixed output) is:
+
+```text
+director (root, depth 0)
+├─ manager: implementation (depth 1)
+│  ├─ build: API change (depth 2)
+│  └─ test: verification (depth 2)
+└─ supervisor: read-only audit (depth 1)
+```
+
+- **director** staffs the organisation, supervises employees and integrates the
+  result. **manager** splits a scoped objective into workstreams and reports
+  upward. **supervisor** is an `ask`-mode, read-only observer that audits results.
+  Other available personas, including project-defined ones, can be hired.
+- `hire` is an **agent tool**, not a slash command. It requires non-empty
+  `name`, `task`, `agent`, `provider` and `model`. Each brief should name the
+  goal, paths, expected artefact and verification. Missing provider/model is
+  rejected, not silently inherited.
+- Every hire is checked against the total-node cap, parent depth and employee
+  allowlists. Rejection returns an explanation to the hiring agent so it can
+  reroute or do the work itself; it does not automatically raise the cap.
+- Unknown personas fall back to `build` (including an unknown company root).
+  A non-empty typo is therefore not a reliable way to reject a hire. Check the
+  recorded persona and routing in the graph/history. Persona tool allowlists
+  can remove tools, so not every custom persona can necessarily delegate.
+- The company protocol encourages delegation into two or more independent
+  pieces when useful, but a single hire is allowed. Small jobs can stay in the
+  root. Actual concurrency depends on the model's tool calls and provider.
+- `hire` waits for the employee's report; the hiring agent reviews it. `talk`
+  requires an employee `id` and `message`, and can address only the caller's
+  **direct employees**. Guidance to a working/waiting employee is queued; a
+  done/failed employee can be continued with retained chat context during the
+  live run. This is not a resume mechanism for stopped nodes or saved history.
+
+Each node has an isolated transcript but works in the **same project workspace**.
+There is no automatic per-employee branch/worktree, file lock, merge or conflict
+resolution. Give non-overlapping file ownership in the task and review the diff.
+A manager's confidence or a `done` node is not independent verification.
+
+## Capacity and permissions
+
+| Activity | Holds a parallel-work slot? |
+| --- | --- |
+| Provider generation | Yes |
+| Ordinary tool execution (read, edit, shell, fetch, etc.) | Yes |
+| Waiting for an interactive permission decision | Yes |
+| Company coordination waiting for employees (`hire` / `talk`) | No |
+| Waiting to acquire a free slot | No |
+
+Thus `--max-parallel 1` still permits a manager to hire: waiting releases capacity
+for its employee. A small parallel cap can make an unanswered permission ask
+block other work. `working` status can include queueing for a slot; graph counts
+are not a precise measurement of simultaneous provider calls.
+
+Node engines preserve the base permission policy (allow/ask/deny rules and
+protected paths), while keeping node callbacks/guards separate. Read-only base
+settings remain inherited; a child's editable persona cannot remove them. An
+employee's own read-only persona adds restrictions. `ask`, `planner` and
+`architect` modes are read-only; shell/code execution as well as file mutations
+is restricted by the engine's write-operation guards. A persona can override a
+base mode, so use a documented read-only persona such as `supervisor` for a root
+review and check the effective configuration rather than treating `--mode` as a
+universal override.
+
+- **Interactive asks:** the sidebar identifies agent, operation and target.
+  Approve once, deny, or choose **always** for the exact operation/target pair
+  across this run. “Always” is shared across nodes, not a permanent config rule.
+- **Headless asks:** without `--yes`/`-y`, asks immediately resolve to denial;
+  there is no stdin approval dialogue. With either flag, only asks are approved.
+  Already-allowed operations do not need the flag; hard-denied operations never
+  reach that callback. `--yes` is not `bypassPermissions`.
+- **Denial escalation:** a rejected ask can notify the employee's parent with
+  recent progress and request guidance through `talk`. The employee waits for
+  guidance for up to 60 seconds, or until cancellation. There is no parent above
+  the root. Hard policy denies do not necessarily travel through the ask path.
+  Escalation is best-effort, not a guarantee against repeated requests.
+
+These controls are not an OS sandbox. Choose a narrow permission policy, inspect
+custom tools/MCP integrations and keep secrets out of the project/task material.
+
+## Terminal surfaces and controls
+
+The dedicated company surface opens on the permanent graph tab, with the root
+chat available. Nodes show status, provider/model routing and token counts.
+Statuses include pending, working, waiting, done, failed and stopped. Agent chats
+are inspection views, not a user message composer; `talk` is used by the parent
+agent, not typed into a chat pane.
+
+| Control | Action in the dedicated company surface |
+| --- | --- |
+| Up / Down | Select graph nodes, scroll chats, or select permission rows when the sidebar has focus. |
+| Enter / graph click | Open the selected agent chat; Enter approves the selected ask when the permission sidebar has focus. |
+| `g` | Return to graph. |
+| Tab | Cycle tabs; in split view switch pane focus. |
+| Left / Right | Switch tabs. |
+| `1`–`9` | Select an existing tab by position (graph is first). |
+| Backspace | Close active chat tab; graph stays open. |
+| `v` | Toggle side-by-side panes. |
+| Esc | Leave split view first, otherwise hide the permission sidebar; does not close a chat. |
+| Ctrl+P | Toggle/focus permission sidebar. |
+| `a`, `l`, `d` | With pending asks and sidebar open: approve once, always for this run, deny. |
+| Mouse | Click tabs/nodes/permission rows; wheel scrolls. |
+| Ctrl+C | Stop an active run and retain the surface; another Ctrl+C exits once stopped. |
+| `q`, Ctrl+D | Leave the surface, cancelling an active run. |
+
+From fullscreen, `/company "task"` leaves fullscreen for this separate surface.
+Fullscreen itself loads the newest saved company automatically; **Ctrl+T** cycles
+main chat, company graph and agent chats there. Fullscreen tool/user summaries
+remain abbreviated; its controls are distinct from the dedicated surface above.
+The web/GUI dashboard has **no company launcher, graph or permission sidebar**.
+Use a real terminal for the company surface or the headless CLI for automation.
+
+## Persistence, history and interruption
+
+Runs are saved under the project root at `.nexuscode/company/<id>.json` as state
+changes and at termination. Saved state includes the task, root, parallel setting,
+employee routing filters, ordered node graph, briefs, routing, status, errors,
+tokens, reports, per-node transcripts and interactive permission decisions/run
+allowances. The current format does **not** record max-depth/max-agents as
+company-state fields. Treat these files as sensitive: prompts, tool results and
+project content may be present. This is local history, not a remote audit service.
+
+`/company open [id]` is a viewer, **not checkpoint restore**. It makes no provider
+calls and cannot restart employees, accept old pending asks or send new guidance.
+The dedicated history surface renders full saved user/assistant messages while
+hiding system prompts and raw tool spans; inspect JSON for the underlying stored
+transcript. Live event rendering and fullscreen summaries are not identical to
+that history view.
+
+In headless mode, SIGINT cancels the run, prints the tree and
+`company interrupted — history saved: <id>`, and exits **130**. Cancelled nodes
+are marked stopped where cancellation is processed; partial reports/history
+remain available. Terminal exit controls cancel rather than detach a live run.
+Abrupt process termination, machine failure or filesystem errors cannot promise
+a complete final snapshot. Saving is best-effort: the CLI's “history saved”
+message is not a filesystem write-verification check.
+
+## Troubleshooting and known limitations
+
+| Symptom | Check / response |
+| --- | --- |
+| Caps or filters seem ignored | Put flags before the CLI task; do not paste them into `/company`. Filters exclude the root. Inspect recorded node routing. |
+| “provider/model required” or “not allowed” | Supply explicit employee routing in the brief; check exact configured names and the CLI allowlists. Filters do not establish credentials. |
+| Depth/agent cap reached | Root counts toward total; finished/failed nodes are not removed. Ask the agent to finish inline or start a new run with deliberate caps. |
+| Wrong persona appears | Unknown names fall back to `build`; check persona availability and spelling. |
+| Work appears stuck | Open Ctrl+P for asks; permission waits hold capacity. Check provider connectivity, node errors and the possible 60-second denial-guidance wait. |
+| `--yes` still cannot edit/run commands | Inspect explicit denies, protected paths, effective mode and inherited/persona read-only settings. Do not loosen policy just to suppress an error. |
+| No saved runs / ID not found | Use the same project root; check `.nexuscode/company/`, file permissions and JSON validity. Listing skips unreadable/invalid entries. |
+| “raw mode unavailable” | Run the interactive surface in a real TTY, or use `nexuscode company [flags] "task"` headlessly. |
+| JSON output or attachments/worktree missing | Shared flags are parsed but those command-handler behaviors are not implemented for company; see CLI compatibility note. |
+| Final report looks successful despite a child failure | Inspect every failed/stopped node and verify artefacts yourself. A successful CLI exit/report is not a guarantee that every employee or verification succeeded. |
+
+No company-wide spend/request budget, automatic rollback, saved-run resume,
+interactive cap/filter editor, user chat composer or web company UI is provided.
+Model-driven decomposition, review quality, retries and repeated denied requests
+remain provider-dependent. Deterministic regressions cover permission preservation
+and lifecycle/history behavior; they are not exhaustive validation of arbitrary
+providers, operating systems or custom tools.
+
+## Company vs orchestrator
+
+| | `/orchestrate` | `/company` |
+| --- | --- | --- |
+| Shape | Planner → parallel wave → reviewer gate | Recursive, model-organised employee tree |
+| Routing | Per-subtask routing from the plan | Explicit persona/provider/model for each hire, under employee filters |
+| Follow-up | Reviewer-driven fix loop | Parent supervision through retained-context `talk` |
+| Visibility | Phase/tool events | Graph, per-agent chats, split panes, permission sidebar and saved company history |
+| Choose it for | A known fan-out task with a review gate | Work that may decompose into sub-projects during execution |
+
+Company mode does not replace tests or human review. Start with a small tree,
+restrict routing and permissions, assign clear ownership, then inspect reports
+and verify the shared workspace before accepting the result.
+
+## Implementation references
+
+This guide follows `cmd_run.go` (`cmdCompany` / `parseRunFlags`),
+`internal/engine/company*.go`, `internal/tui/company.go`,
+`internal/tui/company_launch.go` and the `/company` dispatch in
+`internal/tui/tui.go`. These are the source of truth for supported flags and
+controls; a shared parser accepting a flag does not establish end-to-end support.

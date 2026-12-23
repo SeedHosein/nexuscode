@@ -2,6 +2,8 @@
 
 ## v1.8.3 (unreleased maintenance update)
 
+- Expand the Company mode guides with source-checked launch/history commands, flag defaults and shared-parser limitations, recursive hiring/routing rules, caps, permission/read-only behavior, terminal controls, persistence, interrupts and troubleshooting. Clarify that saved history is read-only, workers share a workspace, and per-engine request/cost limits are not a company-wide budget.
+
 - Refresh homepage feature cards and company-mode documentation routes; improve responsive download cards/table and distinguish v1.8.3 source from the latest verified published binaries (v1.8.1 at the 23 December check; v1.8.2/v1.8.3 release APIs returned 404). All eleven platform asset URLs returned HTTP 200.
 
 - Make headless company permission asks fail closed by default; `--yes`/`-y` approves asks only. Deterministic command/engine regressions verify explicit-deny and read-only preservation; live mode refusals alone do not exercise engine denial.

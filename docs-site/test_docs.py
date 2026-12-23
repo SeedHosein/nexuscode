@@ -14,6 +14,23 @@ class BuildTests(unittest.TestCase):
         self.assertTrue((ROOT / 'templates/page.tpl').exists(), 'shared page template is required')
         self.assertTrue((ROOT / 'navigation.json').exists(), 'explicit navigation data is required')
 
+    def test_company_is_a_first_class_category_everywhere(self):
+        import sync_docs
+        pages, navigation = sync_docs.load_data()
+        company = [item for item in navigation if item['title'] == 'Company mode']
+        self.assertEqual(len(company), 1)
+        self.assertEqual(company[0]['category'], 'Company')
+        for page in pages:
+            output = sync_docs.render_page(page, navigation)
+            self.assertIn('data-category="Company"', output)
+            header = output.split('</header>', 1)[0]
+            self.assertIn('>Company</a>', header)
+        overview = (ROOT / 'content/docs/index.tpl').read_text()
+        self.assertIn('>Company</', overview)
+        self.assertIn('href="orchestration/company-mode.html"', overview)
+        home = (ROOT / 'index.html').read_text()
+        self.assertIn('>Company</a>', home.split('</header>', 1)[0])
+
     def test_build_is_idempotent_and_never_touches_home(self):
         import sync_docs
         import tempfile

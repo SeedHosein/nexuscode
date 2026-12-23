@@ -47,7 +47,7 @@ def render_page(page, navigation, root=ROOT):
     def link(target, title, active=False):
         current = ' aria-current="page"' if active else ''
         return f'<a href="{escape(relative(path, target))}"{current}>{escape(title)}</a>'
-    header_links = ''.join(link(target, title, path == target or (target == 'docs/index.html' and path.startswith('docs/'))) for target, title in [('index.html','Home'), ('docs/index.html','Docs'), ('spec.html','Specification'), ('coverage.html','Testing')])
+    header_links = ''.join(link(target, title, path == target or (target == 'docs/index.html' and path.startswith('docs/'))) for target, title in [('index.html','Home'), ('docs/index.html','Docs'), ('docs/orchestration/company-mode.html','Company'), ('spec.html','Specification'), ('coverage.html','Testing')])
     header = template('header', base=base, version=VERSION, links=header_links)
     footer = template('footer', base=base, version=VERSION)
     groups = {}
