@@ -1,9 +1,9 @@
 # Changelog
 
-## v1.8.4 (unreleased release-gate repair)
+## v1.8.4 (2026-12-23 — published release-gate repair)
 
 - Restore the missing final newline in `internal/ui/webpage.go`; the exact release formatting gate previously failed before compilation. Embedded dashboard content is unchanged.
-- Synchronize current application and documentation versions, including authored shared-shell content templates; preserve historical QA and published v1.8.1 download targets.
+- Synchronize current application and documentation versions, including authored shared-shell content templates; preserve historical QA; after successful release publication, promote homepage downloads to verified v1.8.4 assets.
 - Add `bash scripts/check-release.sh v1.8.4` for formatting, tag/source/docs agreement, generated drift, build, vet and internal tests. Remove the ineffective `main.version` linker override; runtime version comes from `app.Version`.
 - Use a new v1.8.4 tag on the corrected commit; do not force-move historical v1.8.2/v1.8.3 tags. See [local verification and limitations](qa-1.8.4.md).
 

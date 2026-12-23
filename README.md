@@ -162,7 +162,7 @@ and orchestrate reruns received reviewer approval. These were small constrained
 runs, not exhaustive assurance: read-only modes voluntarily refused edits, and
 JSON-output/persona-mode fixes have deterministic regression coverage but await
 a post-fix live CLI rerun. Development
-remains **v1.8.4 unreleased**; published downloads remain **v1.8.1**.
+is **v1.8.4**, published with all eleven platform binaries and checksums.
 
 ## Development
 
