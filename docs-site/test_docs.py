@@ -61,6 +61,51 @@ class BuildTests(unittest.TestCase):
         page = dict(pages[0], title='<unsafe> & "title"')
         self.assertIn('&lt;unsafe&gt; &amp; &quot;title&quot;', sync_docs.render_page(page, navigation))
 
+class HomeReleaseTests(unittest.TestCase):
+    def test_only_latest_release_is_outside_closed_native_disclosure(self):
+        from html.parser import HTMLParser
+
+        class Releases(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.in_releases = False
+                self.in_history = False
+                self.articles = []
+                self.disclosures = []
+                self.summaries = 0
+
+            def handle_starttag(self, tag, attrs):
+                attrs = dict(attrs)
+                if tag == 'section' and attrs.get('id') == 'releases':
+                    self.in_releases = True
+                if not self.in_releases:
+                    return
+                if tag == 'details':
+                    self.in_history = True
+                    self.disclosures.append(attrs)
+                if tag == 'summary':
+                    self.summaries += 1
+                if tag == 'article':
+                    self.articles.append(self.in_history)
+
+            def handle_endtag(self, tag):
+                if tag == 'details':
+                    self.in_history = False
+                if tag == 'section':
+                    self.in_releases = False
+
+        home = (ROOT / 'index.html').read_text()
+        releases = Releases()
+        releases.feed(home)
+        self.assertEqual(len(releases.disclosures), 1, 'older releases need a native disclosure')
+        self.assertNotIn('open', releases.disclosures[0], 'history must start collapsed')
+        self.assertGreater(len(releases.articles), 1)
+        self.assertEqual(releases.articles, [False] + [True] * (len(releases.articles) - 1))
+        self.assertEqual(releases.summaries, 1)
+        self.assertIn('Show more', home)
+        self.assertIn('Show less', home)
+
+
 class IntegrityTests(unittest.TestCase):
     def test_validator_reports_missing_links_fragments_and_subpath_errors(self):
         import validate

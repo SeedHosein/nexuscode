@@ -1,5 +1,9 @@
 # Changelog
 
+## Documentation updates (unreleased)
+
+- Show only the latest Version changes card on the homepage by default; use the keyboard-accessible Show more / Show less disclosure to browse older releases, including without JavaScript.
+
 ## v1.8.4 (2026-12-23 — published release-gate repair)
 
 - Restore the missing final newline in `internal/ui/webpage.go`; the exact release formatting gate previously failed before compilation. Embedded dashboard content is unchanged.

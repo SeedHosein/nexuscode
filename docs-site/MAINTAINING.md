@@ -52,4 +52,6 @@ Serve under both `/` and a Pages-like `/nexuscode/` prefix. Check overview, comp
 - With JavaScript disabled, all categories and links are visible and both mobile disclosures work natively; search controls are hidden rather than inert.
 - No horizontal document overflow, missing assets or console errors; copy controls still work on HTTPS/localhost.
 
+On the homepage, verify Version changes shows exactly one card initially, Show more reveals all older cards and becomes Show less, and collapsing restores one card. Repeat at desktop and 390px widths, with keyboard activation and JavaScript disabled; preserve timeline alignment and avoid horizontal overflow.
+
 Landing builder, pipeline tabs, download fallback and home mobile tests remain separate checks. Real browser testing is required in addition to the offline checks.
