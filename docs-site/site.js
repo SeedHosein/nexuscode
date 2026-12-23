@@ -242,21 +242,7 @@
     });
   }
 
-  /* Resolve published download assets, independent of the development version.
-     Static links pin a known published release and remain usable offline/API-limited. */
-  var downloads = [].slice.call(d.querySelectorAll('a[href*="/releases/download/"]'));
-  if (downloads.length && window.fetch) {
-    fetch('https://api.github.com/repos/SeedHosein/nexuscode/releases/latest')
-      .then(function (r) { if (!r.ok) throw new Error('release lookup failed'); return r.json(); })
-      .then(function (release) {
-        downloads.forEach(function (a) {
-          var suffix = a.getAttribute('href').match(/nexuscode-v[\d.]+-(.+)$/);
-          if (!suffix) return;
-          var asset = (release.assets || []).filter(function (x) { return x.name === 'nexuscode-' + release.tag_name + '-' + suffix[1]; })[0];
-          if (asset && /^https:\/\/github\.com\/SeedHosein\/nexuscode\/releases\/download\//.test(asset.browser_download_url)) a.href = asset.browser_download_url;
-        });
-      }).catch(function () { /* Keep known-good static release links. */ });
-  }
+  // Download URLs and their visible release labels are pinned together at build time.
 
   /* ---------- brand scroll to top ---------- */
   var brand = d.querySelector('header a');

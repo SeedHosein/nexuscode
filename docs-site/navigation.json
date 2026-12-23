@@ -1,0 +1,194 @@
+[
+  {
+    "path": "docs/index.html",
+    "title": "Docs overview",
+    "category": "Overview",
+    "keywords": "Start here documentation guides"
+  },
+  {
+    "path": "docs/getting-started/install.html",
+    "title": "Install nexuscode",
+    "category": "Getting started",
+    "keywords": "Install nexuscode One-line installers for macOS, Linux, FreeBSD, OpenBSD and Windows; checksum verification; UI surface installers; building from source."
+  },
+  {
+    "path": "docs/getting-started/update.html",
+    "title": "Update guide",
+    "category": "Getting started",
+    "keywords": "Update guide nexuscode update, checksum verification, what gets refreshed (UI assets, plugins), release cadence, manual update."
+  },
+  {
+    "path": "docs/getting-started/quickstart.html",
+    "title": "Quick start",
+    "category": "Getting started",
+    "keywords": "Quick start First run, project setup, API key, first prompt and first orchestration in five minutes."
+  },
+  {
+    "path": "docs/getting-started/workspace.html",
+    "title": "Workspace layout",
+    "category": "Getting started",
+    "keywords": "Workspace layout What nexuscode writes where: the portable project dir, machine-local state, global config and the sessions store."
+  },
+  {
+    "path": "docs/config/reference.html",
+    "title": "config.json reference",
+    "category": "Configuration",
+    "keywords": "config.json reference Layered configuration: project → global → defaults, typed <code>nexuscode config set</code>, and every section that matters."
+  },
+  {
+    "path": "docs/config/providers.html",
+    "title": "Providers & models",
+    "category": "Configuration",
+    "keywords": "Providers & models Unlimited named providers: types, base_url, per-provider default model, live model lists and failover chains."
+  },
+  {
+    "path": "docs/config/auth.html",
+    "title": "Auth & keys",
+    "category": "Configuration",
+    "keywords": "Auth & keys Key resolution order, the credential store, auth login/logout and secret redaction."
+  },
+  {
+    "path": "docs/modes/five-modes.html",
+    "title": "The five work modes",
+    "category": "Work Modes",
+    "keywords": "The five work modes planner / agent / architect / coder / ask — what each persona is instructed to do and not to do."
+  },
+  {
+    "path": "docs/modes/modes-tools.html",
+    "title": "Tools & access per mode",
+    "category": "Work Modes",
+    "keywords": "Tools & access per mode Which tools each mode may call, how permissions gate them, and what the read-only personas really see."
+  },
+  {
+    "path": "docs/agents/agents-md.html",
+    "title": "The markdown agent format",
+    "category": "Agents & skills",
+    "keywords": "The markdown agent format Define agents and skills as markdown files with frontmatter; shadowing, inheritance and placeholder args."
+  },
+  {
+    "path": "docs/agents/agents-crud.html",
+    "title": "Managing agents & skills",
+    "category": "Agents & skills",
+    "keywords": "Managing agents & skills The agent and skill subcommands, bot-driven self-extension, and how listings and shadowing resolve."
+  },
+  {
+    "path": "docs/orchestration/orchestrate.html",
+    "title": "The orchestrate loop",
+    "category": "Orchestration",
+    "keywords": "The orchestrate loop plan → 1–8 parallel subagents → mandatory reviewer verdict → fix loop, with isolated tool environments and path-scoped writes."
+  },
+  {
+    "path": "docs/orchestration/company-mode.html",
+    "title": "Company mode",
+    "category": "Orchestration",
+    "keywords": "Company mode recursive agent org hire supervise employees per-employee routing graph chat tabs permission sidebar parallel slots."
+  },
+  {
+    "path": "docs/orchestration/team.html",
+    "title": "Fixed parallel teams",
+    "category": "Orchestration",
+    "keywords": "Fixed parallel teams The team command: a fixed set of agents run side by side on the same repo, each in its own session."
+  },
+  {
+    "path": "docs/sessions/shared-store.html",
+    "title": "Shared store & session management",
+    "category": "Sessions",
+    "keywords": "Shared store & session management One durable JSON store for every project: list, resume, fork, rename, export/import and per-session journals."
+  },
+  {
+    "path": "docs/sessions/search-tag-pin.html",
+    "title": "Search, tags & pin",
+    "category": "Sessions",
+    "keywords": "Search, tags & pin Full-text search across all transcripts, tags, pinned sessions with priority ordering and the * marker."
+  },
+  {
+    "path": "docs/mcp/transports.html",
+    "title": "Transports: stdio & remote",
+    "category": "MCP",
+    "keywords": "Transports: stdio & remote Add stdio or remote HTTP/SSE MCP servers, spawn hardening, allowlists and how tools surface to the model."
+  },
+  {
+    "path": "docs/mcp/auth-tools.html",
+    "title": "OAuth, commands & helper tools",
+    "category": "MCP",
+    "keywords": "OAuth, commands & helper tools OAuth 2.0 with PKCE and refresh grants for remote servers, plus the mcp_* tools the model can call."
+  },
+  {
+    "path": "docs/tui/repl.html",
+    "title": "REPL & slash commands",
+    "category": "Terminal UI (TUI)",
+    "keywords": "REPL & slash commands The built-in default surface: prompts with @-attachments and !-shell escapes, and the full slash command list."
+  },
+  {
+    "path": "docs/tui/fullscreen.html",
+    "title": "Fullscreen TUI v2",
+    "category": "Terminal UI (TUI)",
+    "keywords": "Fullscreen TUI v2 The fullscreen surface: 7-panel sidebar, two-level menu overlay, live model list, per-session history."
+  },
+  {
+    "path": "docs/tui/themes.html",
+    "title": "Themes & in-chat settings",
+    "category": "Terminal UI (TUI)",
+    "keywords": "Themes & in-chat settings Switch themes from inside the chat, change models and providers without leaving the session."
+  },
+  {
+    "path": "docs/cli/commands.html",
+    "title": "Top-level commands",
+    "category": "CLI reference",
+    "keywords": "Top-level commands The subcommands of the nexuscode binary, grouped by what they operate on."
+  },
+  {
+    "path": "docs/cli/flags.html",
+    "title": "Flags & headless",
+    "category": "CLI reference",
+    "keywords": "Flags & headless The flags every run command accepts: approval, output shapes, session control and attachments."
+  },
+  {
+    "path": "docs/misc/permissions.html",
+    "title": "Permissions & glob rules",
+    "category": "More",
+    "keywords": "Permissions & glob rules Six permission modes, last-match-wins glob rules, protected paths, sandbox profiles and secret redaction."
+  },
+  {
+    "path": "docs/misc/hooks.html",
+    "title": "Lifecycle hooks",
+    "category": "More",
+    "keywords": "Lifecycle hooks The 8 hook points, matching patterns, and how hook output can shape or block an action."
+  },
+  {
+    "path": "docs/misc/snapshots.html",
+    "title": "Snapshots, undo & worktree",
+    "category": "More",
+    "keywords": "Snapshots, undo & worktree Portable before/after snapshots, undo/redo, and git-native snapshots under refs/nexuscode/auto."
+  },
+  {
+    "path": "docs/misc/server.html",
+    "title": "Server & UI surfaces",
+    "category": "More",
+    "keywords": "Server & UI surfaces serve (HTTP + SSE + dashboard), web, gui, acp — and installing/uninstalling the optional surfaces."
+  },
+  {
+    "path": "docs/misc/plugin-hubs.html",
+    "title": "Plugins & hubs",
+    "category": "More",
+    "keywords": "Plugins & hubs Install plugins from folder/tar.gz/git, sha256-verified manifests, ed25519 pinning, executable plugin tools over JSON-stdio."
+  },
+  {
+    "path": "docs/misc/troubleshooting.html",
+    "title": "Troubleshooting",
+    "category": "More",
+    "keywords": "Troubleshooting doctor, common failures and their fixes: keys, proxies, MCP servers, plugins, telemetry opt-out."
+  },
+  {
+    "path": "spec.html",
+    "title": "Specification",
+    "category": "Reference",
+    "keywords": "Requirements acceptance architecture functional non-functional"
+  },
+  {
+    "path": "coverage.html",
+    "title": "Testing & verification",
+    "category": "Reference",
+    "keywords": "Coverage suites CI eval tests"
+  }
+]

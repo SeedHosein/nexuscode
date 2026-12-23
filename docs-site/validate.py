@@ -1,82 +1,97 @@
 #!/usr/bin/env python3
-"""Offline docs integrity checks. Run: python3 docs-site/validate.py."""
-import json
-import re
-import sys
+"""Offline integrity, generated drift and shared-shell checks (stdlib only)."""
+from collections import Counter
 from html.parser import HTMLParser
 from pathlib import Path
+import re
+import sys
 from urllib.parse import unquote, urlsplit
+import sync_docs
 
 ROOT = Path(__file__).resolve().parent
-VERSION = '1.8.3'
+VERSION = sync_docs.VERSION
+
 
 class Page(HTMLParser):
     def __init__(self, text):
         super().__init__(convert_charrefs=True)
-        self.links, self.ids = [], []
+        self.links, self.ids, self.tags = [], [], Counter()
         self.feed(text)
+
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
+        self.tags[tag] += 1
         if 'id' in a:
             self.ids.append(a['id'])
         for key in ('href', 'src', 'data-goto'):
             if a.get(key):
                 self.links.append(a[key])
 
-def validate():
+
+def collect_errors(root=ROOT):
+    root = root.resolve()
     errors = []
-    pages = {p: Page(p.read_text()) for p in ROOT.rglob('*.html')}
-    indices = []
+    pages = {p: Page(p.read_text()) for p in root.rglob('*.html')}
+    registry, navigation = sync_docs.load_data(root)
+    registered = {p['path'] for p in registry}
+    actual = {p.relative_to(root).as_posix() for p in pages} - {'index.html'}
+    if actual != registered:
+        errors.append('page registry differs from HTML inventory: ' + str(sorted(actual ^ registered)))
     for path, page in pages.items():
         text = path.read_text()
-        name = str(path.relative_to(ROOT))
+        name = path.relative_to(root).as_posix()
         if len(page.ids) != len(set(page.ids)):
             errors.append(name + ': duplicate IDs')
         for link in page.links:
             u = urlsplit(link)
             if u.scheme or u.netloc:
                 continue
+            if u.path.startswith('/'):
+                errors.append(name + ': root-relative link breaks Pages subpath: ' + link)
+                continue
             target = (path.parent / unquote(u.path)).resolve() if u.path else path
             if target.is_dir():
                 target /= 'index.html'
-            if not target.exists():
+            if not target.is_relative_to(root):
+                errors.append(name + ': link escapes site: ' + link)
+            elif not target.exists():
                 errors.append(name + ': missing ' + link)
             elif u.fragment and target in pages and unquote(u.fragment) not in pages[target].ids:
                 errors.append(name + ': missing fragment ' + link)
-        m = re.search(r'window\.__docsNav=(\{.*?\})</script>', text)
-        if m:
-            try:
-                nav = json.loads(m[1])
-            except ValueError:
-                errors.append(name + ': invalid navigation JSON')
-                continue
-            indices.append(nav['index'])
-            if nav['total'] != 30:
-                errors.append(name + ': wrong navigation total')
-            if f"{nav['index']} / {nav['total']}" not in text:
-                errors.append(name + ': stale visible counter')
-            if 'Company mode' not in text:
-                errors.append(name + ': missing Company mode navigation')
-            for direction in ('prev', 'next'):
-                if nav[direction] and f'data-goto="{nav[direction]}"' not in text:
-                    errors.append(name + ': button/keyboard navigation differs: ' + direction)
-        for region in re.findall(r'<(?:header|footer)\b.*?</(?:header|footer)>', text, re.S):
-            for version in re.findall(r'v1\.\d+\.\d+', region):
-                if version != 'v' + VERSION:
-                    errors.append(name + ': stale current version ' + version)
+        if name != 'index.html':
+            for tag in ('header', 'footer', 'main', 'h1'):
+                if page.tags[tag] != 1:
+                    errors.append(name + f': expected one {tag}, found {page.tags[tag]}')
+            for asset in ('docs-shell.css', 'docs-shell.js'):
+                if not any(link.endswith(asset) for link in page.links):
+                    errors.append(name + ': missing shared ' + asset)
+            if len(re.findall(r'data-doc-entry\b', text)) != len(navigation):
+                errors.append(name + ': incomplete category navigation')
+            if re.search(r'<script(?![^>]*\bsrc=)|<style\b|\bon\w+=', text):
+                errors.append(name + ': obsolete inline shell code')
+            for region in re.findall(r'<(?:header|footer)\b.*?</(?:header|footer)>', text, re.S):
+                if 'v' + VERSION not in region:
+                    errors.append(name + ': missing current version in shell')
+                for version in re.findall(r'v1\.\d+\.\d+', region):
+                    if version != 'v' + VERSION:
+                        errors.append(name + ': stale current version ' + version)
         if re.search(r'releases/latest/download/nexuscode-1\.', text):
             errors.append(name + ': invalid release asset naming')
-    if sorted(indices) != list(range(1, 31)):
-        errors.append('navigation indices must cover 1..30 exactly once')
-    for filename in ('scripts/build.sh', 'scripts/company_pty_test.py', 'scripts/separators_pty_test.py'):
-        if any(filename in p.read_text() for p in pages):
-            errors.append('reference to missing script: ' + filename)
-    if 'docs-site/commands.html' in (ROOT.parent / 'README.md').read_text():
-        errors.append('README uses obsolete command guide path')
+    for path in sync_docs.build(root, check=True):
+        errors.append(path + ': generated drift; run sync_docs.py')
+    app = root.parent / 'internal/app/app.go'
+    if app.exists() and not re.search(r'const Version\s*=\s*"' + re.escape(VERSION) + '"', app.read_text()):
+        errors.append('builder VERSION differs from application version')
+    return errors
+
+
+def validate():
+    errors = collect_errors()
     for error in errors:
         print('FAIL:', error)
-    print(f'{len(pages)} HTML pages checked; {len(errors)} errors')
+    print(f'{len(list(ROOT.rglob("*.html")))} HTML pages checked; {len(errors)} errors')
     return bool(errors)
+
 
 if __name__ == '__main__':
     sys.exit(validate())

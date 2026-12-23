@@ -2,6 +2,8 @@
 
 ## v1.8.3 (unreleased maintenance update)
 
+- Refresh homepage feature cards and company-mode documentation routes; improve responsive download cards/table and distinguish v1.8.3 source from the latest verified published binaries (v1.8.1 at the 23 December check; v1.8.2/v1.8.3 release APIs returned 404). All eleven platform asset URLs returned HTTP 200.
+
 - Make headless company permission asks fail closed by default; `--yes`/`-y` approves asks only. Deterministic command/engine regressions verify explicit-deny and read-only preservation; live mode refusals alone do not exercise engine denial.
 - Seed orchestration workers' user prompts in their session transcripts before entering the subengine loop. Real OmniRoute team/orchestrate reruns completed tiny tasks with reviewer approval after the original prompt-delivery failures.
 - Resolve persona mode before applying read-only policy, closing the orchestrator/planner write-policy gap; use resolved persona mode/provider/model in session and JSON metadata. Deterministic tests cover all eleven persona modes/write guards and custom routing metadata.

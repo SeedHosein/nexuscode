@@ -1,0 +1,174 @@
+[
+  {
+    "path": "commands.html",
+    "title": "Command guide moved",
+    "description": "Command guide moved",
+    "canonical": "docs/cli/commands.html"
+  },
+  {
+    "path": "coverage.html",
+    "title": "nexuscode — testing & verification",
+    "description": "nexuscode test suites, eval harness, CI pipeline and how verification maps to the specification's FR ranges."
+  },
+  {
+    "path": "docs/agents/agents-crud.html",
+    "title": "Managing agents & skills — nexuscode docs",
+    "description": "The agent and skill subcommands, bot-driven self-extension, and how listings and shadowing resolve."
+  },
+  {
+    "path": "docs/agents/agents-md.html",
+    "title": "The markdown agent format — nexuscode docs",
+    "description": "Define agents and skills as markdown files with frontmatter; shadowing, inheritance and placeholder args."
+  },
+  {
+    "path": "docs/cli/commands.html",
+    "title": "Top-level commands — nexuscode docs",
+    "description": "The subcommands of the nexuscode binary, grouped by what they operate on."
+  },
+  {
+    "path": "docs/cli/flags.html",
+    "title": "Flags & headless — nexuscode docs",
+    "description": "The flags every run command accepts: approval, output shapes, session control and attachments."
+  },
+  {
+    "path": "docs/company-mode.html",
+    "title": "Company mode — moved",
+    "description": "Company mode — moved",
+    "canonical": "orchestration/company-mode.html"
+  },
+  {
+    "path": "docs/config/auth.html",
+    "title": "Auth & keys — nexuscode docs",
+    "description": "Key resolution order, the credential store, auth login/logout and secret redaction."
+  },
+  {
+    "path": "docs/config/providers.html",
+    "title": "Providers & models — nexuscode docs",
+    "description": "Unlimited named providers: types, base_url, per-provider default model, live model lists and failover chains."
+  },
+  {
+    "path": "docs/config/reference.html",
+    "title": "config.json reference — nexuscode docs",
+    "description": "Layered configuration: project → global → defaults, typed <code>nexuscode config set</code>, and every section that matters."
+  },
+  {
+    "path": "docs/getting-started/install.html",
+    "title": "Install nexuscode — nexuscode docs",
+    "description": "One-line installers for macOS, Linux, FreeBSD, OpenBSD and Windows; checksum verification; UI surface installers; building from source."
+  },
+  {
+    "path": "docs/getting-started/quickstart.html",
+    "title": "Quick start — nexuscode docs",
+    "description": "First run, project setup, API key, first prompt and first orchestration in five minutes."
+  },
+  {
+    "path": "docs/getting-started/update.html",
+    "title": "Updating nexuscode — nexuscode docs",
+    "description": "nexuscode update — self-update the binary from GitHub Releases with SHA256 verification, refresh installed web/GUI UI assets and outdated plugins, release cadence and manual update."
+  },
+  {
+    "path": "docs/getting-started/workspace.html",
+    "title": "Workspace layout — nexuscode docs",
+    "description": "What nexuscode writes where: the portable project dir, machine-local state, global config and the sessions store."
+  },
+  {
+    "path": "docs/index.html",
+    "title": "Overview — nexuscode docs",
+    "description": "Everything about nexuscode in one place."
+  },
+  {
+    "path": "docs/mcp/auth-tools.html",
+    "title": "OAuth, commands & helper tools — nexuscode docs",
+    "description": "OAuth 2.0 with PKCE and refresh grants for remote servers, plus the mcp_* tools the model can call."
+  },
+  {
+    "path": "docs/mcp/transports.html",
+    "title": "Transports: stdio & remote — nexuscode docs",
+    "description": "Add stdio or remote HTTP/SSE MCP servers, spawn hardening, allowlists and how tools surface to the model."
+  },
+  {
+    "path": "docs/misc/hooks.html",
+    "title": "Lifecycle hooks — nexuscode docs",
+    "description": "The 8 hook points, matching patterns, and how hook output can shape or block an action."
+  },
+  {
+    "path": "docs/misc/permissions.html",
+    "title": "Permissions & glob rules — nexuscode docs",
+    "description": "Six permission modes, last-match-wins glob rules, protected paths, sandbox profiles and secret redaction."
+  },
+  {
+    "path": "docs/misc/plugin-hubs.html",
+    "title": "Plugins & hubs — nexuscode docs",
+    "description": "Install plugins from folder/tar.gz/git, sha256-verified manifests, ed25519 pinning, executable plugin tools over JSON-stdio."
+  },
+  {
+    "path": "docs/misc/server.html",
+    "title": "Server & UI surfaces — nexuscode docs",
+    "description": "serve (HTTP + SSE + dashboard), web, gui, acp — and installing/uninstalling the optional surfaces."
+  },
+  {
+    "path": "docs/misc/snapshots.html",
+    "title": "Snapshots, undo & worktree — nexuscode docs",
+    "description": "Portable before/after snapshots, undo/redo, and git-native snapshots under refs/nexuscode/auto."
+  },
+  {
+    "path": "docs/misc/troubleshooting.html",
+    "title": "Troubleshooting — nexuscode docs",
+    "description": "doctor, common failures and their fixes: keys, proxies, MCP servers, plugins, telemetry opt-out."
+  },
+  {
+    "path": "docs/modes/five-modes.html",
+    "title": "The five work modes — nexuscode docs",
+    "description": "planner / agent / architect / coder / ask — what each persona is instructed to do and not to do."
+  },
+  {
+    "path": "docs/modes/modes-tools.html",
+    "title": "Tools & access per mode — nexuscode docs",
+    "description": "Which tools each mode may call, how permissions gate them, and what the read-only personas really see."
+  },
+  {
+    "path": "docs/orchestration/company-mode.html",
+    "title": "Company mode — nexuscode docs",
+    "description": "recursive agent org: hire and supervise employees, per-employee routing, graph + chat tabs, permission sidebar, parallel slots."
+  },
+  {
+    "path": "docs/orchestration/orchestrate.html",
+    "title": "The orchestrate loop — nexuscode docs",
+    "description": "plan → 1–8 parallel subagents → mandatory reviewer verdict → fix loop, with isolated tool environments and path-scoped writes."
+  },
+  {
+    "path": "docs/orchestration/team.html",
+    "title": "Fixed parallel teams — nexuscode docs",
+    "description": "The team command: a fixed set of agents run side by side on the same repo, each in its own session."
+  },
+  {
+    "path": "docs/sessions/search-tag-pin.html",
+    "title": "Search, tags & pin — nexuscode docs",
+    "description": "Full-text search across all transcripts, tags, pinned sessions with priority ordering and the * marker."
+  },
+  {
+    "path": "docs/sessions/shared-store.html",
+    "title": "Shared store & session management — nexuscode docs",
+    "description": "One durable JSON store for every project: list, resume, fork, rename, export/import and per-session journals."
+  },
+  {
+    "path": "docs/tui/fullscreen.html",
+    "title": "Fullscreen TUI v2 — nexuscode docs",
+    "description": "The fullscreen surface: 7-panel sidebar, two-level menu overlay, live model list, per-session history."
+  },
+  {
+    "path": "docs/tui/repl.html",
+    "title": "REPL & slash commands — nexuscode docs",
+    "description": "The built-in default surface: prompts with @-attachments and !-shell escapes, and the full slash command list."
+  },
+  {
+    "path": "docs/tui/themes.html",
+    "title": "Themes & in-chat settings — nexuscode docs",
+    "description": "Switch themes from inside the chat, change models and providers without leaving the session."
+  },
+  {
+    "path": "spec.html",
+    "title": "nexuscode — unified specification",
+    "description": "nexuscode v1.7.4 unified specification: IEEE-830-style requirements, interfaces, acceptance scenarios and traceability for the portable Go AI coding agent."
+  }
+]
