@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.8.4 (unreleased release-gate repair)
+
+- Restore the missing final newline in `internal/ui/webpage.go`; the exact release formatting gate previously failed before compilation. Embedded dashboard content is unchanged.
+- Synchronize current application and documentation versions, including authored shared-shell content templates; preserve historical QA and published v1.8.1 download targets.
+- Add `bash scripts/check-release.sh v1.8.4` for formatting, tag/source/docs agreement, generated drift, build, vet and internal tests. Remove the ineffective `main.version` linker override; runtime version comes from `app.Version`.
+- Use a new v1.8.4 tag on the corrected commit; do not force-move historical v1.8.2/v1.8.3 tags. See [local verification and limitations](qa-1.8.4.md).
+
 ## v1.8.3 (unreleased maintenance update)
 
 - Expand the Company mode guides with source-checked launch/history commands, flag defaults and shared-parser limitations, recursive hiring/routing rules, caps, permission/read-only behavior, terminal controls, persistence, interrupts and troubleshooting. Clarify that saved history is read-only, workers share a workspace, and per-engine request/cost limits are not a company-wide budget.

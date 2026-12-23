@@ -21,11 +21,7 @@ jobs:
           go-version: "1.27"
 
       - name: Verify formatting and static analysis
-        run: |
-          test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
-          go build ./...
-          go vet ./...
-          go test ./internal/...
+        run: bash scripts/check-release.sh "${GITHUB_REF_NAME}"
 
       - name: Cross-compile 11 platforms
         shell: bash
@@ -45,7 +41,7 @@ jobs:
             env GOOS="$GOOS" GOARCH="$GOARCH" \
               GOARM="$GOARM" CGO_ENABLED=0 \
               go build -trimpath \
-              -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" \
+              -ldflags "-s -w" \
               -o "dist/nexuscode-${GITHUB_REF_NAME}-${GOOS}-${GOARCH}${GOARM}${EXT}" .
           }
 

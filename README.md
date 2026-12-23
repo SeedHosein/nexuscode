@@ -2,7 +2,7 @@
 
 **nexuscode** is a portable, single-binary, plugin-extensible AI coding agent that runs in the terminal and behind headless protocol surfaces. One static Go binary embeds the engine, tools, registries and TUI; all model inference, MCP servers, LSP servers, plugin tools and browsers are external processes or endpoints the binary orchestrates. The core is dependency-free and plugin-agnostic: any optional capability lives inside a plugin and disappears when the plugin is removed.
 
-Current development version: **v1.8.3** (unreleased maintenance update; see the [changelog](docs/changelog.md)). Includes company mode, self-update, the official plugin store and the four UI surfaces. Requirement status, including partial and planned work, is tracked in [docs/reference-coverage.md](docs/reference-coverage.md).
+Current development version: **v1.8.4** (unreleased release-gate repair; see the [changelog](docs/changelog.md) and [local release verification](docs/qa-1.8.4.md)). Includes company mode, self-update, the official plugin store and the four UI surfaces. Requirement status, including partial and planned work, is tracked in [docs/reference-coverage.md](docs/reference-coverage.md).
 
 [Documentation](https://seedhosein.github.io/nexuscode/) · [Command reference](https://seedhosein.github.io/nexuscode/docs/cli/commands.html) · [Releases and downloads](https://github.com/SeedHosein/nexuscode/releases) · [MIT license](LICENSE)
 
@@ -162,7 +162,7 @@ and orchestrate reruns received reviewer approval. These were small constrained
 runs, not exhaustive assurance: read-only modes voluntarily refused edits, and
 JSON-output/persona-mode fixes have deterministic regression coverage but await
 a post-fix live CLI rerun. Development
-remains **v1.8.3 unreleased**; published downloads remain **v1.8.1**.
+remains **v1.8.4 unreleased**; published downloads remain **v1.8.1**.
 
 ## Development
 

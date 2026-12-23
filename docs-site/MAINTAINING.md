@@ -1,6 +1,6 @@
 # Documentation maintenance
 
-Current documentation target: **v1.8.3**. This is a docs-only change: the application version remains unchanged. Historical changelog and requirement-introduction versions must remain historical.
+Current documentation target: **v1.8.4**, matching the application version. Historical changelog and requirement-introduction versions must remain historical.
 
 ## Sources and generated output
 
@@ -36,6 +36,10 @@ python3 -m http.server 8767 --directory docs-site
 A second sync must report **0 generated pages updated**. Validation checks all HTML links/assets/fragments, duplicate IDs, Pages-subpath compatibility, exact source/output inventory, shared shell/asset presence, one header/footer/main/h1 per non-home page, inline-script regressions, navigation completeness, generated drift and application-version agreement. Tests exercise read-only drift detection, rebuild idempotence, home isolation, escaping and deliberately broken pages. Only Python's standard library is needed.
 
 `VERSION` lives in `sync_docs.py` and is imported by the validator. Advance it with `internal/app/app.go` only when the application version advances. Update current-version body copy deliberately; never globally replace historical release notes or requirement badges. Download fallback URLs intentionally target published v1.8.1 assets rather than the unreleased development version; the separately maintained landing page refreshes them using the latest-release API when available.
+
+## Release preflight
+
+Run `bash scripts/check-release.sh v1.8.4` with the supported Go toolchain on PATH. This is also the release workflow gate: it checks formatting, tag/application/docs agreement, current body sources, QA-report presence, generated drift, links, build, vet and internal tests. Run `go test -count=1 ./...` separately for full command regressions. Use a new version-bearing commit and new tag for corrected releases; never force-move failed historical tags.
 
 ## Browser checks
 
