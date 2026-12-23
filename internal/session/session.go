@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -67,7 +68,68 @@ func dataRoot() string {
 	return filepath.Join(home, ".local", "share", "nexuscode")
 }
 
+// validateID accepts generated IDs and simple historical names, never paths or
+// percent escapes. Do not decode input here: encoded paths are not session IDs.
+func validateID(id string) error {
+	if id == "" || strings.EqualFold(id, "index") {
+		return fmt.Errorf("invalid session ID %q", id)
+	}
+	for _, c := range id {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			return fmt.Errorf("invalid session ID %q", id)
+		}
+	}
+	return nil
+}
+
+// path is retained for package callers; disk access uses Root-relative names.
 func (s *Store) path(id string) string { return filepath.Join(s.Dir, id+".json") }
+
+func (s *Store) readFile(name string) ([]byte, error) {
+	root, err := os.OpenRoot(s.Dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return root.ReadFile(name)
+}
+
+// writeFile confines access even if symlinks are swapped during an operation.
+// Exclusive temporary files avoid following attacker-controlled .tmp links.
+func (s *Store) writeFile(name string, b []byte) error {
+	root, err := os.OpenRoot(s.Dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if info, err := root.Lstat(name); err != nil && !os.IsNotExist(err) {
+		return err
+	} else if err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("refusing symlink %s", name)
+	}
+	var f *os.File
+	var tmp string
+	for {
+		tmp = name + ".tmp-" + NewID()
+		f, err = root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if !os.IsExist(err) {
+			break
+		}
+	}
+	if err != nil {
+		return err
+	}
+	defer root.Remove(tmp)
+	_, err = f.Write(b)
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return root.Rename(tmp, name)
+}
 
 var idCounter atomic.Uint64
 
@@ -85,31 +147,34 @@ func (s *Store) Create(root, mode, agentName, provider, modelName string) *Sessi
 
 // Save persists atomically and refreshes the index.
 func (s *Store) Save(sess *Session) error {
+	if sess == nil {
+		return fmt.Errorf("nil session")
+	}
+	if err := validateID(sess.ID); err != nil {
+		return err
+	}
 	sess.Updated = time.Now().UTC()
-	b, err := json.MarshalIndent(sess, "", "  ")
-	if err != nil {
-		return err
-	}
-	tmp := s.path(sess.ID) + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, s.path(sess.ID)); err != nil {
-		return err
-	}
-	s.indexUpdate(sess)
-	return nil
+	return s.saveNoTouch(sess)
 }
 
 // Load reads one session by id.
 func (s *Store) Load(id string) (*Session, error) {
-	b, err := os.ReadFile(s.path(id))
+	if err := validateID(id); err != nil {
+		return nil, err
+	}
+	b, err := s.readFile(id + ".json")
 	if err != nil {
 		return nil, fmt.Errorf("session %s not found", id)
 	}
 	var sess Session
 	if err := json.Unmarshal(b, &sess); err != nil {
 		return nil, fmt.Errorf("session %s corrupt: %w", id, err)
+	}
+	if err := validateID(sess.ID); err != nil {
+		return nil, err
+	}
+	if sess.ID != id {
+		return nil, fmt.Errorf("session %s has mismatched ID %q", id, sess.ID)
 	}
 	return &sess, nil
 }
@@ -142,7 +207,7 @@ func (s *Store) indexUpdate(sess *Session) {
 
 func (s *Store) readIndex() map[string]indexEntry {
 	idx := map[string]indexEntry{}
-	if b, err := os.ReadFile(s.indexPath()); err == nil {
+	if b, err := s.readFile("index.json"); err == nil {
 		_ = json.Unmarshal(b, &idx)
 	}
 	return idx
@@ -150,22 +215,18 @@ func (s *Store) readIndex() map[string]indexEntry {
 
 func (s *Store) writeIndex(idx map[string]indexEntry) {
 	b, _ := json.MarshalIndent(idx, "", "  ")
-	_ = os.WriteFile(s.indexPath(), b, 0o644)
+	_ = s.writeFile("index.json", b)
 }
 
 // Reindex rebuilds index.json from every *.json (skipping the index itself).
 func (s *Store) Reindex() (int, error) {
-	matches, _ := filepath.Glob(filepath.Join(s.Dir, "*.json"))
+	list, err := s.List(true, "")
+	if err != nil {
+		return 0, err
+	}
 	idx := map[string]indexEntry{}
 	n := 0
-	for _, m := range matches {
-		if filepath.Base(m) == "index.json" {
-			continue
-		}
-		var sess Session
-		if err := json.Unmarshal(mustRead(m), &sess); err != nil || sess.ID == "" {
-			continue
-		}
+	for _, sess := range list {
 		idx[sess.ID] = indexEntry{Name: sess.Name, Root: sess.Root, Updated: sess.Updated, Model: sess.Model, Provider: sess.Provider, Mode: sess.Mode, Tags: sess.Tags, Pin: sess.Pin, Tokens: sess.Tokens, Messages: len(sess.Messages)}
 		n++
 	}
@@ -173,22 +234,33 @@ func (s *Store) Reindex() (int, error) {
 	return n, nil
 }
 
-func mustRead(p string) []byte {
-	b, _ := os.ReadFile(p)
-	return b
-}
-
 // List returns sessions sorted pinned-first then newest; projectRoot filters
 // by PartitionByRoot unless all=true.
 func (s *Store) List(all bool, projectRoot string) ([]*Session, error) {
 	var out []*Session
-	entries, _ := os.ReadDir(s.Dir)
+	root, err := os.OpenRoot(s.Dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	entries, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
+		return nil, err
+	}
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") || e.Name() == "index.json" {
 			continue
 		}
+		id := strings.TrimSuffix(e.Name(), ".json")
+		if validateID(id) != nil {
+			continue
+		}
+		b, err := root.ReadFile(e.Name())
+		if err != nil {
+			continue
+		}
 		var sess Session
-		if err := json.Unmarshal(mustRead(filepath.Join(s.Dir, e.Name())), &sess); err != nil || sess.ID == "" {
+		if err := json.Unmarshal(b, &sess); err != nil || validateID(sess.ID) != nil || sess.ID != id {
 			continue
 		}
 		if !all && projectRoot != "" && sess.Root != projectRoot {
@@ -288,14 +360,17 @@ func (s *Store) TagRemove(id, tag string) error {
 }
 
 func (s *Store) saveNoTouch(sess *Session) error {
+	if sess == nil {
+		return fmt.Errorf("nil session")
+	}
+	if err := validateID(sess.ID); err != nil {
+		return err
+	}
 	b, err := json.MarshalIndent(sess, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(s.path(sess.ID)+".tmp", b, 0o644); err != nil {
-		return err
-	}
-	if err := os.Rename(s.path(sess.ID)+".tmp", s.path(sess.ID)); err != nil {
+	if err := s.writeFile(sess.ID+".json", b); err != nil {
 		return err
 	}
 	s.indexUpdate(sess)
@@ -323,7 +398,9 @@ func (s *Store) Rewind(id string, n int) (int, error) {
 		return 0, fmt.Errorf("rewind target %d out of range (session has %d messages)", n, len(sess.Messages))
 	}
 	bak, _ := json.MarshalIndent(sess, "", "  ")
-	_ = os.WriteFile(s.path(id)+".rewind-backup", bak, 0o644)
+	if err := s.writeFile(id+".json.rewind-backup", bak); err != nil {
+		return 0, err
+	}
 	removed := len(sess.Messages) - n
 	sess.Messages = append([]Message(nil), sess.Messages[:n]...)
 	sess.Updated = time.Now().UTC()
@@ -332,7 +409,20 @@ func (s *Store) Rewind(id string, n int) (int, error) {
 
 // Delete removes a session file and index row.
 func (s *Store) Delete(id string) error {
-	if err := os.Remove(s.path(id)); err != nil {
+	if err := validateID(id); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(s.Dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if info, err := root.Lstat(id + ".json"); err != nil {
+		return err
+	} else if info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("refusing session symlink %s", id)
+	}
+	if err := root.Remove(id + ".json"); err != nil {
 		return fmt.Errorf("session %s not found", id)
 	}
 	idx := s.readIndex()
@@ -437,10 +527,20 @@ func containsTag(tags []string, tag string) bool {
 	return false
 }
 
-// Import loads legacy project-hidden session JSONs; existing ids are never
-// overwritten and files are copied under a fresh id when the id collides.
+// Import loads legacy project-hidden session JSONs without overwriting existing
+// IDs. Source and destination disk access are confined to their respective roots.
 func (s *Store) Import(dir string) (int, error) {
-	entries, err := os.ReadDir(dir)
+	src, err := os.OpenRoot(dir)
+	if err != nil {
+		return 0, err
+	}
+	defer src.Close()
+	dst, err := os.OpenRoot(s.Dir)
+	if err != nil {
+		return 0, err
+	}
+	defer dst.Close()
+	entries, err := fs.ReadDir(src.FS(), ".")
 	if err != nil {
 		return 0, err
 	}
@@ -449,16 +549,28 @@ func (s *Store) Import(dir string) (int, error) {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
-		var sess Session
-		if json.Unmarshal(mustRead(filepath.Join(dir, e.Name())), &sess) != nil || sess.ID == "" {
+		b, err := src.ReadFile(e.Name())
+		if err != nil {
 			continue
 		}
-		if _, err := os.Stat(s.path(sess.ID)); err == nil {
-			continue // idempotent: existing ids never overwritten
+		var sess Session
+		if json.Unmarshal(b, &sess) != nil || validateID(sess.ID) != nil {
+			continue
 		}
-		b, _ := json.MarshalIndent(sess, "", "  ")
-		if err := os.WriteFile(s.path(sess.ID), b, 0o644); err != nil {
+		f, err := dst.OpenFile(sess.ID+".json", os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if os.IsExist(err) {
+			continue
+		}
+		if err != nil {
 			return n, err
+		}
+		_, err = f.Write(b)
+		closeErr := f.Close()
+		if err != nil {
+			return n, err
+		}
+		if closeErr != nil {
+			return n, closeErr
 		}
 		s.indexUpdate(&sess)
 		n++

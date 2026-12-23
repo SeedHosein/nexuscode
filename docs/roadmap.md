@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current development version: **v1.8.5**. The shared web/GUI conversational workspace adds session continuation, streamed replies and tool details, run configuration and local appearance settings. Company mode remains CLI/TUI-only. See [changelog](changelog.md).
+Current development version: **v1.8.6** (unreleased). The shared web/GUI workspace adds session search, confirmed delete/compact actions, assistant copy, transcript JSON export and safe inline/fenced code display. Company history is available through read-only API endpoints for stored runs, graph nodes and messages; execution and approvals remain terminal-only. See [changelog](changelog.md) and [verification scope](qa-1.8.6.md).
 
 ## Shipped since v1.6
 

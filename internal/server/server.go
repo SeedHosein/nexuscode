@@ -68,6 +68,9 @@ func (s *Server) routes() {
 	if s.cors {
 		s.mux.HandleFunc("OPTIONS /", s.guard(func(http.ResponseWriter, *http.Request) {}))
 	}
+	s.mux.HandleFunc("GET /api/company/runs", s.guard(s.handleCompanyRuns))
+	s.mux.HandleFunc("GET /api/company/runs/{id}", s.guard(s.handleCompanyRun))
+	s.mux.HandleFunc("GET /api/workspace", s.guard(s.handleWorkspace))
 	s.mux.HandleFunc("GET /api/health", s.guard(s.handleHealth))
 	s.mux.HandleFunc("GET /api/sessions", s.guard(s.handleSessions))
 	s.mux.HandleFunc("GET /api/sessions/{id}", s.guard(s.handleSession))
@@ -118,12 +121,20 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "service": "nexuscode", "version": app.Version, "root": s.app.Root})
 }
 
-func (s *Server) handleSessions(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
+	if !lockSessionRequest(w, r) {
+		return
+	}
+	defer runnerLifecycleMu.Unlock()
 	list, _ := s.app.Store.List(false, s.app.Root)
 	writeJSON(w, 200, list)
 }
 
 func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
+	if !lockSessionRequest(w, r) {
+		return
+	}
+	defer runnerLifecycleMu.Unlock()
 	sess, err := s.app.Store.Load(r.PathValue("id"))
 	if err != nil {
 		http.Error(w, err.Error(), 404)
@@ -133,6 +144,10 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSessionDelete(w http.ResponseWriter, r *http.Request) {
+	if !lockSessionRequest(w, r) {
+		return
+	}
+	defer runnerLifecycleMu.Unlock()
 	id := r.PathValue("id")
 	if strings.HasPrefix(id, "adhoc") {
 		http.Error(w, "cannot delete an ad-hoc session", 400)
@@ -196,15 +211,18 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "streaming unsupported", 500)
 		return
 	}
+	if !lockSessionRequest(w, r) {
+		return
+	}
+	defer runnerLifecycleMu.Unlock()
+	sess, store, err := s.app.NewSession(app.EngineOpts{}, req.Session, req.Continue, false)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
-
-	sess, store, err := s.app.NewSession(app.EngineOpts{}, req.Session, req.Continue, false)
-	if err != nil {
-		sseWrite(w, flusher, "error", err.Error(), nil)
-		return
-	}
 	eng, err := s.app.NewEngine(app.EngineOpts{
 		Mode: req.Mode, Agent: req.Agent, Provider: req.Provider, Model: req.Model,
 		Permission: req.Permission, MaxSteps: req.MaxSteps,
@@ -243,6 +261,10 @@ func (s *Server) handleCompact(w http.ResponseWriter, r *http.Request) {
 	}
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	_ = json.Unmarshal(body, &req)
+	if !lockSessionRequest(w, r) {
+		return
+	}
+	defer runnerLifecycleMu.Unlock()
 	sess, err := s.app.Store.Load(req.Session)
 	if err != nil {
 		http.Error(w, err.Error(), 404)
@@ -323,7 +345,35 @@ func (s *Server) handleJobCreate(w http.ResponseWriter, r *http.Request) {
 
 // runnerLifecycleMu protects durable session read/modify/write transactions,
 // including engine-internal saves, across runner jobs and Server instances.
-var runnerLifecycleMu sync.Mutex
+// This process-wide coordinator also serializes different sessions: Save
+// updates a shared index, and Continue selects from that index. Never key it
+// by a request ID: the loaded document is authoritative. executeJob must not
+// acquire it again because runJob already owns the entire transaction.
+var runnerLifecycleMu = lifecycleLock{token: make(chan struct{}, 1)}
+
+type lifecycleLock struct{ token chan struct{} }
+
+func (m *lifecycleLock) Lock()   { m.token <- struct{}{} }
+func (m *lifecycleLock) Unlock() { <-m.token }
+func (m *lifecycleLock) lockContext(ctx context.Context) error {
+	select {
+	case m.token <- struct{}{}:
+		if err := ctx.Err(); err != nil {
+			m.Unlock()
+			return err
+		}
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+func lockSessionRequest(w http.ResponseWriter, r *http.Request) bool {
+	if err := runnerLifecycleMu.lockContext(r.Context()); err != nil {
+		http.Error(w, err.Error(), http.StatusRequestTimeout)
+		return false
+	}
+	return true
+}
 
 func (s *Server) runJob(j *job) {
 	runnerLifecycleMu.Lock()

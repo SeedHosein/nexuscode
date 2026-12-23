@@ -315,8 +315,8 @@ agent, not typed into a chat pane.</p>
 Fullscreen itself loads the newest saved company automatically; <strong>Ctrl+T</strong> cycles
 main chat, company graph and agent chats there. Fullscreen tool/user summaries
 remain abbreviated; its controls are distinct from the dedicated surface above.
-The web/GUI dashboard has <strong>no company launcher, graph or permission sidebar</strong>.
-Use a real terminal for the company surface or the headless CLI for automation.</p>
+The web/GUI company history integration is <strong>read-only</strong>: stored runs expose their graph nodes and saved messages through <code>GET /api/company/runs</code> and <code>GET /api/company/runs/{id}</code>. This is a saved snapshot, not a live execution graph. The list includes task, timestamps, root agent, completion and node count; detail includes parent links, routing/status, summaries, token counts and user/assistant/tool message content (system messages are omitted). Browser visualization is being integrated separately; API availability does not imply browser execution or approval support.
+There is <strong>no web company launcher or permission approval sidebar</strong>. Use a real terminal for company execution and approvals, or the headless CLI for automation; headless permission asks are denied by default.</p>
 <h2 class="text-xl font-bold tracking-tight mt-6">Persistence, history and interruption</h2>
 <p class="text-zinc-300 text-sm leading-7">Runs are saved under the project root at <code>.nexuscode/company/&lt;id&gt;.json</code> as state
 changes and at termination. Saved state includes the task, root, parallel setting,

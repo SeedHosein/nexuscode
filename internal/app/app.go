@@ -30,7 +30,7 @@ import (
 )
 
 // Version is the shipped+proposed unified spec version.
-const Version = "1.8.5"
+const Version = "1.8.6"
 
 // App is the wired runtime.
 type App struct {

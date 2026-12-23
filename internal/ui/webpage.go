@@ -16,45 +16,58 @@ const WebIndex = `<!doctype html>
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 "Segoe UI",Helvetica,Arial,sans-serif}button,input,textarea,select{font:inherit}button,a,input,select,textarea{touch-action:manipulation}button{cursor:pointer;border:1px solid var(--line);background:transparent;color:var(--fg);border-radius:7px;min-height:36px;padding:6px 10px}button:hover:not(:disabled){background:var(--line)}button:disabled{opacity:.45;cursor:not-allowed}:focus-visible{outline:2px solid var(--accent);outline-offset:3px}input,select,textarea{border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);padding:8px;width:100%;min-width:0}label{display:block;font-size:12px;color:var(--dim);margin-bottom:5px}h1,h2,h3,p{margin:0}h1{font-size:15px;letter-spacing:-.3px}h2{font-size:14px}h3,.eyebrow{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}.workspace{height:100vh;height:100dvh;display:grid;grid-template-columns:246px minmax(0, 1fr) 298px;grid-template-areas:"sidebar main inspector";overflow:hidden}.sidebar{grid-area:sidebar;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;padding:18px 14px;gap:20px}.brand{display:flex;align-items:center;gap:10px}.brand-mark{font:700 21px Georgia,serif;color:var(--accent);border:1px solid var(--accent);width:31px;height:31px;display:grid;place-items:center;border-radius:8px}.brand small{font:10px monospace;color:var(--dim)}.project{border-block:1px solid var(--line);padding:15px 0}.project strong{display:block;font-size:13px}.project p{font:11px/1.6 monospace;color:var(--dim);overflow-wrap:anywhere;margin-top:5px}.history{flex:1;min-height:0;overflow:auto}.section-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.section-heading button{min-height:28px;font-size:11px}.sidebar footer{border-top:1px solid var(--line);padding-top:12px}.muted,.empty{color:var(--dim);font-size:12px}.sidebar #new-conversation{width:100%;text-align:left;color:var(--accent)}ul{list-style:none;margin:0;padding:0}li{font-size:12px;overflow-wrap:anywhere;padding:8px 0;border-bottom:1px solid var(--line)}.history li{border:0;padding:2px 0}.session-button{display:block;width:100%;text-align:left;border-color:transparent;overflow:hidden}.session-button strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:500}.session-button small{color:var(--dim);font:10px monospace}.session-button[aria-current="true"]{background:var(--panel);border-color:var(--line);color:var(--accent)}
 .main{grid-area:main;display:flex;flex-direction:column;min-width:0;min-height:0}.toolbar{height:65px;flex-shrink:0;display:flex;align-items:center;gap:12px;padding:0 20px;border-bottom:1px solid var(--line)}.toolbar-heading{flex:1;min-width:0}.toolbar h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.toolbar small{color:var(--dim);font-size:10px}.icon-button{width:36px;padding:5px}.transcript{flex:1;min-height:0;overflow:auto;padding:var(--space) max(var(--space),calc((100% - 780px)/2));scrollbar-gutter:stable}.welcome{padding:45px 0;max-width:500px}.welcome .eyebrow{color:var(--accent);margin-bottom:16px}.welcome h2{font-size:25px;font-weight:500;letter-spacing:-.6px;margin-bottom:10px}.welcome p{color:var(--dim);line-height:1.8}.message{padding:20px 0;border-bottom:1px solid var(--line)}.message h3{color:var(--accent);margin-bottom:9px}.message.user h3{color:var(--dim)}.message-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}.message.user .message-body{font-weight:500}
 .tool-event{margin:10px 0;padding:9px 12px;border:1px solid var(--line);border-radius:6px;font:11px/1.7 monospace}.tool-event summary{cursor:pointer;color:var(--dim)}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;font:11px/1.7 monospace}#runout{color:var(--dim)}.composer-wrap{padding:12px max(var(--space),calc((100% - 780px)/2)) 16px}.composer{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:12px}.composer:focus-within{border-color:var(--accent)}.composer label{font-size:10px;letter-spacing:.09em;text-transform:uppercase}.composer textarea{resize:vertical;min-height:72px;max-height:220px;border:0;padding:4px 0;background:transparent;line-height:1.6}.composer textarea:focus{outline:none}.actions{display:flex;align-items:center;gap:8px;margin-top:8px}.actions .hint{flex:1;font-size:10px;color:var(--dim)}#submit{background:var(--accent);color:var(--ink);border-color:var(--accent);font-weight:600}.status-line{display:flex;gap:8px;align-items:center;padding-top:8px;min-height:28px}#run-status{font-size:11px;color:var(--dim)}[data-state="error"]{color:var(--danger)!important}[data-state="running"],[data-state="complete"]{color:var(--accent)!important}
-.inspector{grid-area:inspector;background:var(--side);border-left:1px solid var(--line);min-height:0;overflow:auto;padding:20px 16px}.inspector-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}.config-grid{display:grid;grid-template-columns:minmax(0, 1fr) minmax(0, 1fr);gap:12px}.wide{grid-column:1/-1}.note{font-size:11px;color:var(--dim);margin:12px 0 20px}.tabs{display:flex;border-bottom:1px solid var(--line);gap:2px;margin:20px 0 12px}.tabs button{font-size:11px;padding:7px;border-radius:0;border:0;border-bottom:2px solid transparent}.tabs button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}[hidden]{display:none!important}.badge{font-size:10px;color:var(--dim)}.badge:before{content:"• ";color:var(--accent)}details>summary{cursor:pointer;color:var(--dim);font-size:12px}.appearance{border-top:1px solid var(--line);padding-top:14px;margin-top:24px}.appearance .config-grid{margin-top:12px}.shell-sidebar-hidden{grid-template-columns:0 minmax(0, 1fr) 298px}.shell-sidebar-hidden .sidebar{visibility:hidden;padding:0;border:0}.shell-inspector-hidden{grid-template-columns:246px minmax(0, 1fr) 0}.shell-inspector-hidden .inspector{visibility:hidden;padding:0;border:0}.shell-sidebar-hidden.shell-inspector-hidden{grid-template-columns:0 minmax(0, 1fr) 0}kbd{font:10px monospace}
+.inspector{grid-area:inspector;background:var(--side);border-left:1px solid var(--line);min-height:0;overflow:auto;padding:16px}.inspector-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}.config-grid{display:grid;grid-template-columns:minmax(0, 1fr) minmax(0, 1fr);gap:12px}.wide{grid-column:1/-1}.note{font-size:11px;color:var(--dim);margin:12px 0 20px}.tabs{display:flex;border-bottom:1px solid var(--line);gap:2px;margin:20px 0 12px}.tabs button{font-size:11px;padding:7px;border-radius:0;border:0;border-bottom:2px solid transparent}.tabs button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}[hidden]{display:none!important}.badge{font-size:10px;color:var(--dim)}.badge:before{content:"• ";color:var(--accent)}details>summary{cursor:pointer;color:var(--dim);font-size:12px}.appearance{border-top:1px solid var(--line);padding-top:14px;margin-top:24px}.appearance .config-grid{margin-top:12px}.shell-sidebar-hidden{grid-template-columns:0 minmax(0, 1fr) 298px}.shell-sidebar-hidden .sidebar{visibility:hidden;padding:0;border:0}.shell-inspector-hidden{grid-template-columns:246px minmax(0, 1fr) 0}.shell-inspector-hidden .inspector{visibility:hidden;padding:0;border:0}.shell-sidebar-hidden.shell-inspector-hidden{grid-template-columns:0 minmax(0, 1fr) 0}kbd{font:10px monospace}
 @media(max-width:1150px){.workspace{grid-template-columns:220px minmax(0, 1fr) 0}.inspector{display:none}.workspace.inspector-open .inspector{display:block;visibility:visible;position:fixed;right:0;top:65px;bottom:0;width:298px;z-index:5;box-shadow:-20px 0 40px #0003}.shell-sidebar-hidden{grid-template-columns:0 minmax(0, 1fr) 0}}
 @media(max-width:700px){.workspace{grid-template-columns:0 minmax(0, 1fr) 0}.sidebar{visibility:hidden}.workspace.mobile-sidebar .sidebar{visibility:visible;position:fixed;inset:65px auto 0 0;width:260px;z-index:6;box-shadow:20px 0 40px #0005;padding:18px 14px;background:var(--side)}.toolbar{padding:0 12px}.transcript{padding:16px}.composer-wrap{padding:10px 12px}.actions .hint{font-size:9px}button{min-height:44px}.welcome{padding:25px 0}.inspector-header button{min-height:36px}}
 @media(prefers-reduced-motion:no-preference){button{transition:background .12s ease}}
+/* Compact, single-column inspector overrides: long model IDs stay readable. */
+.config-grid>div{grid-column:1/-1}.inspector{padding:16px;--space:16px}.inspector-header{margin-bottom:12px}.session-actions{padding-bottom:16px;margin-bottom:16px;border-bottom:1px solid var(--line)}.session-actions button{margin-top:8px}#delete-session{color:var(--danger)}
+.message-body p{min-height:1.1em}.message-body code{font:12px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--side);border:1px solid var(--line);border-radius:4px;padding:1px 4px}.message-body pre{white-space:pre;overflow:auto;overflow-wrap:normal;background:var(--side);border:1px solid var(--line);padding:14px;border-radius:6px;margin:12px 0}.message-body pre code{border:0;padding:0;background:none}.message>button{font-size:11px;margin-top:10px;min-height:30px}.history input{margin-bottom:8px}#sidebar-resources{max-height:42%;overflow:auto;border-top:1px solid var(--line);padding-top:12px}#sidebar-resources .tabs{margin-top:10px;flex-wrap:wrap}#sidebar-resources ul{padding-left:16px;font-size:12px}#close-sidebar{display:none}
+#panel-backdrop{position:fixed;inset:65px 0 0;background:#0007;border:0;border-radius:0;z-index:4;width:100%}#copy-fallback{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(600px,calc(100% - 32px));padding:24px;background:var(--panel);border:1px solid var(--line);border-radius:10px;z-index:20;box-shadow:0 0 0 100vmax #0009}#copy-text{height:240px;margin-bottom:12px}
+@media(max-width:1150px){.workspace.inspector-open .inspector{width:min(340px,100vw);padding:16px}.shell-inspector-hidden{grid-template-columns:220px minmax(0,1fr) 0}.shell-sidebar-hidden.shell-inspector-hidden{grid-template-columns:0 minmax(0,1fr) 0}}
+@media(max-width:700px){.workspace,.shell-inspector-hidden{grid-template-columns:0 minmax(0,1fr) 0}.workspace.mobile-sidebar .sidebar{width:min(300px,100vw);overflow:auto}#close-sidebar{display:block}.toolbar{gap:6px}.toolbar button{font-size:12px;padding:6px}.toolbar-heading{min-width:40px}.toolbar small{display:block;max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.message>button,.inspector-header button{min-height:44px}.sidebar{gap:12px}.actions .hint{display:none}}
 </style>
 </head>
 <body>
+<button id="panel-backdrop" type="button" aria-label="Close navigation panels" hidden></button>
 <div class="workspace" id="workspace">
 <aside class="sidebar" id="sidebar" aria-label="Project and conversations">
- <div class="brand"><span class="brand-mark" aria-hidden="true">n</span><div><h1>NexusCode</h1><small>LOCAL CODING WORKSPACE</small></div></div>
+ <button id="close-sidebar" type="button" aria-label="Close sidebar">Close sidebar</button><div class="brand"><span class="brand-mark" aria-hidden="true">n</span><div><h1>NexusCode</h1><small>LOCAL CODING WORKSPACE</small></div></div>
  <button id="new-conversation" type="button" title="New conversation (Ctrl/⌘ Shift O)">＋ New conversation</button>
  <div class="project"><h3>Current project</h3><strong id="project-name">Connecting…</strong><p id="project-root">Reading workspace root…</p></div>
- <nav class="history" aria-labelledby="sessions-title"><div class="section-heading"><h3 id="sessions-title">Conversations</h3><button id="refresh-sessions" type="button" aria-label="Refresh conversations">Refresh</button></div><ul id="sessions" aria-live="polite"><li class="empty">Loading sessions…</li></ul></nav>
- <footer><span id="connection" class="badge" role="status">Connecting</span><p id="ver" class="muted">Local server</p></footer>
-</aside>
-<main class="main" aria-labelledby="conversation-title">
- <header class="toolbar"><button class="icon-button" id="sidebar-toggle" type="button" aria-label="Toggle project sidebar" aria-controls="sidebar" aria-expanded="true" title="Toggle sidebar (Ctrl/⌘ B)">☰</button><div class="toolbar-heading"><h2 id="conversation-title">New conversation</h2><small id="session-label">No session selected</small></div><button id="inspector-toggle" type="button" aria-controls="inspector" aria-expanded="true" title="Toggle inspector (Ctrl/⌘ I)">Inspect</button></header>
- <div id="transcript" class="transcript" role="log" aria-label="Conversation transcript" tabindex="0"><div id="welcome" class="welcome"><p class="eyebrow">Workspace / conversation</p><h2 id="run-title">A clear path from intent to code.</h2><p>Describe the change, ask about your code, or pick up a saved conversation. Your agent's responses and tool activity appear here.</p><p class="note">Runs use the current project. Review permissions in the inspector before sending.</p></div><div id="runout" aria-label="Run diagnostics"></div></div>
- <div class="composer-wrap"><form id="run-form" class="composer"><label for="prompt">Message your agent</label><textarea id="prompt" placeholder="Ask a question or describe a change…" aria-describedby="run-status" required></textarea><div class="actions"><span class="hint"><kbd>Enter</kbd> send · <kbd>Shift Enter</kbd> newline</span><button id="cancel" type="button" disabled>Stop</button><button id="submit" type="submit">Send ↑</button></div></form><div class="status-line"><p id="run-status" role="status" aria-live="polite">Ready when you are.</p></div></div>
-</main>
-<aside class="inspector" id="inspector" aria-label="Run configuration and resources">
- <div class="inspector-header"><h2>Run inspector</h2><span class="eyebrow">Nexus / local</span></div>
- <div class="config-grid" id="run-config">
- <div class="wide"><label for="agent">Agent persona</label><select id="agent"><option value="">Workspace default</option></select></div>
- <div><label for="mode">Mode</label><select id="mode"><option value="">Default</option><option>planner</option><option>agent</option><option>architect</option><option>coder</option><option>ask</option></select></div>
- <div><label for="permission">Permission</label><select id="permission"><option value="">Default</option><option>default</option><option>acceptEdits</option><option>plan</option><option>auto</option><option>dontAsk</option><option>bypassPermissions</option></select></div>
- <div><label for="provider">Provider override</label><input id="provider" placeholder="Configured name" autocomplete="off" spellcheck="false"></div>
- <div><label for="model">Model override</label><input id="model" placeholder="Provider model ID" autocomplete="off" spellcheck="false"></div>
- <div class="wide"><label for="max-steps">Maximum steps (optional)</label><input id="max-steps" type="number" min="1" max="10000" placeholder="Server default"></div>
- </div><p class="note">Blank overrides inherit workspace defaults. Agent personas may override mode, provider and model. Headless permission asks are denied; no approval dialog is available here.</p>
- <div class="tabs" role="tablist" aria-label="Workspace resources"><button id="tab-agents" role="tab" aria-controls="panel-agents" aria-selected="true" tabindex="0">Agents</button><button id="tab-skills" role="tab" aria-controls="panel-skills" aria-selected="false" tabindex="-1">Skills</button><button id="tab-tools" role="tab" aria-controls="panel-tools" aria-selected="false" tabindex="-1">Tools</button><button id="tab-health" role="tab" aria-controls="panel-health" aria-selected="false" tabindex="-1">Health</button></div>
+ <div class="tabs" role="tablist" aria-label="Workspace history"><button id="history-conversations" role="tab" aria-controls="conversation-history" aria-selected="true">Conversations</button><button id="history-company" role="tab" aria-controls="company-history" aria-selected="false" tabindex="-1">Company history</button></div>
+ <nav id="conversation-history" class="history" role="tabpanel" aria-labelledby="history-conversations"><div class="section-heading"><h3 id="sessions-title">Conversations</h3><button id="refresh-sessions" type="button" aria-label="Refresh conversations">Refresh</button></div><label for="session-search">Find conversation</label><input id="session-search" type="search" placeholder="Search name or ID" autocomplete="off"><ul id="sessions" aria-live="polite"><li class="empty">Loading sessions…</li></ul></nav>
+ <section id="company-history" class="history" role="tabpanel" aria-labelledby="history-company" hidden><div class="section-heading"><h3>Saved company runs</h3><button id="refresh-company" type="button">Refresh</button></div><p class="note">Read-only saved snapshots. No live controls.</p><ul id="company-runs" aria-live="polite"><li>Loading company history…</li></ul></section>
+ <details id="sidebar-resources"><summary>Workspace resources</summary> <div class="tabs" role="tablist" aria-label="Workspace resources"><button id="tab-agents" role="tab" aria-controls="panel-agents" aria-selected="true" tabindex="0">Agents</button><button id="tab-skills" role="tab" aria-controls="panel-skills" aria-selected="false" tabindex="-1">Skills</button><button id="tab-tools" role="tab" aria-controls="panel-tools" aria-selected="false" tabindex="-1">Tools</button><button id="tab-health" role="tab" aria-controls="panel-health" aria-selected="false" tabindex="-1">Health</button></div>
  <section id="panel-agents" role="tabpanel" aria-labelledby="tab-agents"><ul id="agents"><li class="empty">Loading agents…</li></ul></section>
  <section id="panel-skills" role="tabpanel" aria-labelledby="tab-skills" hidden><ul id="skills"><li class="empty">Loading skills…</li></ul><p class="note">Skills are context resources. Refer to a skill in your prompt; this surface has no separate skill invocation endpoint.</p></section>
  <section id="panel-tools" role="tabpanel" aria-labelledby="tab-tools" hidden><ul id="tools"><li class="empty">Loading tools…</li></ul></section>
  <section id="panel-health" role="tabpanel" aria-labelledby="tab-health" hidden><p id="health-summary" class="note">Checking the local server…</p><details><summary>View health JSON</summary><pre id="health" tabindex="0">Loading health…</pre></details><button id="refresh-health" type="button">Retry health</button></section>
- <details id="appearance" class="appearance"><summary>Personalize workspace</summary><div class="config-grid"><div><label for="theme">Theme</label><select id="theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></div><div><label for="density">Density</label><select id="density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></div><div class="wide"><label for="accent">Accent</label><select id="accent"><option value="mint">Nexus mint</option><option value="amber">Warm amber</option><option value="blue">Glacier blue</option></select></div></div><p class="note">Only appearance is saved in this browser. Prompts, credentials and run configuration are not stored locally.</p></details>
+</details>
+ <footer><span id="connection" class="badge" role="status">Connecting</span><p id="ver" class="muted">Local server</p></footer>
+</aside>
+<main class="main" aria-labelledby="conversation-title">
+ <header class="toolbar"><button class="icon-button" id="sidebar-toggle" type="button" aria-label="Toggle project sidebar" aria-controls="sidebar" aria-expanded="true" title="Toggle sidebar (Ctrl/⌘ B)">☰</button><div class="toolbar-heading"><h2 id="conversation-title">New conversation</h2><small id="session-label">No session selected</small></div><button id="export-conversation" type="button">Export JSON</button><button id="inspector-toggle" type="button" aria-controls="inspector" aria-expanded="true" title="Toggle inspector (Ctrl/⌘ I)">Inspect</button></header>
+ <div id="transcript" class="transcript" role="log" aria-label="Conversation transcript" tabindex="0"><div id="welcome" class="welcome"><p class="eyebrow">Workspace / conversation</p><h2 id="run-title">A clear path from intent to code.</h2><p>Describe the change, ask about your code, or pick up a saved conversation. Your agent's responses and tool activity appear here.</p><p class="note">Runs use the current project. Review permissions in the inspector before sending.</p></div><div id="runout" aria-label="Run diagnostics"></div></div>
+ <section id="company-view" class="transcript" aria-label="Read-only company history" hidden><p class="eyebrow">Company history · Read-only</p><p class="note">Saved snapshot only. Statuses are persisted, not live. Launch, resume, stop and permission controls are not available.</p><button id="back-conversations" type="button">Back to conversations</button><h2 id="company-heading" tabindex="-1">Select a saved run</h2><p id="company-state" role="status" aria-live="polite">Choose a run from Company history.</p><ul id="company-nodes" role="tree" aria-label="Saved agent tree"></ul><section aria-labelledby="company-node-title"><h2 id="company-node-title">Node details</h2><pre id="company-node-info"></pre><div id="company-messages"></div></section><h2>Final report</h2><pre id="company-final"></pre></section>
+ <div class="composer-wrap" id="conversation-composer"><form id="run-form" class="composer"><label for="prompt">Message your agent</label><textarea id="prompt" placeholder="Ask a question or describe a change…" aria-describedby="run-status" required></textarea><div class="actions"><span class="hint"><kbd>Enter</kbd> send · <kbd>Shift Enter</kbd> newline</span><button id="cancel" type="button" disabled>Stop</button><button id="submit" type="submit">Send ↑</button></div></form><div class="status-line"><p id="run-status" role="status" aria-live="polite">Ready when you are.</p></div></div>
+</main>
+<aside class="inspector" id="inspector" aria-label="Run configuration and resources">
+ <div class="inspector-header"><h2>Run inspector</h2><button id="close-inspector" type="button" aria-label="Close inspector">Close</button></div>
+ <section id="conversation-config"><details class="session-actions"><summary>Conversation actions</summary><p class="note">Compaction summarizes saved history. Deletion permanently removes this session. Both require confirmation.</p><button id="compact-session" type="button" disabled>Compact history…</button> <button id="delete-session" type="button" disabled>Delete session…</button></details>
+ <div class="config-grid" id="run-config">
+ <div class="wide"><label for="agent">Agent persona</label><select id="agent"><option value="">Workspace default</option></select></div>
+ <div><label for="mode">Mode</label><select id="mode"><option value="">Default</option><option>planner</option><option>agent</option><option>architect</option><option>coder</option><option>ask</option></select></div>
+ <div><label for="permission">Permission</label><select id="permission" aria-describedby="permission-help"><option value="">Default</option><option>default</option><option>acceptEdits</option><option>plan</option><option>auto</option><option>dontAsk</option><option>bypassPermissions</option></select></div>
+ <div><label for="provider">Provider override</label><input id="provider" list="providers" placeholder="Configured name" autocomplete="off" spellcheck="false"><datalist id="providers"></datalist></div>
+ <div><label for="model">Model override</label><input id="model" list="models" placeholder="Provider model ID" autocomplete="off" spellcheck="false"><datalist id="models"></datalist></div>
+ <div class="wide"><label for="max-steps">Maximum steps (optional)</label><input id="max-steps" type="number" min="1" max="10000" placeholder="Server default"></div>
+ </div><p id="workspace-defaults" class="note" role="status">Loading workspace defaults…</p><button id="refresh-workspace" type="button">Refresh defaults</button><p id="permission-help" class="note">Default: edits and commands requiring approval are denied here. Accept edits: file changes allowed; commands still need rules. Plan: write operations denied. Don’t ask: denies writes, fetch and MCP unless rules allow. Auto / bypass: broad automatic access; protected paths and deny rules still apply. Workspace rules and agent constraints remain authoritative.</p><p class="note">Blank overrides inherit workspace defaults. Agent personas may override mode, provider and model. Headless permission asks are denied; no approval dialog is available here.</p>
+ </section><details id="appearance" class="appearance"><summary>Personalize workspace</summary><div class="config-grid"><div><label for="theme">Theme</label><select id="theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></div><div><label for="density">Density</label><select id="density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></div><div class="wide"><label for="accent">Accent</label><select id="accent"><option value="mint">Nexus mint</option><option value="amber">Warm amber</option><option value="blue">Glacier blue</option></select></div></div><p class="note">Only appearance is saved in this browser. Prompts, credentials and run configuration are not stored locally.</p></details>
  <p class="note">Shortcuts: Ctrl/⌘ B sidebar · Ctrl/⌘ I inspector · Ctrl/⌘ Shift O new · Escape stop.</p>
 </aside>
 </div>
+<section id="copy-fallback" role="dialog" aria-modal="true" aria-labelledby="copy-title" hidden><h2 id="copy-title">Copy assistant response</h2><p class="note">Clipboard access was blocked. Select and copy the text below.</p><textarea id="copy-text" readonly aria-label="Assistant text to copy"></textarea><button id="close-copy" type="button">Close</button></section>
 <script>
 const el = id => document.getElementById(id);
 async function responseError(response) {
@@ -67,11 +80,110 @@ async function j(url) {
   return response.json();
 }
 let currentSession = '';
+let sessionList = [];
+function filterSessions() {
+  const query = el('session-search').value.trim().toLowerCase();
+  const matches = sessionList.filter(s => ((s.name || '') + ' ' + s.id).toLowerCase().includes(query));
+  renderList('sessions', matches, s => s.name || s.id);
+  if (query && !matches.length) el('sessions').children[0].textContent = 'No matching conversations.';
+}
+el('session-search').addEventListener('input', filterSessions);
 let sessionLoad = 0;
+let sessionBusy = false;
+function updateSessionActions() {
+  for (const id of ['compact-session','delete-session']) el(id).disabled = !currentSession || !!activeRun || sessionBusy;
+}
+async function mutateSession(action) {
+  if (historyMode || activeRun || sessionBusy || !currentSession || !['delete','compact'].includes(action)) return;
+  const id = currentSession;
+  const warning = action === 'delete' ? 'Permanently delete session ' + id + '? This cannot be undone.' : 'Compact session ' + id + '? Older saved history may be replaced by a summary.';
+  if (!window.confirm(warning)) return;
+  ++sessionLoad;
+  sessionBusy = true; updateSessionActions();
+  el('submit').disabled = true; el('new-conversation').disabled = true;
+  try {
+    const response = await fetch(action === 'delete' ? '/api/sessions/' + encodeURIComponent(id) : '/api/compact', {
+      method:action === 'delete' ? 'DELETE' : 'POST',
+      headers:{'Content-Type':'application/json'},
+      ...(action === 'compact' ? {body:JSON.stringify({session:id})} : {})
+    });
+    if (!response.ok) throw await responseError(response);
+    const result = await response.json();
+    if (action === 'delete') {
+      sessionBusy = false; newConversation();
+      setStatus('Session deleted.');
+    } else setStatus('Server reported ' + result.summarized + ' messages summarized. Reload the conversation to inspect saved history.');
+    await refreshSessions();
+  } catch (error) { setStatus('Unable to ' + action + ' session: ' + error.message, 'error'); }
+  finally {
+    sessionBusy = false; updateSessionActions();
+    el('submit').disabled = false; el('new-conversation').disabled = false;
+  }
+}
+el('delete-session').addEventListener('click', () => mutateSession('delete'));
+el('compact-session').addEventListener('click', () => mutateSession('compact'));
 function setStatus(text, state) {
   el('run-status').textContent = text;
   el('run-status').dataset.state = state || '';
 }
+function setMessage(body, text, formatted = true) {
+  body.dataset.source = text || '';
+  body.textContent = text || '';
+  if (!formatted || !text || !text.includes(String.fromCharCode(96))) return;
+  body.replaceChildren();
+  const tick = String.fromCharCode(96), fence = tick.repeat(3);
+  let code = null;
+  for (const line of text.split('\n')) {
+    if (line.trimStart().startsWith(fence)) {
+      if (code) code = null;
+      else {
+        const pre = document.createElement('pre'); code = document.createElement('code');
+        pre.appendChild(code); body.appendChild(pre);
+      }
+    } else if (code) {
+      code.textContent += (code.dataset.hasLine ? '\n' : '') + line;
+      code.dataset.hasLine = 'true';
+    }
+    else {
+      const paragraph = document.createElement('p');
+      const pieces = line.split(tick);
+      pieces.forEach((piece, index) => {
+        const span = document.createElement(index % 2 && index < pieces.length - 1 ? 'code' : 'span');
+        span.textContent = piece; paragraph.appendChild(span);
+      });
+      body.appendChild(paragraph);
+    }
+  }
+}
+let copyTrigger = null;
+async function copyMessage(body, button) {
+  try {
+    await window.navigator.clipboard.writeText(body.dataset.source || body.textContent);
+    setStatus('Assistant response copied.');
+  } catch (_) {
+    copyTrigger = button; el('copy-fallback').hidden = false; el('workspace').inert = true;
+    el('copy-text').value = body.dataset.source || body.textContent;
+    el('copy-text').focus(); el('copy-text').select();
+  }
+}
+function closeCopy() { el('copy-fallback').hidden = true; el('workspace').inert = false; if (copyTrigger) copyTrigger.focus(); }
+el('close-copy').addEventListener('click', closeCopy);
+el('copy-fallback').addEventListener('keydown', event => {
+  if (event.key !== 'Tab') return;
+  if (event.shiftKey && document.activeElement === el('copy-text')) { event.preventDefault(); el('close-copy').focus(); }
+  else if (!event.shiftKey && document.activeElement === el('close-copy')) { event.preventDefault(); el('copy-text').focus(); }
+});
+function conversationExport() {
+  return {session:currentSession || null, messages:Array.from(el('transcript').children)
+    .filter(row => row.className === 'message user' || row.className === 'message assistant')
+    .map(row => ({role:row.className.endsWith('user') ? 'user' : 'assistant',content:row.children[1].dataset.source || row.children[1].textContent}))};
+}
+el('export-conversation').addEventListener('click', () => {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(conversationExport(), null, 2)], {type:'application/json'}));
+  const link = document.createElement('a'); link.href = url; link.download = 'nexuscode-conversation.json';
+  document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setStatus('Conversation exported. Downloads may contain sensitive conversation text.');
+});
 function message(role, content) {
   const row = document.createElement('article');
   row.className = 'message ' + role;
@@ -79,19 +191,25 @@ function message(role, content) {
   heading.textContent = role === 'user' ? 'You' : 'Nexus · assistant';
   const body = document.createElement('div');
   body.className = 'message-body';
-  body.textContent = content || '';
+  setMessage(body, content || '', role === 'assistant');
   row.append(heading, body);
+  if (role === 'assistant') {
+    const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'Copy response';
+    copy.addEventListener('click', () => copyMessage(body, copy)); row.appendChild(copy);
+  }
   el('transcript').appendChild(row);
   return body;
 }
 function selectSession(id, name) {
   currentSession = id || '';
+  updateSessionActions();
   el('session-label').textContent = id ? 'Session / ' + id : 'No session selected';
   el('conversation-title').textContent = name || 'New conversation';
   for (const button of el('sessions').querySelectorAll('button')) button.setAttribute('aria-current', String(button.dataset.session === currentSession));
 }
 async function openSession(id) {
-  if (activeRun) return;
+  if (activeRun || sessionBusy) return;
+  showConversations();
   const ticket = ++sessionLoad;
   setStatus('Loading conversation…');
   try {
@@ -114,7 +232,8 @@ async function openSession(id) {
   } catch (error) { if (ticket === sessionLoad) setStatus('Unable to open session: ' + error.message, 'error'); }
 }
 function newConversation() {
-  if (activeRun) return;
+  if (activeRun || sessionBusy) return;
+  showConversations();
   ++sessionLoad;
   el('transcript').replaceChildren();
   selectSession('', 'New conversation');
@@ -177,7 +296,8 @@ async function loadList(id, format) {
   try {
     const list = await j('/api/' + id);
     if (list !== null && !Array.isArray(list)) throw new Error('Expected a list');
-    renderList(id, list || [], format);
+    if (id === 'sessions') { sessionList = list || []; filterSessions(); }
+    else renderList(id, list || [], format);
     if (id === 'agents') {
       for (const agent of list || []) {
         const option = document.createElement('option');
@@ -188,6 +308,160 @@ async function loadList(id, format) {
     }
   } catch (error) { el(id).textContent = 'Unable to load ' + id + ': ' + error.message; }
 }
+let historyMode = false;
+let companyLoad = 0, companyListLoad = 0;
+let companySnapshot = null;
+let conversationHeading = 'New conversation';
+function showHistory(company) {
+  if (activeRun || sessionBusy) return false;
+  if (!company && !historyMode) return true;
+  if (company && !historyMode) conversationHeading = el('conversation-title').textContent;
+  historyMode = company;
+  if (company) ++sessionLoad;
+  for (const id of ['transcript','conversation-composer','conversation-config','export-conversation']) el(id).hidden = company;
+  el('company-view').hidden = !company;
+  el('conversation-history').hidden = company;
+  el('company-history').hidden = !company;
+  for (const [id, selected] of [['history-conversations',!company],['history-company',company]]) {
+    el(id).setAttribute('aria-selected', String(selected)); el(id).tabIndex = selected ? 0 : -1;
+  }
+  el('conversation-title').textContent = company ? 'Company history · read-only' : conversationHeading;
+  updateSessionActions();
+  return true;
+}
+function showConversations() {
+  ++companyLoad;
+  showHistory(false);
+}
+async function loadCompanyRuns() {
+  const ticket = ++companyListLoad;
+  el('company-runs').textContent = 'Loading company history…';
+  try {
+    const runs = await j('/api/company/runs');
+    if (ticket !== companyListLoad) return;
+    if (!Array.isArray(runs)) throw new Error('Invalid company history');
+    el('company-runs').replaceChildren();
+    if (!runs.length) el('company-runs').textContent = 'No saved company runs in this workspace.';
+    for (const saved of runs) {
+      const item = document.createElement('li'), button = document.createElement('button');
+      button.type = 'button'; button.className = 'session-button'; button.dataset.run = saved.id;
+      const title = document.createElement('strong'); title.textContent = saved.task || saved.id;
+      const meta = document.createElement('small');
+      meta.textContent = saved.id + ' · ' + (saved.done ? 'complete' : 'incomplete') + ' · ' + saved.node_count + ' nodes · ' + saved.created;
+      button.append(title, meta); button.addEventListener('click', () => openCompanyRun(saved.id));
+      item.appendChild(button); el('company-runs').appendChild(item);
+    }
+  } catch (error) {
+    if (ticket === companyListLoad) el('company-runs').textContent = 'Unable to load company history: ' + error.message;
+  }
+}
+function selectCompanyNode(id) {
+  const node = companySnapshot?.nodes[id];
+  if (!node) return;
+  el('company-node-title').textContent = (node.name || node.id) + ' · ' + node.status;
+  el('company-node-info').textContent = 'Agent: ' + (node.agent || '') + '\nProvider: ' + (node.provider || '') + '\nModel: ' + (node.model || '') + '\nInstruction: ' + (node.instruction || '') + '\nSummary: ' + (node.summary || '') + '\nTokens: ' + (node.tokens || 0) + '\nStarted: ' + (node.started_at || '') + '\nEnded: ' + (node.ended_at || '');
+  el('company-messages').replaceChildren();
+  for (const entry of node.messages || []) {
+    if (!['user','assistant','tool'].includes(entry.role)) continue;
+    const row = document.createElement('article'), heading = document.createElement('h3'), body = document.createElement('pre');
+    row.className = 'message'; heading.textContent = entry.role; body.textContent = entry.content || '';
+    row.append(heading, body); el('company-messages').appendChild(row);
+  }
+  if (!(node.messages || []).length) el('company-messages').textContent = 'No saved messages for this node.';
+  for (const button of el('company-nodes').querySelectorAll('button')) {
+    const selected = button.dataset.node === id;
+    button.setAttribute('aria-selected', String(selected)); button.tabIndex = selected ? 0 : -1;
+  }
+}
+function renderCompanyTree(saved) {
+  const nodes = saved.nodes, seen = new Set(), ordered = [];
+  const ids = [...new Set([saved.root, ...(saved.order || []), ...Object.keys(nodes)])].filter(id => Object.hasOwn(nodes, id));
+  function visit(id, level) {
+    if (seen.has(id)) return;
+    seen.add(id); ordered.push({id,level});
+    for (const child of ids) if (nodes[child].parent === id) visit(child, level + 1);
+  }
+  for (const id of ids) if (!nodes[id].parent || !Object.hasOwn(nodes, nodes[id].parent)) visit(id, 1);
+  for (const id of ids) visit(id, 1);
+  el('company-nodes').replaceChildren();
+  for (const {id,level} of ordered) {
+    const node = nodes[id], item = document.createElement('li'), button = document.createElement('button');
+    item.setAttribute('role','none'); button.type = 'button'; button.dataset.node = id;
+    button.setAttribute('role','treeitem'); button.setAttribute('aria-level', String(level));
+    button.textContent = (node.name || id) + ' · ' + node.status;
+    button.style.paddingLeft = Math.min(level - 1, 12) * 12 + 10 + 'px';
+    button.addEventListener('click', () => selectCompanyNode(id));
+    button.addEventListener('keydown', event => {
+      const index = ordered.findIndex(n => n.id === id);
+      const next = event.key === 'ArrowDown' ? Math.min(index + 1, ordered.length - 1) : event.key === 'ArrowUp' ? Math.max(index - 1, 0) : event.key === 'Home' ? 0 : event.key === 'End' ? ordered.length - 1 : -1;
+      if (next < 0) return;
+      event.preventDefault(); selectCompanyNode(ordered[next].id); el('company-nodes').children[next].children[0].focus();
+    });
+    item.appendChild(button); el('company-nodes').appendChild(item);
+  }
+  if (ordered.length) selectCompanyNode(ordered[0].id);
+  else el('company-node-info').textContent = 'No saved nodes.';
+}
+async function openCompanyRun(id) {
+  if (!showHistory(true)) return;
+  const ticket = ++companyLoad;
+  companySnapshot = null;
+  el('company-heading').textContent = 'Loading saved run…';
+  el('company-state').textContent = 'Loading saved snapshot…';
+  for (const name of ['company-nodes','company-node-info','company-messages','company-final']) el(name).replaceChildren();
+  el('company-node-title').textContent = 'Node details';
+  try {
+    const saved = await j('/api/company/runs/' + encodeURIComponent(id));
+    if (ticket !== companyLoad || !historyMode) return;
+    if (!saved || !saved.nodes || typeof saved.nodes !== 'object' || Array.isArray(saved.nodes)) throw new Error('Invalid company snapshot');
+    companySnapshot = saved;
+    el('company-heading').textContent = saved.task || saved.id;
+    el('company-state').textContent = saved.id + ' · ' + (saved.done ? 'complete' : 'incomplete') + ' saved snapshot · ' + saved.created + ' · ' + saved.node_count + ' nodes';
+    el('company-final').textContent = saved.final || 'No final report saved.';
+    renderCompanyTree(saved); closeOverlays(); el('company-heading').focus();
+  } catch (error) {
+    if (ticket === companyLoad && historyMode) { el('company-heading').textContent = 'Saved run unavailable'; el('company-state').textContent = 'Unable to open company run: ' + error.message; }
+  }
+}
+el('history-company').addEventListener('click', () => { if (showHistory(true)) loadCompanyRuns(); });
+el('history-conversations').addEventListener('click', showConversations);
+el('back-conversations').addEventListener('click', () => { showConversations(); el('prompt').focus(); });
+el('refresh-company').addEventListener('click', loadCompanyRuns);
+for (const id of ['history-company','history-conversations']) el(id).addEventListener('keydown', event => {
+  if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+  event.preventDefault();
+  const company = event.key === 'Home' ? false : event.key === 'End' ? true : !historyMode;
+  if (showHistory(company)) { el(company ? 'history-company' : 'history-conversations').focus(); if (company) loadCompanyRuns(); else ++companyLoad; }
+});
+let workspaceDefaults = null;
+function suggestModels() {
+  const selected = el('provider').value.trim() || workspaceDefaults?.provider;
+  const provider = workspaceDefaults?.providers.find(p => p.name === selected);
+  const model = selected === workspaceDefaults?.provider ? workspaceDefaults?.model : provider?.model;
+  el('models').replaceChildren();
+  for (const value of [...new Set([model, provider?.model].filter(Boolean))]) {
+    const option = document.createElement('option'); option.value = value; el('models').appendChild(option);
+  }
+  el('model').placeholder = model || 'Provider model ID';
+}
+async function loadWorkspace() {
+  el('workspace-defaults').textContent = 'Loading workspace defaults…';
+  try {
+    const data = await j('/api/workspace');
+    if (!Array.isArray(data.providers)) throw new Error('Invalid workspace defaults');
+    workspaceDefaults = {provider:data.provider, model:data.model, permission:data.permission, providers:data.providers.map(p => ({name:p.name,model:p.model}))};
+    el('providers').replaceChildren();
+    for (const provider of workspaceDefaults.providers) {
+      const option = document.createElement('option'); option.value = provider.name; el('providers').appendChild(option);
+    }
+    el('provider').placeholder = data.provider || 'Configured name';
+    suggestModels();
+    el('workspace-defaults').textContent = 'Workspace defaults · provider: ' + (data.provider || 'none') + ' · model: ' + (data.model || 'none') + ' · permission: ' + (data.permission || 'default');
+  } catch (error) { el('workspace-defaults').textContent = 'Unable to load workspace defaults: ' + error.message; }
+}
+el('provider').addEventListener('input', suggestModels);
+el('refresh-workspace').addEventListener('click', loadWorkspace);
+loadWorkspace();
 function refreshSessions() { return loadList('sessions', s => s.name || s.id); }
 loadHealth();
 refreshSessions();
@@ -209,14 +483,14 @@ function toolRow(title, content) {
 el('cancel').addEventListener('click', () => { if (activeRun) activeRun.abort(); });
 el('run-form').addEventListener('submit', event => { event.preventDefault(); run(); });
 async function run() {
-  if (activeRun) return;
+  if (historyMode || activeRun || sessionBusy) return;
   const prompt = el('prompt').value;
   if (!prompt.trim()) {
     setStatus('Enter a prompt before running.', 'error'); el('prompt').focus(); return;
   }
   if (!el('run-form').reportValidity()) return;
   ++sessionLoad;
-  const controller = new AbortController(); activeRun = controller;
+  const controller = new AbortController(); activeRun = controller; updateSessionActions();
   const welcome = el('welcome'); if (welcome) welcome.remove();
   message('user', prompt);
   if (!currentSession) el('conversation-title').textContent = prompt.slice(0, 70);
@@ -241,18 +515,18 @@ async function run() {
         if (activeTool) activeTool.body.textContent += ev.content || '';
         else {
           if (!assistant) assistant = message('assistant', '');
-          assistant.textContent += ev.content || '';
+          setMessage(assistant, (assistant.dataset.source || '') + (ev.content || ''), false);
         }
       } else if (ev.type === 'result') {
         if (!assistant) assistant = message('assistant', '');
         // Engine and HTTP layer both emit result: replace the same final body.
-        assistant.textContent = ev.content || assistant.textContent;
+        setMessage(assistant, ev.content || assistant.dataset.source || '');
         completed = true;
       } else if (ev.type === 'tool_start') {
         if (assistant) {
           // The provider streams its text tool protocol before tool_start.
           const marker = assistant.textContent.indexOf('<tool>');
-          if (marker !== -1) assistant.textContent = assistant.textContent.slice(0, marker);
+          if (marker !== -1) setMessage(assistant, assistant.textContent.slice(0, marker));
           if (!assistant.textContent.trim()) assistant.parentElement.remove();
         }
         assistant = null;
@@ -301,7 +575,7 @@ async function run() {
   } finally {
     if (reader) { try { await reader.cancel(); } catch (_) { /* Already closed. */ } reader.releaseLock(); }
     for (const queue of tools.values()) for (const entry of queue) entry.summary.textContent += ' · interrupted';
-    activeRun = null;
+    activeRun = null; updateSessionActions();
     el('submit').disabled = false; el('prompt').disabled = false; el('cancel').disabled = true;
     el('new-conversation').disabled = false;
     for (const input of el('run-config').querySelectorAll('input,select')) input.disabled = false;
@@ -330,20 +604,45 @@ try {
 applyAppearance(false);
 for (const id of ['theme','density','accent']) el(id).addEventListener('change', () => applyAppearance(true));
 systemTheme.addEventListener('change', () => applyAppearance(false));
-function toggleSidebar() {
+let sidebarShown = window.innerWidth > 700, inspectorShown = window.innerWidth > 1150;
+let panelWidth = window.innerWidth;
+function syncPanels() {
+  if ((panelWidth > 700) !== (window.innerWidth > 700)) sidebarShown = window.innerWidth > 700;
+  if ((panelWidth > 1150) !== (window.innerWidth > 1150)) inspectorShown = window.innerWidth > 1150;
+  panelWidth = window.innerWidth;
   const shell = el('workspace');
-  const shown = window.innerWidth <= 700 ? shell.classList.toggle('mobile-sidebar') : !shell.classList.toggle('shell-sidebar-hidden');
-  el('sidebar-toggle').setAttribute('aria-expanded', String(shown));
+  shell.classList.toggle('mobile-sidebar', sidebarShown && panelWidth <= 700);
+  shell.classList.toggle('inspector-open', inspectorShown && panelWidth <= 1150);
+  shell.classList.toggle('shell-sidebar-hidden', !sidebarShown);
+  shell.classList.toggle('shell-inspector-hidden', !inspectorShown);
+  for (const [name, shown] of [['sidebar',sidebarShown],['inspector',inspectorShown]]) {
+    el(name + '-toggle').setAttribute('aria-expanded', String(shown));
+    el(name).setAttribute('aria-hidden', String(!shown)); el(name).inert = !shown;
+  }
+  el('panel-backdrop').hidden = !(sidebarShown && panelWidth <= 700 || inspectorShown && panelWidth <= 1150);
+}
+function toggleSidebar() {
+  sidebarShown = !sidebarShown;
+  if (sidebarShown && window.innerWidth <= 700) inspectorShown = false;
+  syncPanels(); if (sidebarShown) el('close-sidebar').focus();
 }
 function toggleInspector() {
-  const shell = el('workspace');
-  const shown = window.innerWidth <= 1150 ? shell.classList.toggle('inspector-open') : !shell.classList.toggle('shell-inspector-hidden');
-  el('inspector-toggle').setAttribute('aria-expanded', String(shown));
+  inspectorShown = !inspectorShown;
+  if (inspectorShown && window.innerWidth <= 700) sidebarShown = false;
+  syncPanels(); if (inspectorShown) el('close-inspector').focus();
 }
+function closeOverlays() {
+  if (window.innerWidth <= 700) sidebarShown = false;
+  if (window.innerWidth <= 1150) inspectorShown = false;
+  syncPanels();
+}
+el('close-sidebar').addEventListener('click', () => { sidebarShown = false; syncPanels(); el('sidebar-toggle').focus(); });
+el('close-inspector').addEventListener('click', () => { inspectorShown = false; syncPanels(); el('inspector-toggle').focus(); });
+el('panel-backdrop').addEventListener('click', closeOverlays);
+window.addEventListener('resize', syncPanels);
+syncPanels();
 el('sidebar-toggle').addEventListener('click', toggleSidebar);
 el('inspector-toggle').addEventListener('click', toggleInspector);
-el('sidebar-toggle').setAttribute('aria-expanded', String(window.innerWidth > 700));
-el('inspector-toggle').setAttribute('aria-expanded', String(window.innerWidth > 1150));
 const resourceTabs = ['agents','skills','tools','health'];
 function selectTab(id) {
   for (const name of resourceTabs) {
@@ -369,8 +668,9 @@ el('prompt').addEventListener('keydown', event => {
 });
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
+    if (!el('copy-fallback').hidden) { closeCopy(); return; }
+    if (!el('panel-backdrop').hidden) { closeOverlays(); el('prompt').focus(); return; }
     if (activeRun) activeRun.abort();
-    el('workspace').classList.remove('mobile-sidebar', 'inspector-open');
   }
   if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
   const key = event.key.toLowerCase();

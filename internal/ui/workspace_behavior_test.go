@@ -21,10 +21,10 @@ const assert = require('node:assert/strict');
 class Element {
  constructor(tag='div'){this.tagName=tag;this.children=[];this.dataset={};this.attributes={};this.listeners={};this.value='';this.disabled=false;this.hidden=false;this.textContent='';this.style={setProperty:(k,v)=>this.style[k]=v};this.classList={toggle:()=>false,remove:()=>{},add:()=>{},contains:()=>false};}
  appendChild(n){n.parentElement=this;this.children.push(n);return n} append(...n){for(const child of n)this.appendChild(child)} replaceChildren(...n){this.children=[];for(const child of n)this.appendChild(child);this.textContent=''}
- setAttribute(k,v){this.attributes[k]=String(v)} getAttribute(k){return this.attributes[k]} addEventListener(k,f){this.listeners[k]=f} focus(){} remove(){this.removed=true} querySelectorAll(){return []} reportValidity(){return true}
+ setAttribute(k,v){this.attributes[k]=String(v)} getAttribute(k){return this.attributes[k]} addEventListener(k,f){this.listeners[k]=f} focus(){} select(){} remove(){this.removed=true} querySelectorAll(){return []} reportValidity(){return true}
 }
 const elements={}; const document={getElementById:id=>elements[id]||(elements[id]=new Element()),createElement:tag=>new Element(tag),documentElement:new Element(),addEventListener(){},querySelectorAll:()=>[]};
-const window={matchMedia:()=>({matches:false,addEventListener(){}}),innerWidth:1400}; const matchMedia=window.matchMedia;
+const window={addEventListener(){},matchMedia:()=>({matches:false,addEventListener(){}}),innerWidth:1400}; const matchMedia=window.matchMedia;
 const localStorage={getItem:()=>null,setItem(){}};
 let requests=[];
 let respond=async url=>({ok:true,json:async()=>url.includes('health')?{version:'test',root:'/project'}:[]});
@@ -35,6 +35,136 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("workspace JavaScript: %v\n%s", err, out)
 	}
+}
+
+func TestWorkspaceDefaultsAreSuggestionsNotOverrides(t *testing.T) {
+	workspaceJS(t, `
+respond=async()=>({ok:true,json:async()=>({provider:'alpha',model:'effective',permission:'plan',providers:[{name:'alpha',model:'base'},{name:'beta',model:'other'}],api_key:'NEVER'})});
+await loadWorkspace();
+assert.deepEqual(el('providers').children.map(x=>x.value),['alpha','beta']);
+assert.equal(el('provider').placeholder,'alpha');
+assert.equal(el('model').placeholder,'effective');
+assert.match(el('workspace-defaults').textContent,/plan/);
+assert.equal(el('workspace-defaults').textContent.includes('NEVER'),false);
+assert.equal(el('provider').value,''); assert.equal(el('model').value,'');
+el('provider').value='beta'; el('provider').listeners.input();
+assert.deepEqual(el('models').children.map(x=>x.value),['other']);
+assert.equal(el('model').placeholder,'other');
+el('provider').value='custom'; el('provider').listeners.input();
+assert.equal(el('models').children.length,0);
+respond=async()=>({ok:false,status:503,text:async()=>'offline'}); await loadWorkspace();
+assert.match(el('workspace-defaults').textContent,/Unable.*503/);
+`)
+}
+
+func TestWorkspaceCompanyHistoryReadOnlyAndNavigation(t *testing.T) {
+	workspaceJS(t, `
+const runData={id:'run-1',task:'Audit <img>',created:'today',done:false,root:'root',root_agent:'director',node_count:2,final:'Final <script>bad</script>',order:['root','child'],nodes:{root:{id:'root',name:'Director',status:'done',summary:'Summary',messages:[{role:'assistant',content:'Hello <img>'}]},child:{id:'child',parent:'root',name:'Worker',status:'failed',instruction:'Check',messages:[{role:'tool',content:'Tool result'}]}}};
+respond=async url=>({ok:true,json:async()=>url==='/api/company/runs'?[runData]:runData});
+selectSession('saved','Saved conversation');
+await loadCompanyRuns();
+assert.equal(el('company-runs').children[0].children[0].dataset.run,'run-1');
+await openCompanyRun('run-1');
+assert.equal(historyMode,true); assert.equal(currentSession,'saved');
+assert.equal(el('transcript').hidden,true); assert.equal(el('conversation-composer').hidden,true);
+assert.equal(el('conversation-config').hidden,true); assert.match(el('company-heading').textContent,/Audit <img>/);
+assert.equal(el('company-final').textContent,runData.final);
+assert.equal(el('company-nodes').children.length,2);
+assert.equal(el('company-nodes').children[1].children[0].getAttribute('aria-level'),'2');
+assert.equal(el('company-messages').children[0].children[1].textContent,'Hello <img>');
+selectCompanyNode('child'); assert.equal(el('company-node-title').textContent,'Worker · failed');
+assert.equal(el('company-messages').children[0].children[1].textContent,'Tool result');
+requests=[]; el('prompt').value='Not a company command'; await run(); await mutateSession('delete'); assert.equal(requests.length,0);
+showConversations(); assert.equal(historyMode,false); assert.equal(el('transcript').hidden,false); assert.equal(el('conversation-title').textContent,'Saved conversation');
+await openCompanyRun('run-1'); newConversation(); assert.equal(historyMode,false); assert.equal(currentSession,'');
+`)
+}
+
+func TestWorkspaceCompanyHistoryFailuresAndStaleResponses(t *testing.T) {
+	workspaceJS(t, `
+selectSession('saved','Keep title'); showConversations();
+assert.equal(el('conversation-title').textContent,'Keep title');
+respond=async()=>({ok:true,json:async()=>[]}); await loadCompanyRuns();
+assert.match(el('company-runs').textContent,/No saved company runs/);
+let release;
+respond=async()=>new Promise(resolve=>release=()=>resolve({ok:true,json:async()=>({id:'late',task:'STALE',nodes:{},order:[]})}));
+const pending=openCompanyRun('late'); showConversations(); release(); await pending;
+assert.equal(historyMode,false); assert.notEqual(el('company-heading').textContent,'STALE');
+respond=async()=>({ok:false,status:404,text:async()=>'Not found'});
+await openCompanyRun('missing'); assert.match(el('company-state').textContent,/404/);
+assert.equal(el('company-nodes').children.length,0);
+showConversations();
+activeRun=new AbortController(); requests=[];
+await openCompanyRun('blocked'); assert.equal(requests.length,0); assert.equal(historyMode,false);
+activeRun=null;
+`)
+}
+
+func TestWorkspaceReadableSafeMarkdownCopyAndExport(t *testing.T) {
+	workspaceJS(t, "\nconst source='Use `x < y` now.\\n```js\\n<img onerror=evil>\\n```';\nconst body=message('assistant',source);\nassert.equal(body.children[0].children[1].tagName,'code');\nassert.equal(body.children[1].tagName,'pre');\nassert.equal(body.children[1].children[0].textContent,'<img onerror=evil>');\nlet copied; window.navigator={clipboard:{writeText:async text=>{copied=text}}};\nawait body.parentElement.children[2].listeners.click();\nassert.equal(copied,source);\nwindow.navigator.clipboard.writeText=async()=>{throw Error('blocked')};\nawait body.parentElement.children[2].listeners.click();\nassert.equal(el('copy-fallback').hidden,false);\nassert.equal(el('workspace').inert,true);\nassert.equal(el('copy-text').value,source);\ncloseCopy(); assert.equal(el('workspace').inert,false);\nconst exported=conversationExport();\nassert.deepEqual(exported.messages,[{role:'assistant',content:source}]);\nassert.equal(exported.provider,undefined);\nassert.equal(JSON.stringify(exported).includes('appearance'),false);\n")
+}
+
+func TestWorkspacePanelsSynchronizeResponsiveCloseState(t *testing.T) {
+	workspaceJS(t, `
+window.innerWidth=600; syncPanels();
+assert.equal(el('sidebar-toggle').getAttribute('aria-expanded'),'false');
+toggleInspector();
+assert.equal(el('inspector-toggle').getAttribute('aria-expanded'),'true');
+assert.equal(el('inspector').inert,false);
+el('close-inspector').listeners.click();
+assert.equal(el('inspector-toggle').getAttribute('aria-expanded'),'false');
+assert.equal(el('inspector').inert,true);
+toggleSidebar(); assert.equal(el('sidebar-toggle').getAttribute('aria-expanded'),'true');
+closeOverlays(); assert.equal(el('sidebar-toggle').getAttribute('aria-expanded'),'false');
+window.innerWidth=1400; syncPanels();
+assert.equal(el('inspector-toggle').getAttribute('aria-expanded'),'true');
+`)
+}
+
+func TestWorkspaceSessionMutationsRequireConfirmationAndLock(t *testing.T) {
+	workspaceJS(t, `
+selectSession('saved/1','Important'); requests=[];
+window.confirm=()=>false;
+await mutateSession('delete'); await mutateSession('compact');
+assert.equal(requests.length,0);
+let release; let confirmations=[];
+window.confirm=text=>{confirmations.push(text);return true};
+respond=async(url,opts)=>{if(opts)return new Promise(resolve=>release=()=>resolve({ok:true,json:async()=>({summarized:3})}));return {ok:true,json:async()=>[]}};
+const pending=mutateSession('compact');
+await mutateSession('delete'); run();
+assert.equal(requests.length,1);
+assert.equal(requests[0].url,'/api/compact');
+assert.deepEqual(JSON.parse(requests[0].opts.body),{session:'saved/1'});
+release(); await pending;
+assert.match(el('run-status').textContent,/3/);
+assert.match(confirmations[0],/saved\/1/);
+respond=async()=>({ok:false,status:403,text:async()=>'Denied'});
+await mutateSession('delete'); assert.equal(currentSession,'saved/1');
+assert.match(el('run-status').textContent,/403/);
+respond=async()=>({ok:true,json:async()=>[]});
+await mutateSession('delete');
+assert.equal(requests.filter(x=>x.opts?.method==='DELETE').at(-1).url,'/api/sessions/saved%2F1');
+assert.equal(currentSession,'');
+assert.equal(el('delete-session').disabled,true);
+`)
+}
+
+func TestWorkspaceFencedCodePreservesBlankLines(t *testing.T) {
+	workspaceJS(t, "\nconst body=message('assistant','```txt\\n\\nfirst\\n\\nlast\\n```');\nassert.equal(body.children[0].children[0].textContent,'\\nfirst\\n\\nlast');\n")
+}
+
+func TestWorkspaceSessionSearchFiltersNamesAndIDs(t *testing.T) {
+	workspaceJS(t, `
+respond=async()=>({ok:true,json:async()=>[{id:'alpha',name:'Fix parser'},{id:'beta',name:'Review UI'}]});
+await refreshSessions();
+el('session-search').value='PARSER'; el('session-search').listeners.input();
+assert.equal(el('sessions').children.length,1);
+assert.equal(el('sessions').children[0].children[0].dataset.session,'alpha');
+el('session-search').value='beta'; el('session-search').listeners.input();
+assert.equal(el('sessions').children[0].children[0].dataset.session,'beta');
+el('session-search').value='absent'; el('session-search').listeners.input();
+assert.match(el('sessions').children[0].textContent,/No matching/);
+`)
 }
 
 func TestWorkspaceToolProtocolIsNotAssistantProse(t *testing.T) {

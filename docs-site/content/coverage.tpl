@@ -4,7 +4,7 @@
 <div class="tw"><table>
 <tr><th>Field</th><th>Value</th></tr>
 <tr><td>Module</td><td>17 package test suites · eval harness (<code>internal/eval</code>) · CI + release pipeline (<code>.github/workflows/</code>)</td></tr>
-<tr><td>Covered version</td><td><strong>v1.8.5</strong> (FR-20.1/20.2)</td></tr>
+<tr><td>Covered version</td><td><strong>v1.8.6</strong> (FR-20.1/20.2)</td></tr>
 <tr><td>Related docs</td><td><a href="spec.html#s6">acceptance scenarios</a> · <a href="spec.html#s7">traceability matrix</a> · <code>docs/reference-coverage.md</code></td></tr>
 </table></div>
 

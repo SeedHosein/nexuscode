@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.8.6 (2026-12-23 — unreleased workspace refinement)
+
+- Search saved sessions by name or ID; confirm deletion and compaction before sending requests. Add assistant-response copy with clipboard fallback, transcript-only JSON export, and text-safe inline/fenced code display (not a full Markdown renderer).
+- Move resource tabs into the sidebar; give long model IDs a single-column inspector, clearer permission help, responsive panel dismissal and existing local appearance personalization.
+- Add read-only company history APIs for stored runs, graph nodes and user/assistant/tool messages, plus projected workspace provider/model/permission metadata without credentials. Company execution and permission approval are not exposed through these endpoints.
+- Confine session file operations to the session store, validate IDs and reject escaping symlinks; coordinate HTTP session transactions with runner jobs to prevent lost turns and deletion resurrection within one process. Different sessions are serialized too; separate processes are not coordinated.
+- Advance current source/docs stamps to v1.8.6; retain historical notes and pinned v1.8.4 downloads. See [verification scope](qa-1.8.6.md); browser API fixtures are not real-provider or server integration tests.
+
 ## v1.8.5 (2026-12-23 — unreleased conversational workspace)
 
 - Replace the shared web/GUI task panel with a conversational workspace: project/session sidebar, saved-session continuation, streamed assistant messages and collapsible tool activity, and Stop with partial-output preservation.
