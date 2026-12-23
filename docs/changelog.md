@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.8.7 (2026-12-23 — unreleased terminal design and shared branding)
+
+- Share one canonical lowercase **n** vector across the installed offline web/GUI workspace, documentation headers and favicons. The 64×64 mark has centered geometry and equal four-unit margins; generated raster assets do not require network fonts or a CDN.
+- Refresh the classic terminal banner with session/model context and compact command hints. Fullscreen separates identity, transcript, status and composer; long input keeps its editing tail visible, completions remain above the composer, and adaptive menus keep the selected action visible through resize.
+- Give company history quieter headers, separate task/status/hint rows, selected-node graph scrolling and adaptive split chats: narrow terminals show the focused pane and restore side-by-side layout when widened.
+- Stop and join each fullscreen/company input reader on exit so a retired surface cannot consume the next surface's keystrokes. Linux native-terminal transition checks exercise classic → company → classic; Windows and Darwin are cross-compiled only, not runtime verified.
+- Synchronize current application and documentation stamps to v1.8.7. Keep published downloads pinned to verified v1.8.6 binaries and retain historical notes behind the homepage's closed Show more disclosure. See [verification scope and limitations](qa-1.8.7.md).
+
 ## v1.8.6 (2026-12-23 — published workspace refinement)
 
 - Search saved sessions by name or ID; confirm deletion and compaction before sending requests. Add assistant-response copy with clipboard fallback, transcript-only JSON export, and text-safe inline/fenced code display (not a full Markdown renderer).

@@ -240,6 +240,7 @@ universal override.</p>
 <p class="text-zinc-300 text-sm leading-7">These controls are not an OS sandbox. Choose a narrow permission policy, inspect
 custom tools/MCP integrations and keep secrets out of the project/task material.</p>
 <h2 class="text-xl font-bold tracking-tight mt-6">Terminal surfaces and controls</h2>
+<p class="text-zinc-300 text-sm leading-7">In v1.8.7 company identity, navigation, task, counters and control hints use separate rows. Graph scrolling keeps the selected node in view rather than always showing the tail. Press <code>v</code> for split chats: narrow terminals show only the focused pane, <code>Tab</code> changes pane focus, and widening restores side-by-side panes. Selection and per-pane scroll offsets are retained. Leaving the company surface stops and joins its input reader before classic input resumes. Linux native-terminal checks cover this transition; Windows and Darwin runtime behavior has not been tested.</p>
 <p class="text-zinc-300 text-sm leading-7">The dedicated company surface opens on the permanent graph tab, with the root
 chat available. Nodes show status, provider/model routing and token counts.
 Statuses include pending, working, waiting, done, failed and stopped. Agent chats

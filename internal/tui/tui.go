@@ -145,8 +145,14 @@ func (u *UI) paint(s string) string {
 }
 
 func (u *UI) banner() {
-	fmt.Printf("nexuscode %s — session %s (%s)\n", app.Version, u.sess.ID, u.sess.Name)
-	fmt.Println(u.paint("Type /help for commands, / or Tab opens the command menu with arguments, @ completes files, ↑/↓ history, ! for shell, plain text to chat."))
+	fmt.Println()
+	fmt.Println(u.paint(" n  nexuscode") + "  " + app.Version)
+	fmt.Printf("    Session  %s · %s\n", u.sess.Name, u.sess.ID)
+	fmt.Printf("    Model    %s/%s · %s\n", u.provider, u.model, orDash(u.mode))
+	fmt.Println()
+	fmt.Println(u.paint("    /help commands · / or Tab menu · @ files · ↑/↓ history"))
+	fmt.Println(u.paint("    Plain text to chat · ! shell"))
+	fmt.Println()
 }
 
 func (u *UI) classic() error {

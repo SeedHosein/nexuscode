@@ -1,5 +1,7 @@
 # Requirement reference coverage
 
+Covered development version: **v1.8.7** (unreleased). See [current verification scope](qa-1.8.7.md) for terminal, branding and platform limits; requirement-introduction versions remain historical.
+
 Status legend: **implemented** (this tree, with tests where testable) · **partial** (core path works, remainder planned) · **planned** (specified, not in this build).
 
 | FR | Requirement | Status | Where |

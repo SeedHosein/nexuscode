@@ -100,20 +100,8 @@ func (u *UI) companySurface(live *engine.Company, st engine.CompanyState) error 
 
 	winch, stopWinch := notifyWinch()
 	defer stopWinch()
-	keys := make(chan []byte, 64)
-	go func() {
-		buf := make([]byte, 32)
-		for {
-			n, err := os.Stdin.Read(buf)
-			if err != nil {
-				close(keys)
-				return
-			}
-			b := make([]byte, n)
-			copy(b, buf[:n])
-			keys <- b
-		}
-	}()
+	keys, stopInput := terminalInput(os.Stdin)
+	defer stopInput()
 	tick := time.NewTicker(150 * time.Millisecond)
 	defer tick.Stop()
 	cv.render()
@@ -534,10 +522,18 @@ func (cv *companyView) mouseClick(col, row int) {
 	}
 	// graph rows: open the clicked node's chat
 	if cv.tabs[cv.active] == companyGraphTab {
-		rel := row - 4
-		if rel >= 0 && rel < len(cv.graphRows) {
-			cv.graphSel = rel
-			cv.openTab(cv.graphRows[rel].id)
+		if cv.width < 30 || cv.rows < 8 {
+			return
+		}
+		sideW := 0
+		if cv.sideOpen && cv.live != nil {
+			sideW = minInt(companySideW, (cv.width-1)/3)
+		}
+		visible := cv.graphVisibleRows(cv.width-1-sideW-3, cv.rows-5)
+		rel := row - 3 // body begins immediately below identity and tabs
+		if rel >= 0 && rel < len(visible) && visible[rel].index >= 0 {
+			cv.graphSel = visible[rel].index
+			cv.openTab(cv.graphRows[cv.graphSel].id)
 		}
 		return
 	}
@@ -578,41 +574,36 @@ func (cv *companyView) render() {
 		sideW = minInt(companySideW, usable/3)
 	}
 
-	// header: identity + live counters
-	headL := " nexuscode company " + cv.st.ID
-	task := cv.st.Task
-	if len(task) > 40 {
-		task = task[:40] + "…"
-	}
-	headL += " — " + task
-	headR := cv.headerStats()
-	b.WriteString2(p.bar(fitLeftRight(headL, headR, usable)), "\r\n")
-
-	// tab bar: graph first (not closable), then one tab per opened chat
+	// Identity and task are separated from the navigation strip.
+	headL := " n  nexuscode  /  Company"
+	b.WriteString2(p.bar(fitLeftRight(headL, cv.headerStats(), usable)), "\r\n")
 	b.WriteString2("\x1b[K", cv.tabBar(usable), "\r\n")
-
-	bodyRows := cv.rows - 4
-	if bodyRows < 1 {
-		return
-	}
+	bodyRows := cv.rows - 5
 	chatW := usable - sideW
-	body := cv.bodyLines(chatW-2, bodyRows)
+	body := cv.bodyLines(chatW-3, bodyRows)
 	side := cv.sidebarLines(sideW-2, bodyRows)
-
 	for r := 0; r < bodyRows; r++ {
 		if sideW > 0 {
-			b.WriteString2(p.dim("│"), sideCell(side, r, sideW-2), p.dim("║"), companyCell(body, r, chatW-2), p.dim("│"), "\x1b[K\r\n")
-		} else {
-			b.WriteString2(p.dim("│"), companyCell(body, r, chatW-2), p.dim("│"), "\x1b[K\r\n")
+			b.WriteString2(" ", sideCell(side, r, sideW-2), p.dim("│"))
 		}
+		b.WriteString2("  ", companyCell(body, r, chatW-3), " ", "\x1b[K\r\n")
 	}
-
-	// status bar
-	hint := "Ctrl+P permissions · Tab tabs · v split · ↑/↓ scroll · Enter open · q quit"
+	b.WriteString2(p.dim(truncVisible(" "+cv.st.Task, usable)), "\x1b[K\r\n")
+	b.WriteString2(p.dim(truncVisible(" "+cv.runningStats(), usable)), "\x1b[K\r\n")
+	hint := "Tab tabs · Enter open · q back"
+	if usable >= 76 {
+		hint = "Tab tabs · ←/→ switch · Enter open · v split · ↑/↓ scroll · q back"
+	}
+	if cv.live != nil && usable >= 100 {
+		hint += " · Ctrl+P permissions"
+	}
 	if cv.sideOpen && cv.focus == 2 {
-		hint = "↑/↓ pick · Enter/a approve · l always · d deny · Ctrl+P close"
+		hint = "↑/↓ pick · a approve · l always · d deny · Ctrl+P close"
 	}
-	b.WriteString2(p.bar(fitLeftRight(" "+cv.runningStats(), hint, usable)), "\r\n")
+	if cv.split && chatW-3 < 78 && cv.focus != 2 {
+		hint = "Tab focus pane · v unsplit · ↑/↓ scroll · q back"
+	}
+	b.WriteString2(p.dim(truncVisible(" "+hint, usable)), "\x1b[K")
 	fmt.Print(b.String())
 }
 
@@ -681,6 +672,15 @@ func (cv *companyView) tabBar(w int) string {
 // bodyLines renders the active tab (graph tree, chat, or split panes).
 func (cv *companyView) bodyLines(w, rows int) []string {
 	if cv.split && cv.tabs[cv.active] != companyGraphTab {
+		if w < 78 {
+			id := cv.tabs[cv.active]
+			off := cv.scrollA[id]
+			if cv.focus == 1 {
+				id = cv.tabs[cv.paneB]
+				off = cv.scrollB[id]
+			}
+			return cv.chatLinesFor(id, w, rows, off)
+		}
 		return cv.splitLines(w, rows)
 	}
 	id := cv.tabs[cv.active]
@@ -693,25 +693,49 @@ func (cv *companyView) bodyLines(w, rows int) []string {
 func (cv *companyView) splitLines(w, rows int) []string {
 	half := w / 2
 	left := cv.chatLinesFor(cv.tabs[cv.active], half-1, rows, cv.scrollA[cv.tabs[cv.active]])
-	right := cv.chatLinesFor(cv.tabs[cv.paneB], w-half-1, rows, cv.scrollB[cv.tabs[cv.paneB]])
+	right := cv.chatLinesFor(cv.tabs[cv.paneB], w-half-2, rows, cv.scrollB[cv.tabs[cv.paneB]])
 	out := make([]string, 0, rows)
 	for r := 0; r < rows; r++ {
 		l := sideCell(left, r, half-1)
-		rr := sideCell(right, r, w-half-1)
+		rr := sideCell(right, r, w-half-2)
 		sep := "│"
 		out = append(out, l+" "+sep+" "+rr)
 	}
 	return out
 }
 
-// graphLines renders the org tree with selection highlight.
+// graphDisplayRow keeps hit-testing attached to the actual rendered row.
+// Non-node content (logs, spacing, hints) always has index -1.
+type graphDisplayRow struct {
+	text  string
+	index int
+}
+
+// graphLines renders the same viewport used by mouse hit-testing.
 func (cv *companyView) graphLines(w, rows int) []string {
-	p := cv.pal
 	var lines []string
-	for _, l := range cv.log {
-		lines = append(lines, strings.Split(wrapVisible(p.dim(truncVisible(l, w)), w), "\n")...)
+	for _, row := range cv.graphVisibleRows(w, rows) {
+		lines = append(lines, row.text)
 	}
-	lines = append(lines, "")
+	return lines
+}
+
+func (cv *companyView) graphVisibleRows(w, rows int) []graphDisplayRow {
+	if rows <= 0 {
+		return nil
+	}
+	p := cv.pal
+	var lines []graphDisplayRow
+	appendLine := func(text string, index int) {
+		for _, line := range strings.Split(wrapVisible(truncVisible(text, w), w), "\n") {
+			lines = append(lines, graphDisplayRow{text: line, index: index})
+		}
+	}
+	for _, l := range cv.log {
+		appendLine(p.dim(l), -1)
+	}
+	appendLine("", -1)
+	selected := len(lines)
 	for i, r := range cv.graphRows {
 		n := cv.st.Nodes[r.id]
 		if n == nil {
@@ -738,14 +762,21 @@ func (cv *companyView) graphLines(w, rows int) []string {
 				line = p.warn(line)
 			}
 		}
-		lines = append(lines, strings.Split(wrapVisible(truncVisible(line, w), w), "\n")...)
+		if i == cv.graphSel {
+			selected = len(lines)
+		}
+		appendLine(line, i)
 	}
-	lines = append(lines, "", p.dim(glyphs.bullet+"Enter opens the agent's chat; chats stack up as tabs (v = side-by-side)."))
+	appendLine("", -1)
+	appendLine(p.dim(glyphs.bullet+"Enter opens the agent's chat; chats stack up as tabs (v = side-by-side)."), -1)
 	if len(lines) > rows {
-		lines = lines[len(lines)-rows:]
+		// Window around the selected node, not the tail of the organization.
+		top := maxInt(0, selected-rows/2)
+		top = minInt(top, len(lines)-rows)
+		lines = lines[top : top+rows]
 	}
 	for len(lines) < rows {
-		lines = append(lines, "")
+		lines = append(lines, graphDisplayRow{index: -1})
 	}
 	return lines
 }

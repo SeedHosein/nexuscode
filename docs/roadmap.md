@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current development version: **v1.8.6** (unreleased). The shared web/GUI workspace adds session search, confirmed delete/compact actions, assistant copy, transcript JSON export and safe inline/fenced code display. Company history is available through read-only API endpoints for stored runs, graph nodes and messages; execution and approvals remain terminal-only. See [changelog](changelog.md) and [verification scope](qa-1.8.6.md).
+Current development version: **v1.8.7** (unreleased). Terminal updates add a dedicated fullscreen composer, adaptive selected menus and company split/focus rendering, plus stoppable stdin readers for surface transitions. The canonical lowercase n logo is shared by the offline web workspace and documentation. The shared web/GUI workspace adds session search, confirmed delete/compact actions, assistant copy, transcript JSON export and safe inline/fenced code display. Company history is available through read-only API endpoints for stored runs, graph nodes and messages; execution and approvals remain terminal-only. See [changelog](changelog.md) and [verification scope](qa-1.8.7.md).
 
 ## Shipped since v1.6
 

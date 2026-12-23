@@ -8,6 +8,7 @@
 <meta name="description" content="$description">
 <meta name="author" content="SeedHosein">
 $canonical
+<link rel="icon" type="image/svg+xml" href="${base}assets/logo.svg">
 <link rel="stylesheet" href="${base}app.css">
 <link rel="stylesheet" href="${base}style.css">
 <link rel="stylesheet" href="${base}docs-shell.css">

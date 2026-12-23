@@ -35,7 +35,7 @@ class BuildTests(unittest.TestCase):
         import sync_docs
         import tempfile
         import shutil
-        with tempfile.TemporaryDirectory(dir='/root/.hermes/cache/scratch') as directory:
+        with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / 'site'
             shutil.copytree(ROOT, root)
             home = (root / 'index.html').read_bytes()
@@ -111,7 +111,7 @@ class IntegrityTests(unittest.TestCase):
         import validate
         import tempfile
         import shutil
-        with tempfile.TemporaryDirectory(dir='/root/.hermes/cache/scratch') as directory:
+        with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / 'site'
             shutil.copytree(ROOT, root)
             target = root / 'coverage.html'
@@ -124,7 +124,7 @@ class IntegrityTests(unittest.TestCase):
         import validate
         import tempfile
         import shutil
-        with tempfile.TemporaryDirectory(dir='/root/.hermes/cache/scratch') as directory:
+        with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / 'site'
             shutil.copytree(ROOT, root)
             target = root / 'docs/index.html'

@@ -111,20 +111,8 @@ func (u *UI) fullscreen() error {
 	winch, stopWinch := notifyWinch()
 	defer stopWinch()
 
-	keys := make(chan []byte, 64)
-	go func() {
-		buf := make([]byte, 32)
-		for {
-			n, err := os.Stdin.Read(buf)
-			if err != nil {
-				close(keys)
-				return
-			}
-			b := make([]byte, n)
-			copy(b, buf[:n])
-			keys <- b
-		}
-	}()
+	keys, stopInput := terminalInput(os.Stdin)
+	defer stopInput()
 
 	tick := time.NewTicker(120 * time.Millisecond)
 	defer tick.Stop()
@@ -290,13 +278,9 @@ func (p palette) bold(s string) string   { return p.wrap("1", s) }
 func (p palette) strong(s string) string { return p.wrap("36;1", s) }
 func (p palette) rev(s string) string    { return p.wrap("7", s) }
 
-// bar paints a full-width header/status row: reverse video everywhere, with an
-// emerald-on-dark treatment when truecolor is available.
+// bar gives identity emphasis without a full-width reversed-color band.
 func (p palette) bar(s string) string {
-	if p.tc {
-		return "\x1b[38;2;110;231;183;48;2;6;26;21m" + s + "\x1b[0m"
-	}
-	return p.wrap("7", s)
+	return p.bold(s)
 }
 
 // frame composition -------------------------------------------------------------
@@ -321,83 +305,91 @@ func (s *fsState) render() {
 		mode = s.ui.sess.Mode
 	}
 
-	// header bar: identity on the left, key hints on the right
-	headL := " nexuscode " + appVersion() + "  ·  " + s.ui.sess.ID + " (" + s.ui.sess.Name + ") "
-	headR := orDash(mode) + " · " + orDash(s.ui.agent) + " · Ctrl+B sidebar · Ctrl+O menu "
+	// A quiet identity row, an open transcript, and a dedicated composer.
+	headL := " n  nexuscode  /  " + orDash(s.ui.sess.Name)
+	headR := "Ctrl+B sidebar · Ctrl+O menu "
 	b.WriteString2(p.bar(fitLeftRight(headL, headR, usable)), "\r\n")
-
-	bodyRows := rows - 3 // header + status + input
-	if bodyRows < 1 {
-		return
+	// Short terminals retain transcript, status and editing; drop decorative
+	// rows before taking space from the body. Input stays on rows-1.
+	showSection, showRule := rows >= 6, rows >= 7
+	bodyRows := rows - 4 // identity, status, input, hints
+	if showSection {
+		bodyRows--
+	}
+	if showRule {
+		bodyRows--
 	}
 	sideW := 0
-	// Preserve the preference, but give small terminals the full chat width.
 	if s.sidebar && usable >= 79 {
 		sideW = minInt(sideMaxW, usable/3)
-		if sideW < 12 && usable >= 40 {
-			sideW = 12
-		}
 	}
 	chatW := usable - sideW
-	if chatW < 10 {
-		chatW = 10
-		sideW = maxInt(0, usable-chatW)
-	}
-
-	chat := s.chatLines(chatW-2, bodyRows-2)
-	var side []string
-	if sideW > 0 {
-		side = s.sidebarStyled(sideW-2, bodyRows-2)
-	}
-	s.lastSideW = sideW // wheel events over these columns scroll the sidebar
-
-	// body: two bordered boxes side by side (single box when the sidebar is off)
-	if sideW > 0 {
-		b.WriteString2(p.dim("┌"+strings.Repeat("─", sideW-2)+"┬"+strings.Repeat("─", chatW-2)+"┐"), "\r\n")
+	s.lastSideW = sideW
+	title := " Conversation"
+	if s.chatOff > 0 {
+		title += " · scrollback"
 	} else {
-		b.WriteString2(p.dim("┌"+strings.Repeat("─", chatW-2)+"┐"), "\r\n")
+		title += " · latest"
 	}
-	for r := 0; r < bodyRows-2; r++ {
+	if s.focus == focusSidebar {
+		title += " · sidebar focused"
+	}
+	if showSection {
 		if sideW > 0 {
-			b.WriteString2(p.dim("│"), sideCell(side, r, sideW-2), p.dim("│"), chatCellStyled(chat, r, chatW-2, p), p.dim("│"), "\x1b[K\r\n")
+			b.WriteString2(p.dim(fitLeftRight(" Workspace", "", sideW)), p.accent(truncVisible(title, chatW)), "\x1b[K\r\n")
 		} else {
-			b.WriteString2(p.dim("│"), chatCellStyled(chat, r, chatW-2, p), p.dim("│"), "\x1b[K\r\n")
+			b.WriteString2(p.accent(truncVisible(title, usable)), "\x1b[K\r\n")
 		}
 	}
+	chat := s.chatLines(chatW-3, bodyRows)
+	var side []string
 	if sideW > 0 {
-		b.WriteString2(p.dim("└"+strings.Repeat("─", sideW-2)+"┴"+strings.Repeat("─", chatW-2)+"┘"), "\r\n")
-	} else {
-		b.WriteString2(p.dim("└"+strings.Repeat("─", chatW-2)+"┘"), "\r\n")
+		side = s.sidebarStyled(sideW-2, bodyRows)
 	}
-
-	// status bar: live session facts on the left, control hints on the right
-	statL := " " + s.ui.provider + "/" + s.ui.model + "  ·  agent " + orDash(s.ui.agent) + "  ·  mode " + orDash(mode) + "  ·  tokens " + fmt.Sprint(s.ui.sess.Tokens)
-	statR := ""
+	for r := 0; r < bodyRows; r++ {
+		if sideW > 0 {
+			b.WriteString2(" ", sideCell(side, r, sideW-2), p.dim("│"))
+		}
+		b.WriteString2("  ", chatCellStyled(chat, r, chatW-3, p), " ", "\x1b[K\r\n")
+	}
+	status := orDash(s.ui.model) + " · " + orDash(mode)
+	state := "ready"
 	if s.turnCancel != nil {
-		statR = "● running — Ctrl+C stops the turn "
-	} else {
-		statR = "plain text to chat · Ctrl+T company tabs · Tab completes /commands "
+		state = "running · Ctrl+C stop"
 	}
-	b.WriteString2(p.bar(fitLeftRight(statL, statR, usable)), "\r\n")
-
-	// input row
-	prompt := p.strong(glyphs.prompt)
+	b.WriteString2(p.dim(fitLeftRight(" "+status, state+" ", usable)), "\x1b[K\r\n")
+	if showRule {
+		b.WriteString2(p.dim(" "+strings.Repeat("─", maxInt(0, usable-2))), "\x1b[K\r\n")
+	}
+	prompt := " › "
 	if s.menuOpen {
-		prompt = p.warn("menu > ")
+		prompt = " menu › "
 	}
-	inputRow := prompt + string(s.input)
-	inputW := visibleLen(inputRow)
-	if inputW > usable-1 {
-		inputRow = truncVisible(inputRow, usable-1)
-		inputW = visibleLen(inputRow)
+	// Show the tail of long input, so the actual editing position stays visible.
+	input := string(s.input)
+	for visibleLen(input) > usable-visibleLen(prompt)-1 {
+		_, n := utf8.DecodeRuneInString(input)
+		input = input[n:]
 	}
-	b.WriteString2("\x1b[K", inputRow)
-	hintText := "Tab completes /commands and args · @ files · Ctrl+T company tabs · ↑/↓ history"
-	if hint := p.dim(hintText); usable-inputW > visibleLen(hintText)+2 {
-		b.WriteString2(strings.Repeat(" ", usable-inputW-visibleLen(hintText)-1), hint)
+	b.WriteString2(p.strong(prompt), input, "\x1b[K\r\n")
+	hints := "Enter send · ↑/↓ history"
+	if usable >= 64 {
+		hints += " · / commands · @ files · Tab focus"
 	}
+	if usable >= 110 {
+		hints += " · Ctrl+T company tabs"
+	}
+	if s.sugOpen {
+		hints = "↑/↓ choose · Tab/Enter accept · Esc dismiss"
+	}
+	if s.menuOpen {
+		hints = "↑/↓ choose · Enter open · Ctrl+O close"
+	}
+	b.WriteString2(p.dim(truncVisible(" "+hints, usable)), "\x1b[K")
 	if s.focus == focusInput && !s.menuOpen {
-		b.WriteString2("\x1b[?25h")
+		b.WriteString2(fmt.Sprintf("\x1b[%d;%dH\x1b[?25h", rows-1, visibleLen(prompt+input)+1))
+	} else {
+		b.WriteString2("\x1b[?25l")
 	}
 	fmt.Print(b.String())
 }
@@ -604,9 +596,18 @@ func (s *fsState) chatLines(w, rows int) []string {
 	}
 	// autocomplete popup just above the input row
 	if s.sugOpen && !s.menuOpen {
-		for _, pl := range s.popupLines(w) {
-			lines = append(lines, pl)
+		popup := s.popupLines(w)
+		if len(popup) > rows {
+			popup = popup[:rows]
 		}
+		keep := rows - len(popup)
+		if len(lines) > keep {
+			lines = lines[len(lines)-keep:]
+		}
+		for len(lines) < keep {
+			lines = append(lines, "")
+		}
+		lines = append(lines, popup...)
 	}
 	return lines
 }
@@ -632,47 +633,34 @@ func (s *fsState) popupLines(w int) []string {
 	return out
 }
 
-// overlayMenu draws the Ctrl+O menu box centered over the chat lines.
+// overlayMenu keeps selection and action hints visible through resize.
 func overlayMenu(lines []string, w, rows, sel int) []string {
-	boxW := 34
-	for _, c := range menuCategories {
-		if l := len(c) + 8; l > boxW {
-			boxW = l
-		}
+	if rows <= 0 || w <= 0 {
+		return nil
 	}
-	box := []string{"┌" + strings.Repeat("─", boxW-2) + "┐", "│ MENU (Ctrl+O closes)          │"}
-	for i, c := range menuCategories {
-		cur := "  "
+	out := make([]string, rows)
+	copy(out, lines)
+	boxW := minInt(40, w)
+	count := minInt(len(menuCategories), maxInt(0, rows-3))
+	sel = maxInt(0, minInt(sel, len(menuCategories)-1))
+	start := maxInt(0, minInt(sel-count/2, len(menuCategories)-count))
+	box := []string{"Commands"}
+	for i := start; i < start+count; i++ {
+		mark := "  "
 		if i == sel {
-			cur = "> "
+			mark = "> "
 		}
-		row := "│ " + cur + c
-		row += strings.Repeat(" ", boxW-2-len([]rune(row))-1) + "│"
-		box = append(box, row)
+		box = append(box, mark+menuCategories[i])
 	}
-	box = append(box, "└"+strings.Repeat("─", boxW-2)+"┘")
-	if len(lines) > rows-len(box) {
-		lines = lines[:rows-len(box)]
-	}
-	for len(lines) < rows-len(box) {
-		lines = append(lines, "")
-	}
-	off := (w - boxW) / 2
-	if off < 0 {
-		off = 0
-	}
-	for i, bl := range box {
-		r := len(lines) - len(box) + i
-		if r < 0 || r >= len(lines) {
-			continue
+	box = append(box, "Enter open · Esc back")
+	top := maxInt(0, (rows-len(box))/2)
+	left := maxInt(0, (w-boxW)/2)
+	for i, line := range box {
+		if top+i < rows {
+			out[top+i] = strings.Repeat(" ", left) + sideCell([]string{line}, 0, boxW)
 		}
-		pad := ""
-		if off > 0 {
-			pad = strings.Repeat(" ", off)
-		}
-		lines[r] = pad + bl
 	}
-	return lines
+	return out
 }
 
 // --- input handling ----------------------------------------------------------

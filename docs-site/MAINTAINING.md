@@ -1,6 +1,6 @@
 # Documentation maintenance
 
-Current documentation target: **v1.8.6**, matching the application version. Historical changelog and requirement-introduction versions must remain historical.
+Current documentation target: **v1.8.7**, matching the application version. Historical changelog and requirement-introduction versions must remain historical.
 
 ## Sources and generated output
 
@@ -35,11 +35,15 @@ python3 -m http.server 8767 --directory docs-site
 
 A second sync must report **0 generated pages updated**. Validation checks all HTML links/assets/fragments, duplicate IDs, Pages-subpath compatibility, exact source/output inventory, shared shell/asset presence, one header/footer/main/h1 per non-home page, inline-script regressions, navigation completeness, generated drift and application-version agreement. Tests exercise read-only drift detection, rebuild idempotence, home isolation, escaping and deliberately broken pages. Only Python's standard library is needed.
 
-`VERSION` lives in `sync_docs.py` and is imported by the validator. Advance it with `internal/app/app.go` only when the application version advances. Update current-version body copy deliberately; never globally replace historical release notes or requirement badges. Download URLs and visible filenames are pinned together to verified published v1.8.4 assets. Promote them only after a successful release workflow and verification of all platform downloads; do not rewrite only URLs at runtime.
+`VERSION` lives in `sync_docs.py` and is imported by the validator. Advance it with `internal/app/app.go` only when the application version advances. Update current-version body copy deliberately; never globally replace historical release notes or requirement badges. Download URLs and visible filenames are pinned together to verified published v1.8.6 assets. Promote them only after a successful release workflow and verification of all platform downloads; do not rewrite only URLs at runtime.
 
 ## Release preflight
 
-Run `bash scripts/check-release.sh v1.8.6` with the supported Go toolchain on PATH. This is also the release workflow gate: it checks formatting, tag/application/docs agreement, current body sources, QA-report presence, generated drift, links, build, vet and internal tests. Run `go test -count=1 ./...` separately for full command regressions. Use a new version-bearing commit and new tag for corrected releases; never force-move failed historical tags.
+Run `bash scripts/check-release.sh v1.8.7` with the supported Go toolchain on PATH. This is also the release workflow gate: it checks formatting, tag/application/docs agreement, current body sources, QA-report presence, generated drift, links, build, vet and internal tests. Run `go test -count=1 ./...` separately for full command regressions. Use a new version-bearing commit and new tag for corrected releases; never force-move failed historical tags.
+
+## Shared logo
+
+The canonical lowercase `n` is `internal/ui/assets/logo.svg`: a filled vector path in a 64×64 viewBox with equal 4-unit margins. It never depends on fonts, external symbols or scripts. Edit that source, then run `python3 internal/ui/assets/sync_branding.py` before the docs sync. The generator copies the identical SVG to `docs-site/assets/logo.svg` and embeds base64 data URIs for the workspace brand and favicon; installed/offline workspace HTML therefore needs no extra asset route. Docs home and nested header/favicon URLs use the local SVG. `sync_branding.py --check`, `test_branding.py` and the UI Go branding test catch drift or missing dependencies. The optional `internal/ui/branding_browser_test.cjs` measures the rendered geometry, checks offline decoding and captures actual live top-left branding (set `NEXUS_PLAYWRIGHT` and run a local server on port 18787, or set `NEXUS_UI_URL`).
 
 ## Browser checks
 

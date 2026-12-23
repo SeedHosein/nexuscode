@@ -7,7 +7,7 @@
 .docs-header { border-bottom:1px solid var(--docs-border); background:#09090bf5; }
 .docs-header-inner { max-width:90rem; margin:auto; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; padding:.8rem 1.5rem; gap:1rem; }
 .docs-brand { display:flex; align-items:center; gap:.6rem; font-weight:750; color:#f4f4f5; white-space:nowrap; }
-.docs-logo { color:#6ee7b7; background:#123429; border:1px solid #285846; border-radius:.5rem; padding:.15rem .4rem; font-family:monospace; }
+.docs-logo { display:block; width:32px; height:32px; flex-shrink:0; }
 .docs-version { color:#b3b3bd; background:#202024; border-radius:.3rem; padding:.1rem .4rem; font-size:.7rem; font-weight:400; }
 .site-menu summary { display:none; }
 .site-menu nav,.docs-footer nav { display:flex; flex-wrap:wrap; gap:.4rem 1rem; }
