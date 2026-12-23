@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.8.6 (2026-12-23 — unreleased workspace refinement)
+## v1.8.6 (2026-12-23 — published workspace refinement)
 
 - Search saved sessions by name or ID; confirm deletion and compaction before sending requests. Add assistant-response copy with clipboard fallback, transcript-only JSON export, and text-safe inline/fenced code display (not a full Markdown renderer).
 - Move resource tabs into the sidebar; give long model IDs a single-column inspector, clearer permission help, responsive panel dismissal and existing local appearance personalization.

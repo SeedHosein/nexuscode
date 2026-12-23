@@ -1,6 +1,6 @@
 # v1.8.6 verification scope
 
-Date: 2026-12-23. Status: **unreleased source; integration in progress**. Download links remain pinned to v1.8.4; this pass did not verify or promote v1.8.5 assets.
+Date: 2026-12-23. Status: **v1.8.6 published**. Release CI succeeded; all 11 platform binaries were downloaded and matched against the published checksum manifest. The downloaded Linux amd64 binary reports 1.8.6. Homepage downloads now target v1.8.6.
 
 ## Changes reviewed
 
