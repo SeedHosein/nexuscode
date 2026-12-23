@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current development version: **v1.8.4**. See [changelog](changelog.md) for the maintenance update.
+Current development version: **v1.8.5**. The shared web/GUI conversational workspace adds session continuation, streamed replies and tool details, run configuration and local appearance settings. Company mode remains CLI/TUI-only. See [changelog](changelog.md).
 
 ## Shipped since v1.6
 

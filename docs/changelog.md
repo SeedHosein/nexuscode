@@ -1,6 +1,11 @@
 # Changelog
 
-## Documentation updates (unreleased)
+## v1.8.5 (2026-12-23 — unreleased conversational workspace)
+
+- Replace the shared web/GUI task panel with a conversational workspace: project/session sidebar, saved-session continuation, streamed assistant messages and collapsible tool activity, and Stop with partial-output preservation.
+- Add a run inspector for agent, mode, permission, provider/model and maximum-step overrides; agent/skill/tool/health tabs; responsive panels, keyboard shortcuts, and local theme/density/accent preferences. Skills remain listed resources, not a new invocation endpoint.
+- Company mode remains CLI/TUI-only: no web company endpoints or approval dialogs; headless permission asks are denied. No live-provider or Windows/macOS testing is claimed. See [verification scope](qa-1.8.5.md).
+- Synchronize source and documentation stamps to v1.8.5; keep published binary downloads pinned to v1.8.4.
 
 - Show only the latest Version changes card on the homepage by default; use the keyboard-accessible Show more / Show less disclosure to browse older releases, including without JavaScript.
 

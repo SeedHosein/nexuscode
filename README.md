@@ -2,7 +2,7 @@
 
 **nexuscode** is a portable, single-binary, plugin-extensible AI coding agent that runs in the terminal and behind headless protocol surfaces. One static Go binary embeds the engine, tools, registries and TUI; all model inference, MCP servers, LSP servers, plugin tools and browsers are external processes or endpoints the binary orchestrates. The core is dependency-free and plugin-agnostic: any optional capability lives inside a plugin and disappears when the plugin is removed.
 
-Current development version: **v1.8.4** (unreleased release-gate repair; see the [changelog](docs/changelog.md) and [local release verification](docs/qa-1.8.4.md)). Includes company mode, self-update, the official plugin store and the four UI surfaces. Requirement status, including partial and planned work, is tracked in [docs/reference-coverage.md](docs/reference-coverage.md).
+Current development version: **v1.8.5** (unreleased conversational workspace; see the [changelog](docs/changelog.md) and [verification scope](docs/qa-1.8.5.md)). Includes company mode, self-update, the official plugin store and the four UI surfaces. Requirement status, including partial and planned work, is tracked in [docs/reference-coverage.md](docs/reference-coverage.md).
 
 [Documentation](https://seedhosein.github.io/nexuscode/) · [Command reference](https://seedhosein.github.io/nexuscode/docs/cli/commands.html) · [Releases and downloads](https://github.com/SeedHosein/nexuscode/releases) · [MIT license](LICENSE)
 
@@ -72,7 +72,7 @@ Two are built-in defaults; two are optional surfaces that install and uninstall 
 
 `nexuscode ui` shows the status; `nexuscode uninstallui web|gui` removes assets, launchers and state markers — a self-contained UI leaves no trace. Installing the web UI writes an editable SPA copy to `.nexuscode/ui/web/index.html`; `serve` prefers it over the embedded page.
 
-The shared web/GUI dashboard has a task-first main run panel, mint styling, a sidebar and collapsible health details. It does not provide company visualization. Company history in the dedicated TUI renders full user/assistant transcripts while hiding system prompts and raw tool spans; fullscreen tool/user summaries remain abbreviated.
+The shared web/GUI conversational workspace opens and continues saved sessions, streams assistant replies with collapsible tool details, and provides a run inspector for persona, mode, permission, provider/model and step overrides. Resource tabs list agents, skills, tools and health; skills have no separate invocation endpoint. Theme, density and accent preferences are saved locally; prompts and run settings are not. Enter sends, Shift+Enter inserts a newline, and Stop/Escape cancels while keeping partial output. Company mode is CLI/TUI-only: there are no web company endpoints or approval dialogs; headless permission asks are denied. Company history in the dedicated TUI renders full user/assistant transcripts while hiding system prompts and raw tool spans; fullscreen tool/user summaries remain abbreviated.
 
 The GUI app window requires a Chromium-family browser (Chrome, Edge or Chromium); without one it falls back to your default browser. Both web and GUI bind to `127.0.0.1` by default; `--no-browser` runs without opening a window.
 
@@ -162,7 +162,7 @@ and orchestrate reruns received reviewer approval. These were small constrained
 runs, not exhaustive assurance: read-only modes voluntarily refused edits, and
 JSON-output/persona-mode fixes have deterministic regression coverage but await
 a post-fix live CLI rerun. Development
-is **v1.8.4**, published with all eleven platform binaries and checksums.
+is **v1.8.5**, unreleased; published binary downloads remain **v1.8.4**. The [v1.8.5 QA report](docs/qa-1.8.5.md) separates local checks from untested live-provider and Windows/macOS behavior.
 
 ## Development
 
