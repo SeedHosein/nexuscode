@@ -161,7 +161,7 @@ hire, which the agent cap rejected. After fixing missing worker prompts, team
 and orchestrate reruns received reviewer approval. These were small constrained
 runs, not exhaustive assurance: read-only modes voluntarily refused edits, and
 JSON-output/persona-mode fixes have deterministic regression coverage but await
-a post-fix live CLI rerun. The v1.8.7 release is published with 11 SHA-256-verified platform binaries and a checksum manifest; the v1.8.8 release is published only after its workflow succeeds. See the [v1.8.8 QA report](docs/qa-1.8.8.md).
+a post-fix live CLI rerun. Current release **v1.8.8** is published with 11 SHA-256-verified platform binaries and a checksum manifest; the downloaded Linux amd64 binary reports `1.8.8`. See the [v1.8.8 QA report](docs/qa-1.8.8.md).
 
 ## Development
 
