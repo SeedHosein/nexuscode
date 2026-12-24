@@ -65,6 +65,7 @@ type companyView struct {
 	detail     string
 	detailName string
 	detailOpen bool
+	picker     outputPicker
 }
 
 type graphRow struct {
@@ -268,6 +269,16 @@ func (cv *companyView) key(k []byte) {
 					cv.escape(string(c))
 					i += 3
 					continue
+				case '5', '6': // PageUp / PageDown
+					if i+3 < len(k) && k[i+3] == '~' {
+						if c == '5' {
+							cv.escape("5~")
+						} else {
+							cv.escape("6~")
+						}
+						i += 4
+						continue
+					}
 				case '<': // SGR mouse
 					end := -1
 					for j := i + 3; j < len(k); j++ {
@@ -348,6 +359,23 @@ func (cv *companyView) key(k []byte) {
 }
 
 func (cv *companyView) keyByte(b byte) {
+	if cv.picker.open {
+		switch b {
+		case 5, 3, 27: // Ctrl+E / Ctrl+C: return to the normal view
+			cv.closePicker()
+			return
+		case 21: // Ctrl+U: scroll full output up
+			cv.picker.scrollText(-8)
+			return
+		case 4: // Ctrl+D: scroll full output down
+			cv.picker.scrollText(8)
+			return
+		case 13, 10: // Enter stays in the picker until Ctrl+E/Ctrl+C
+			return
+		default:
+			return
+		}
+	}
 	if cv.typing {
 		switch b {
 		case 27:
@@ -464,6 +492,11 @@ func (cv *companyView) keyByte(b byte) {
 }
 
 func (cv *companyView) currentTarget() string {
+	if cv.split && cv.focus == 1 && len(cv.tabs) > 0 {
+		if id := cv.tabs[minInt(cv.paneB, len(cv.tabs)-1)]; id != companyGraphTab {
+			return id
+		}
+	}
 	if id := cv.activeTab(); id != companyGraphTab {
 		return id
 	}
@@ -519,26 +552,31 @@ func (cv *companyView) sendInput() {
 	}
 }
 
+func (cv *companyView) closePicker() {
+	cv.picker.close()
+	cv.detailOpen = false
+}
+
 func (cv *companyView) toggleDetail() {
-	if cv.detail == "" {
-		// pick the newest tool/subagent output in the active chat first
-		id := cv.currentTarget()
-		feeds := [][]engine.ChatLine{cv.chatFeed[id]}
-		for _, feed := range feeds {
-			for i := len(feed) - 1; i >= 0; i-- {
-				if feed[i].Detail != "" {
-					cv.detail = feed[i].Detail
-					cv.detailName = feed[i].Author
-					break
-				}
-			}
-		}
-		if cv.detail == "" {
-			cv.logf("no tool or subagent output captured yet")
-			return
-		}
+	if cv.picker.open {
+		cv.closePicker()
+		return
 	}
-	cv.detailOpen = !cv.detailOpen
+	id := cv.currentTarget()
+	entries := chatOutputEntries(cv.chatFeed[id])
+	if len(entries) == 0 && cv.live != nil {
+		chats := cv.live.Chats()
+		entries = chatOutputEntries(chats[id])
+	}
+	if len(entries) == 0 {
+		cv.logf("no messages or tool outputs captured yet")
+		return
+	}
+	cv.picker.show(entries)
+	cv.detailOpen = true
+	last := entries[len(entries)-1]
+	cv.detail = last.Body
+	cv.detailName = last.Label
 }
 
 // rememberDetail keeps the newest tool output for the Ctrl+E overlay.
@@ -557,6 +595,19 @@ func (cv *companyView) rememberDetail(feed map[string][]engine.ChatLine) {
 }
 
 func (cv *companyView) escape(seq string) {
+	if cv.picker.open {
+		switch seq {
+		case "A":
+			cv.picker.move(-1)
+		case "B":
+			cv.picker.move(1)
+		case "5~":
+			cv.picker.scrollText(-8)
+		case "6~":
+			cv.picker.scrollText(8)
+		}
+		return
+	}
 	switch seq {
 	case "A": // up
 		if cv.sideOpen && cv.focus == 2 {
@@ -617,6 +668,14 @@ func (cv *companyView) scrollActive(delta int) {
 
 // mouse: wheel scrolls, clicks pick tabs / graph rows / sidebar rows.
 func (cv *companyView) mouse(up bool, col, row int) {
+	if cv.picker.open {
+		if up {
+			cv.picker.move(-1)
+		} else {
+			cv.picker.move(1)
+		}
+		return
+	}
 	if up {
 		if cv.tabs[cv.active] == companyGraphTab && cv.focus != 2 {
 			if cv.graphSel > 0 {
@@ -638,6 +697,9 @@ func (cv *companyView) mouse(up bool, col, row int) {
 
 // mouseClick handles button-down clicks (SGR with 'm' handled as press here).
 func (cv *companyView) mouseClick(col, row int) {
+	if cv.width < 30 || cv.rows < 8 || cv.picker.open {
+		return
+	}
 	// tab bar sits on screen row 2 (1-based): click selects a tab
 	if row == 2 {
 		x := 1
@@ -653,7 +715,11 @@ func (cv *companyView) mouseClick(col, row int) {
 		}
 	}
 	// sidebar rows
-	if cv.sideOpen && col > cv.width-companySideW {
+	sideW := 0
+	if cv.sideOpen && cv.live != nil && cv.width-1 >= 72 {
+		sideW = minInt(companySideW, (cv.width-1)/3)
+	}
+	if sideW > 0 && col > cv.width-sideW {
 		rel := row - 4
 		if rel >= 0 && rel < len(cv.perms) {
 			cv.sideSel = rel
@@ -665,10 +731,6 @@ func (cv *companyView) mouseClick(col, row int) {
 	if cv.tabs[cv.active] == companyGraphTab {
 		if cv.width < 30 || cv.rows < 8 {
 			return
-		}
-		sideW := 0
-		if cv.sideOpen && cv.live != nil {
-			sideW = minInt(companySideW, (cv.width-1)/3)
 		}
 		visible := cv.graphVisibleRows(cv.width-1-sideW-3, cv.rows-5)
 		rel := row - 3 // body begins immediately below identity and tabs
@@ -702,16 +764,20 @@ func (cv *companyView) tabLabel(i int) string {
 func (cv *companyView) render() {
 	cv.mu.Lock()
 	defer cv.mu.Unlock()
-	if cv.width < 30 || cv.rows < 8 {
+	if cv.width < 12 || cv.rows < 4 {
 		return
 	}
 	usable := cv.width - 1
+	if cv.width < 30 || cv.rows < 8 {
+		fmt.Print(cv.renderMini(usable))
+		return
+	}
 	p := cv.pal
 	var b writer
 	b.WriteString2("\x1b[H\x1b[2J")
 
 	sideW := 0
-	if cv.sideOpen && cv.live != nil {
+	if cv.sideOpen && cv.live != nil && usable >= 72 {
 		sideW = minInt(companySideW, usable/3)
 	}
 
@@ -722,8 +788,8 @@ func (cv *companyView) render() {
 	bodyRows := cv.rows - 5
 	chatW := usable - sideW
 	var body []string
-	if cv.detailOpen {
-		body = cv.detailLines(chatW-3, bodyRows)
+	if cv.picker.open {
+		body = cv.picker.lines(chatW-3, bodyRows, cv.pal)
 	} else {
 		body = cv.bodyLines(chatW-3, bodyRows)
 	}
@@ -849,18 +915,45 @@ func (cv *companyView) detailLines(w, rows int) []string {
 	return padTo(out, rows)
 }
 
+// renderMini keeps the company usable on very narrow or short terminals
+// instead of rendering nothing at all: identity, transcript/picker, hint.
+func (cv *companyView) renderMini(usable int) string {
+	p := cv.pal
+	var b writer
+	b.WriteString2("\x1b[H\x1b[2J")
+	b.WriteString2(p.bar(fitLeftRight(" n  nexuscode  /  Company", orDash(cv.st.ID), usable)), "\x1b[K\r\n")
+	bodyRows := cv.rows - 2
+	if bodyRows < 1 {
+		bodyRows = 1
+	}
+	var body []string
+	if cv.picker.open {
+		body = cv.picker.lines(usable-1, bodyRows, cv.pal)
+	} else {
+		body = cv.bodyLines(usable-1, bodyRows)
+	}
+	for r := 0; r < bodyRows; r++ {
+		b.WriteString2(" ", companyCell(body, r, usable-1), "\x1b[K\r\n")
+	}
+	hint := "Tab i b Ctrl+E q"
+	if cv.picker.open {
+		hint = "↑/↓ pick PgUp/PgDn scroll Ctrl+E close"
+	} else if cv.typing {
+		hint = "msg → " + cv.typingTo + ": " + string(cv.input)
+	}
+	b.WriteString2(p.dim(truncVisible(" "+hint, usable)), "\x1b[K")
+	return b.String()
+}
+
 // bodyLines renders the active tab (graph tree, chat, or split panes).
 func (cv *companyView) bodyLines(w, rows int) []string {
-	if cv.split && cv.tabs[cv.active] != companyGraphTab {
-		if w < 78 {
-			id := cv.tabs[cv.active]
-			off := cv.scrollA[id]
-			if cv.focus == 1 {
-				id = cv.tabs[cv.paneB]
-				off = cv.scrollB[id]
-			}
-			return cv.chatLinesFor(id, w, rows, off)
+	if cv.picker.open {
+		if cv.split && cv.tabs[cv.active] != companyGraphTab {
+			return cv.splitLines(w, rows)
 		}
+		return cv.picker.lines(w, rows, cv.pal)
+	}
+	if cv.split && cv.tabs[cv.active] != companyGraphTab {
 		return cv.splitLines(w, rows)
 	}
 	id := cv.tabs[cv.active]
@@ -871,13 +964,41 @@ func (cv *companyView) bodyLines(w, rows int) []string {
 }
 
 func (cv *companyView) splitLines(w, rows int) []string {
+	paneLines := func(tabID string, pw, ph int, left bool) []string {
+		showingPicker := cv.picker.open && ((left && cv.focus != 1) || (!left && cv.focus == 1))
+		if showingPicker {
+			return cv.picker.lines(pw, ph, cv.pal)
+		}
+		if tabID == companyGraphTab {
+			return cv.graphLines(pw, ph)
+		}
+		m := cv.scrollA
+		if !left {
+			m = cv.scrollB
+		}
+		return cv.chatLinesFor(tabID, pw, ph, m[tabID])
+	}
+	// Very narrow terminals stack the split vertically so both panes keep a
+	// readable width; each pane still owns its own tab/picker independently.
+	if w < 40 && rows >= 6 {
+		topRows := (rows - 1) / 2
+		botRows := rows - 1 - topRows
+		leftTab := cv.tabs[cv.active]
+		rightTab := cv.tabs[minInt(cv.paneB, len(cv.tabs)-1)]
+		out := paneLines(leftTab, w, topRows, true)
+		out = append(out, cv.pal.dim(strings.Repeat("─", maxInt(0, w))))
+		out = append(out, paneLines(rightTab, w, botRows, false)...)
+		return out
+	}
 	half := w / 2
-	left := cv.chatLinesFor(cv.tabs[cv.active], half-1, rows, cv.scrollA[cv.tabs[cv.active]])
-	right := cv.chatLinesFor(cv.tabs[cv.paneB], w-half-2, rows, cv.scrollB[cv.tabs[cv.paneB]])
+	leftTab := cv.tabs[cv.active]
+	rightTab := cv.tabs[minInt(cv.paneB, len(cv.tabs)-1)]
+	left := paneLines(leftTab, maxInt(8, half-1), rows, true)
+	right := paneLines(rightTab, maxInt(1, w-half-2), rows, false)
 	out := make([]string, 0, rows)
 	for r := 0; r < rows; r++ {
-		l := sideCell(left, r, half-1)
-		rr := sideCell(right, r, w-half-2)
+		l := sideCell(left, r, maxInt(8, half-1))
+		rr := sideCell(right, r, maxInt(1, w-half-2))
 		sep := "│"
 		out = append(out, l+" "+sep+" "+rr)
 	}

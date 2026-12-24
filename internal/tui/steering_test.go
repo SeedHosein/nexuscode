@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -102,12 +103,65 @@ func TestCompanyAttributionInlineTypingAndDetail(t *testing.T) {
 		}
 	}
 	cv.toggleDetail()
-	if !cv.detailOpen || cv.detail != "FULL DETAIL TEXT" {
-		t.Fatalf("detail did not open: open=%v detail=%q", cv.detailOpen, cv.detail)
+	if !cv.detailOpen || !cv.picker.open {
+		t.Fatalf("output picker did not open: open=%v picker=%v", cv.detailOpen, cv.picker.open)
 	}
+	picked := strings.Join(cv.picker.lines(90, 20, cv.pal), "\n")
+	if !strings.Contains(picked, "live correction") || !strings.Contains(picked, "5/5") {
+		t.Fatalf("picker missing newest message or position:\n%s", picked)
+	}
+	cv.escape("A")
+	// newest is steer (5/5); parent is 4/5; the tool output detail is 3/5
+	cv.escape("A")
+	picked = strings.Join(cv.picker.lines(90, 20, cv.pal), "\n")
+	if !strings.Contains(picked, "FULL DETAIL TEXT") || !strings.Contains(picked, "3/5") {
+		t.Fatalf("picker up did not reveal tool output:\n%s", picked)
+	}
+	cv.keyByte(5)
+	if cv.detailOpen || cv.picker.open {
+		t.Fatalf("Ctrl+E did not close the picker: open=%v picker=%v", cv.detailOpen, cv.picker.open)
+	}
+
+	output := make([]string, 12)
+	for i := range output {
+		output[i] = fmt.Sprintf("output line %02d", i+1)
+	}
+	cv.chatFeed["root"] = append(cv.chatFeed["root"], engine.ChatLine{Kind: "tool", Text: "→ long output", Author: "build", Detail: strings.Join(output, "\n")})
 	cv.toggleDetail()
-	if cv.detailOpen {
-		t.Fatal("detail did not close")
+	frame := strings.Join(cv.picker.lines(90, 12, cv.pal), "\n")
+	if !strings.Contains(frame, "output line 01") || strings.Contains(frame, "output line 12") {
+		t.Fatalf("picker should window long output at the top:\n%s", frame)
+	}
+	cv.escape("6~")
+	frame = strings.Join(cv.picker.lines(90, 12, cv.pal), "\n")
+	if !strings.Contains(frame, "output line 12") {
+		t.Fatalf("PageDown did not scroll the full output:\n%s", frame)
+	}
+	cv.keyByte(3)
+	if cv.picker.open {
+		t.Fatal("Ctrl+C did not leave the picker")
+	}
+
+	// The picker must stay inside the focused half of a split, not cover the
+	// neighbouring pane, and a narrow terminal keeps both split panes usable.
+	cv.chatFeed["b"] = []engine.ChatLine{{Kind: "reply", Text: "SECOND PANE TEXT", Author: "Beta"}}
+	cv.st.Nodes["b"] = &engine.CompanyNode{Name: "Beta", Status: "done"}
+	cv.tabs = []string{"graph", "root", "b"}
+	cv.active, cv.paneB, cv.split, cv.focus = 1, 2, true, 0
+	cv.toggleDetail()
+	body := strings.Join(cv.bodyLines(88, 18), "\n")
+	if !strings.Contains(body, "outputs") || !strings.Contains(body, "SECOND PANE TEXT") {
+		t.Fatalf("split picker leaked outside its pane:\n%s", body)
+	}
+	narrow := strings.Join(cv.splitLines(30, 12), "\n")
+	if !strings.Contains(narrow, "outputs") || !strings.Contains(narrow, "SECOND PANE") || !strings.Contains(narrow, "────") {
+		t.Fatalf("narrow split did not keep both panes:\n%s", narrow)
+	}
+	cv.picker.close()
+	cv.split = false
+	cv.width, cv.rows = 24, 7
+	if got := cv.renderMini(23); !strings.Contains(got, "nexuscode") || !strings.Contains(got, "live correction") {
+		t.Fatalf("narrow terminal render is empty or unreadable: %q", got)
 	}
 
 	cv.beginTyping("root")

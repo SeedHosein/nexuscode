@@ -36,6 +36,8 @@ type Server struct {
 	runs      map[string]*liveRun
 	companyMu sync.Mutex
 	companies map[string]*liveCompany
+	permMu    sync.Mutex
+	perms     map[string]*permBroker
 }
 
 type job struct {
@@ -63,7 +65,7 @@ func New(a *app.App, port int, hostname string, cors, runner bool) *Server {
 	if hostname == "" {
 		hostname = "127.0.0.1"
 	}
-	s := &Server{app: a, port: port, hostname: hostname, cors: cors || a.Cfg.Serve.CORS, runner: runner, mux: http.NewServeMux(), jobs: map[string]*job{}, runs: map[string]*liveRun{}, companies: map[string]*liveCompany{}}
+	s := &Server{app: a, port: port, hostname: hostname, cors: cors || a.Cfg.Serve.CORS, runner: runner, mux: http.NewServeMux(), jobs: map[string]*job{}, runs: map[string]*liveRun{}, companies: map[string]*liveCompany{}, perms: map[string]*permBroker{}}
 	s.routes()
 	return s
 }
@@ -79,6 +81,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/company/live", s.guard(s.handleCompanyLiveList))
 	s.mux.HandleFunc("GET /api/company/live/{id}", s.guard(s.handleCompanyLiveGet))
 	s.mux.HandleFunc("POST /api/company/steer", s.guard(s.handleCompanySteer))
+	s.mux.HandleFunc("POST /api/company/permission", s.guard(s.handleCompanyPermission))
+	s.mux.HandleFunc("POST /api/permission", s.guard(s.handlePermission))
 	s.mux.HandleFunc("GET /api/workspace", s.guard(s.handleWorkspace))
 	s.mux.HandleFunc("GET /api/health", s.guard(s.handleHealth))
 	s.mux.HandleFunc("GET /api/sessions", s.guard(s.handleSessions))
@@ -240,11 +244,27 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		defer writeMu.Unlock()
 		sseWrite(w, flusher, kind, content, data)
 	}
+	broker := newPermBroker(runID, func(ev engine.Event) {
+		data := make(map[string]any, len(ev.Data)+2)
+		for k, v := range ev.Data {
+			data[k] = v
+		}
+		if _, ok := data["run"]; !ok {
+			data["run"] = runID
+		}
+		if _, ok := data["session"]; !ok {
+			data["session"] = sess.ID
+		}
+		writeSSE(ev.Type, ev.Content, data)
+	})
+	s.addPermBroker(broker)
+	defer s.removePermBroker(broker)
 	eng, err := s.app.NewEngine(app.EngineOpts{
 		Mode: req.Mode, Agent: req.Agent, Provider: req.Provider, Model: req.Model,
 		Permission: req.Permission, MaxSteps: req.MaxSteps,
 		AppendSystem: req.AppendSystem, ReplaceSystem: req.ReplaceSystem,
 		JSONSchema: req.JSONSchema,
+		Ask:        broker.Ask,
 		Events: func(ev engine.Event) {
 			data := make(map[string]any, len(ev.Data)+2)
 			for k, v := range ev.Data {

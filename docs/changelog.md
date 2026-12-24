@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.8.9 (2026-12-24 — continuable companies, browser approvals and OmniRoute)
+
+- Reopen saved or interrupted Company runs as live, continuable companies. Any root or employee can receive follow-up work, saved transcripts hydrate their chats, stale unanswered permission asks become denied, and the graph keeps its max-depth and max-agents caps. `/company open [id]`, the TUI and the web workspace share this resume path instead of a read-only history viewer.
+- Add interactive browser permission approval for ordinary runs and Company employees: a modal offers Allow once, Always for this run and Deny, queued over SSE and posted to guarded `POST /api/permission` and `POST /api/company/permission` routes. Headless asks remain denied by default.
+- Add a selectable per-pane output viewer to the TUI. The fullscreen and Company panes open their own latest tool or subagent output in place, cycle entries, scroll long output with PgUp/PgDn, and restore the previous pane on close; narrow terminals switch to a compact rendering with guarded minimum sizes.
+- Connect OpenAI-compatible providers that emit raw DSML tool markup by parsing DSML invocation/parameter blocks alongside the existing tool protocol, stripping markup from streamed chats, and composing tool-aware systems for orchestrator subtasks.
+- Synchronize application and documentation versions to v1.8.9. OmniRoute with `omniroute-free` was exercised across the CLI modes, all bundled agents, team, orchestrate and company flows, plus a real Chromium check of the permission modal and TUI pty checks at narrow widths. See [verification scope](qa-1.8.9.md).
+
 ## v1.8.8 (2026-12-24 — mid-run steering, writable companies and attributed output)
 
 - Add immediate mid-run user steering across classic and fullscreen TUI chat, orchestration subagents and Company employees. Messages are drained while a tool call is still running, emitted beside the pending operation with a note that work is still in progress, and never wait for a long tool to finish. Company supports steering a selected node or broadcasting to every active node in TUI and web.

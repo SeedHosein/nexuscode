@@ -55,6 +55,9 @@ func TestRunSubtaskDeliversInstructionInIsolatedTranscript(t *testing.T) {
 			if len(parent.Messages) != 1 || parent.Messages[0].Content != "Private parent context" {
 				t.Errorf("worker modified parent transcript: %+v", parent.Messages)
 			}
+			if !strings.Contains(p.requests[0].System, "# Available tools") || !strings.Contains(p.requests[0].System, "# Tool protocol") || !strings.Contains(p.requests[0].System, "# Persona") {
+				t.Errorf("worker system prompt must carry persona and tool protocol, got %q", p.requests[0].System)
+			}
 		})
 	}
 }

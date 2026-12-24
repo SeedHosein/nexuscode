@@ -35,6 +35,8 @@ func (c *Company) Run(ctx context.Context) (string, error) {
 		Created:          stamp(),
 		RootAgent:        rootName,
 		MaxParallel:      c.opts.MaxParallel,
+		MaxDepth:         c.opts.MaxDepth,
+		MaxAgents:        c.opts.MaxAgents,
 		AllowedProviders: c.opts.AllowedProviders,
 		AllowedModels:    c.opts.AllowedModels,
 		Nodes:            map[string]*CompanyNode{},
@@ -393,6 +395,10 @@ func (c *Company) askFor(node *CompanyNode) func(op, target string) bool {
 		}
 		c.askSeq++
 		id := fmt.Sprintf("p%d", c.askSeq)
+		for hasPermID(c.st.PermLog, id) {
+			c.askSeq++
+			id = fmt.Sprintf("p%d", c.askSeq)
+		}
 		req := PermRequest{ID: id, Node: node.ID, Agent: node.Name, Op: op, Target: target}
 		c.st.PermLog = append(c.st.PermLog, req)
 		ch := make(chan string, 1)
@@ -402,6 +408,14 @@ func (c *Company) askFor(node *CompanyNode) func(op, target string) bool {
 		c.pending[id] = ch
 		c.mu.Unlock()
 		c.emitNode(node, "phase", fmt.Sprintf("company: %s needs permission — %s %s", node.Name, op, target), nil)
+		// Give the user (TUI sidebar / web modal) a bounded window to answer.
+		// An unanswered request is denied so a closed UI cannot wedge a run.
+		timeout := time.NewTimer(10 * time.Minute)
+		defer timeout.Stop()
+		waitCtx := c.ctx
+		if waitCtx == nil {
+			waitCtx = context.Background()
+		}
 		select {
 		case d := <-ch:
 			if d == "approved" || d == "always" {
@@ -409,8 +423,28 @@ func (c *Company) askFor(node *CompanyNode) func(op, target string) bool {
 			}
 			c.notifyParentOfDeny(node, op, target)
 			return false
-		case <-c.ctx.Done():
+		case <-timeout.C:
+			c.mu.Lock()
+			for i := range c.st.PermLog {
+				if c.st.PermLog[i].ID == id && c.st.PermLog[i].Answer == "" {
+					c.st.PermLog[i].Answer = "denied"
+				}
+			}
+			c.permChan(id)
+			c.mu.Unlock()
+			c.notifyParentOfDeny(node, op, target)
+			return false
+		case <-waitCtx.Done():
 			return false
 		}
 	}
+}
+
+func hasPermID(log []PermRequest, id string) bool {
+	for _, p := range log {
+		if p.ID == id {
+			return true
+		}
+	}
+	return false
 }

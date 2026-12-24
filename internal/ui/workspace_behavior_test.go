@@ -19,7 +19,7 @@ func workspaceJS(t *testing.T, assertions string) {
 	harness := `
 const assert = require('node:assert/strict');
 class Element {
- constructor(tag='div'){this.tagName=tag;this.children=[];this.dataset={};this.attributes={};this.listeners={};this.value='';this.disabled=false;this.hidden=false;this.textContent='';this.style={setProperty:(k,v)=>this.style[k]=v};this.classList={toggle:()=>false,remove:()=>{},add:()=>{},contains:()=>false};}
+ constructor(tag='div'){this.tagName=tag;this.children=[];this.options=[];this.dataset={};this.attributes={};this.listeners={};this.value='';this.disabled=false;this.hidden=false;this.textContent='';this.style={setProperty:(k,v)=>this.style[k]=v};this.classList={toggle:()=>false,remove:()=>{},add:()=>{},contains:()=>false};}
  appendChild(n){n.parentElement=this;this.children.push(n);return n} append(...n){for(const child of n)this.appendChild(child)} replaceChildren(...n){this.children=[];for(const child of n)this.appendChild(child);this.textContent=''}
  setAttribute(k,v){this.attributes[k]=String(v)} getAttribute(k){return this.attributes[k]} addEventListener(k,f){this.listeners[k]=f} focus(){} select(){} remove(){this.removed=true} querySelectorAll(){return []} reportValidity(){return true}
 }
@@ -35,6 +35,37 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("workspace JavaScript: %v\n%s", err, out)
 	}
+}
+
+func TestWorkspacePermissionModalRoutesRunAndCompanyApprovals(t *testing.T) {
+	workspaceJS(t, `
+let calls=[];
+respond=async(url,opts)=>{ if(url==='/api/permission'||url==='/api/company/permission'){calls.push({url,body:JSON.parse(opts.body)}); return {ok:true,json:async()=>({ok:true})};} return {ok:true,json:async()=>({})}; };
+enqueuePermission({id:'p1',op:'write',target:'notes/a.txt',agent:'director',source:'company',ref:'run-9'});
+assert.equal(el('permission-modal').hidden,false);
+assert.match(el('permission-detail').textContent,/notes\/a\.txt/);
+el('permission-always').listeners.click();
+await tick(); await tick();
+assert.equal(calls.length,1);
+assert.equal(calls[0].url,'/api/company/permission');
+assert.deepEqual(calls[0].body,{company:'run-9',id:'p1',decision:'always'});
+assert.equal(el('permission-modal').hidden,true);
+enqueuePermission({id:'r1',op:'bash',target:'ls',run:'run-1'});
+assert.equal(el('permission-modal').hidden,false);
+el('permission-allow').listeners.click();
+await tick(); await tick();
+assert.equal(calls.length,2);
+assert.equal(calls[1].url,'/api/permission');
+assert.deepEqual(calls[1].body,{id:'r1',decision:'allow'});
+assert.equal(el('permission-modal').hidden,true);
+// A resolved SSE event closes the dialog and advances to the next queued ask.
+enqueuePermission({id:'a1',op:'write',target:'one'});
+enqueuePermission({id:'a2',op:'write',target:'two'});
+assert.match(el('permission-detail').textContent,/one/);
+resolvePermissionEvent('a1');
+assert.match(el('permission-detail').textContent,/two/);
+assert.equal(el('permission-modal').hidden,false);
+`)
 }
 
 func TestWorkspaceDefaultsAreSuggestionsNotOverrides(t *testing.T) {
@@ -60,14 +91,14 @@ assert.match(el('workspace-defaults').textContent,/Unable.*503/);
 func TestWorkspaceCompanyHistoryReadOnlyAndNavigation(t *testing.T) {
 	workspaceJS(t, `
 const runData={id:'run-1',task:'Audit <img>',created:'today',done:false,root:'root',root_agent:'director',node_count:2,final:'Final <script>bad</script>',order:['root','child'],nodes:{root:{id:'root',name:'Director',status:'done',summary:'Summary',messages:[{role:'assistant',content:'Hello <img>'}]},child:{id:'child',parent:'root',name:'Worker',status:'failed',instruction:'Check',messages:[{role:'tool',content:'Tool result'}]}}};
-respond=async url=>({ok:true,json:async()=>url==='/api/company/runs'?[runData]:runData});
+respond=async url=>({ok:true,json:async()=>url==='/api/company/runs'?[runData]:url.startsWith('/api/company/live/')?Object.assign({},runData,{session:'live-1',chats:{},perms:[],running:false}):runData});
 selectSession('saved','Saved conversation');
 await loadCompanyRuns();
 assert.equal(el('company-runs').children[0].children[0].dataset.run,'run-1');
 await openCompanyRun('run-1');
 assert.equal(historyMode,true); assert.equal(currentSession,'saved');
 assert.equal(el('transcript').hidden,true); assert.equal(el('conversation-composer').hidden,true);
-assert.equal(el('conversation-config').hidden,true); assert.match(el('company-heading').textContent,/Audit <img>/);
+assert.equal(el('conversation-config').hidden,true); assert.match(el('company-heading').textContent,/Audit <img>/, el('company-state').textContent);
 assert.equal(el('company-final').textContent,runData.final);
 assert.equal(el('company-nodes').children.length,2);
 assert.equal(el('company-nodes').children[1].children[0].getAttribute('aria-level'),'2');

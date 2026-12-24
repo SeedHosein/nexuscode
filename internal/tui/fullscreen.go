@@ -71,6 +71,7 @@ type fsState struct {
 	detail     string
 	detailName string
 	detailOpen bool
+	picker     outputPicker
 }
 
 const (
@@ -297,7 +298,7 @@ func (s *fsState) render() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	rows, cols := s.height, s.width
-	if rows < 5 || cols < 20 {
+	if rows < 4 || cols < 12 {
 		return
 	}
 	usable := cols - 1 // keep the last column free so cells never wrap
@@ -573,21 +574,12 @@ func (s *fsState) panelBodyLines(panel, max int) []string {
 // plain lines of width w. Wrapped lines are split into separate rows so no
 // raw newline ever lands mid-row.
 func (s *fsState) chatLines(w, rows int) []string {
-	if s.detailOpen {
-		s.mu.Lock()
-		detail, name := s.detail, s.detailName
-		s.mu.Unlock()
-		out := []string{"── " + name + " output · Ctrl+E to close ──"}
-		for _, l := range strings.Split(detail, "\n") {
-			out = append(out, strings.Split(wrap(l, w), "\n")...)
+	if s.picker.open {
+		if s.companyHasTabs() && s.coTab > 0 {
+			strip := s.companyStrip(w)
+			return append([]string{strip}, s.picker.lines(w, rows-1, s.pal)...)
 		}
-		if len(out) > rows {
-			out = out[:rows]
-		}
-		for len(out) < rows {
-			out = append(out, "")
-		}
-		return out
+		return s.picker.lines(w, rows, s.pal)
 	}
 	if s.companyHasTabs() && s.coTab > 0 {
 		strip := s.companyStrip(w)
@@ -703,6 +695,16 @@ func (s *fsState) key(k []byte) {
 					s.escape(string(c))
 					i += 3
 					continue
+				case '5', '6': // PageUp / PageDown
+					if i+3 < len(k) && k[i+3] == '~' {
+						if c == '5' {
+							s.escape("5~")
+						} else {
+							s.escape("6~")
+						}
+						i += 4
+						continue
+					}
 				case '<': // SGR mouse: ESC [ < btn ; col ; row M/m
 					end := -1
 					for j := i + 3; j < len(k); j++ {
@@ -786,6 +788,14 @@ func atoiFS(s string) int {
 // wheel scrolls the surface under the pointer: the menu overlay when open,
 // the sidebar when the column falls inside it, the chat log otherwise.
 func (s *fsState) wheel(up bool, col int) {
+	if s.picker.open {
+		if up {
+			s.picker.move(-1)
+		} else {
+			s.picker.move(1)
+		}
+		return
+	}
 	if s.menuOpen {
 		if up && s.menuSel > 0 {
 			s.menuSel--
@@ -841,19 +851,86 @@ func (s *fsState) wheel(up bool, col int) {
 
 const wheelStep = 3
 
+func (s *fsState) closePicker() {
+	s.picker.close()
+	s.detailOpen = false
+}
+
+// pickerEntries collects selectable messages and full tool outputs for the
+// active tab: the transcript, the current agent chat, or all agents on graph.
+func (s *fsState) pickerEntries() []outputEntry {
+	if s.companyHasTabs() {
+		tab := s.coTabs[minInt(s.coTab, len(s.coTabs)-1)]
+		if s.coLive != nil {
+			chats := s.coLive.Chats()
+			if tab == "graph" {
+				var out []outputEntry
+				for _, id := range s.coState.Order {
+					n := s.coState.Nodes[id]
+					if n == nil {
+						continue
+					}
+					for _, e := range chatOutputEntries(chats[id]) {
+						e.Label = n.Name + " · " + e.Label
+						out = append(out, e)
+					}
+				}
+				if len(out) > 0 {
+					return out
+				}
+			} else if tab != "main" {
+				if out := chatOutputEntries(chats[tab]); len(out) > 0 {
+					return out
+				}
+				if n := s.coState.Nodes[tab]; n != nil {
+					if out := messageOutputEntries(n.Name, n.Messages); len(out) > 0 {
+						return out
+					}
+				}
+			}
+		}
+	}
+	s.ui.mu.Lock()
+	log := append([]string(nil), s.log...)
+	s.ui.mu.Unlock()
+	out := textOutputEntries(log)
+	s.mu.Lock()
+	if s.detail != "" {
+		name := s.detailName
+		if name == "" {
+			name = "tool"
+		}
+		out = append(out, outputEntry{Label: name + " output", Body: s.detail})
+	}
+	s.mu.Unlock()
+	return out
+}
+
 // keyByte dispatches one control/printable byte.
 func (s *fsState) keyByte(b byte) {
+	if s.picker.open {
+		switch b {
+		case 5, 3, 27: // Ctrl+E / Ctrl+C: leave the picker, back to normal
+			s.closePicker()
+			return
+		case 21: // Ctrl+U: scroll full text up
+			s.picker.scrollText(-8)
+			return
+		case 4: // Ctrl+D: scroll full text down
+			s.picker.scrollText(8)
+			return
+		default:
+			return
+		}
+	}
 	switch b {
-	case 5: // Ctrl+E: toggle full tool/subagent output
-		s.mu.Lock()
-		has := s.detail != ""
-		if has {
-			s.detailOpen = !s.detailOpen
+	case 5: // Ctrl+E: browse messages and full tool/subagent outputs
+		entries := s.pickerEntries()
+		if !s.picker.show(entries) {
+			s.logLine(glyphs.bullet + "no messages or tool outputs captured yet")
+			return
 		}
-		s.mu.Unlock()
-		if !has {
-			s.logLine(glyphs.bullet + "no tool or subagent output captured yet")
-		}
+		s.detailOpen = true
 		return
 	case 3: // Ctrl+C: stop the running agent turn; two-stage exit otherwise
 		if s.turnCancel != nil {
@@ -949,6 +1026,19 @@ func (s *fsState) typeRune(r rune) {
 // escape handles CSI sequences: arrows for autocomplete, history, sidebar
 // selection and the menu.
 func (s *fsState) escape(seq string) {
+	if s.picker.open {
+		switch seq {
+		case "A":
+			s.picker.move(-1)
+		case "B":
+			s.picker.move(1)
+		case "5~":
+			s.picker.scrollText(-8)
+		case "6~":
+			s.picker.scrollText(8)
+		}
+		return
+	}
 	switch seq {
 	case "A", "OA": // up
 		if s.companyHasTabs() && s.coTab > 0 {
@@ -1596,7 +1686,13 @@ func (s *fsState) companyRefresh() {
 		s.coState = &st
 		if s.coTabs == nil {
 			s.coTabs = []string{"main", "graph"}
-			for _, id := range st.Order {
+		}
+		seen := make(map[string]bool, len(s.coTabs))
+		for _, t := range s.coTabs {
+			seen[t] = true
+		}
+		for _, id := range st.Order {
+			if !seen[id] {
 				s.coTabs = append(s.coTabs, id)
 			}
 		}
@@ -1736,7 +1832,7 @@ func (s *fsState) companyChildren(id string) []string {
 // mouseClick routes a mouse press: the company tab strip (first chat-panel
 // row) selects tabs; elsewhere it is ignored (wheel already scrolls).
 func (s *fsState) mouseClick(col, row int) {
-	if !s.companyHasTabs() {
+	if !s.companyHasTabs() || s.picker.open {
 		return
 	}
 	// chat panel: header row 1, top border row 2, strip row 3 (1-based)

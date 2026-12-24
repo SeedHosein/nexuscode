@@ -63,16 +63,15 @@ func TestCompanyGraphKeepsSelectedNodeVisible(t *testing.T) {
 		t.Fatalf("selected last node lost: %s", got)
 	}
 }
-func TestCompanyNarrowSplitUsesFocusedPane(t *testing.T) {
-	cv := &companyView{split: true, focus: 1, active: 1, paneB: 2, tabs: []string{"graph", "a", "b"}, st: engine.CompanyState{Nodes: map[string]*engine.CompanyNode{"a": {Name: "Alpha", Summary: "left report"}, "b": {Name: "Beta", Summary: "right report"}}}}
+func TestCompanyNarrowSplitKeepsBothPanesReadable(t *testing.T) {
+	cv := &companyView{split: true, focus: 1, active: 1, paneB: 2, tabs: []string{"graph", "a", "b"}, st: engine.CompanyState{Nodes: map[string]*engine.CompanyNode{"a": {Name: "Alpha", Summary: "left"}, "b": {Name: "Beta", Summary: "right"}}}}
 	got := strings.Join(cv.bodyLines(40, 12), "\n")
-	if !strings.Contains(got, "right report") || strings.Contains(got, "left report") {
-		t.Fatalf("narrow split must show focused pane: %s", got)
+	if !strings.Contains(got, "left") || !strings.Contains(got, "right") {
+		t.Fatalf("narrow split must keep both panes: %s", got)
 	}
-	cv.focus = 0
-	got = strings.Join(cv.bodyLines(40, 12), "\n")
-	if !strings.Contains(got, "left report") {
-		t.Fatalf("focus did not restore first pane: %s", got)
+	stacked := strings.Join(cv.bodyLines(30, 12), "\n")
+	if !strings.Contains(stacked, "left") || !strings.Contains(stacked, "right") || !strings.Contains(stacked, "────") {
+		t.Fatalf("very narrow split should stack both panes: %s", stacked)
 	}
 }
 

@@ -329,7 +329,7 @@ func (e *Engine) runSubtask(ctx context.Context, task string, st subtaskPlan, oo
 			sub.Provider = prov
 		}
 	}
-	sub.system = sub.systemWithAgent(ag, "", "")
+	sub.system = sub.composeSystem()
 	if sub.opts.MaxSteps <= 0 {
 		sub.opts.MaxSteps = 12
 	}

@@ -31,12 +31,17 @@ func (c *Company) Steer(nodeID, text string) bool {
 		c.mu.Unlock()
 		return eng.Steer(text)
 	}
-	if node.Status == nodeWorking || node.Status == nodeWaiting {
+	if (node.Status == nodeWorking || node.Status == nodeWaiting) && eng != nil {
 		// between turns: let the caller retry once the next turn is active
 		c.mu.Unlock()
 		return false
 	}
-	// finished/failed/stopped: append the user's message and resume the chat
+	// finished/failed/stopped — or a node left interrupted by a restart with
+	// no engine yet: append the user's message and resume the chat.
+	if c.st.Done {
+		c.st.Done = false
+		c.st.Final = ""
+	}
 	c.appendChat(node, ChatLine{Kind: "user", Text: text, Author: "user", Source: "user"})
 	parentName := ""
 	if p := c.st.Nodes[node.Parent]; p != nil {
@@ -60,18 +65,29 @@ func (c *Company) Steer(nodeID, text string) bool {
 		} else {
 			ctx = context.WithoutCancel(ctx)
 		}
-		_, err := c.resumeNode(ctx, node)
+		final, err := c.resumeNode(ctx, node)
 		if err != nil {
 			c.emitNode(node, "phase", "company: "+node.Name+" resume failed — "+firstLine(err.Error()), map[string]any{
 				"source": "system", "agent": node.Name, "role": "system",
 			})
 		}
+		c.mu.Lock()
+		if c.st != nil {
+			c.st.Done = true
+			if final != "" {
+				c.st.Final = final
+			}
+		}
+		c.mu.Unlock()
+		c.save()
 	}()
 	return true
 }
 
 // Broadcast steers every currently active company agent (root, managers and
-// employees). It returns how many agents accepted the message.
+// employees). Once a run is finished it continues every agent chat instead of
+// only the root; while some agents are still working, only those are steered.
+// It returns how many agents accepted the message.
 func (c *Company) Broadcast(text string) int {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -86,6 +102,10 @@ func (c *Company) Broadcast(text string) int {
 				ids = append(ids, id)
 			}
 		}
+		if len(ids) == 0 {
+			// Finished or reopened company: every session can be continued.
+			ids = append(ids, c.st.Order...)
+		}
 	}
 	c.mu.Unlock()
 	n := 0
@@ -98,7 +118,7 @@ func (c *Company) Broadcast(text string) int {
 }
 
 // ActiveNodeIDs lists agents that can receive a live steering message now,
-// plus the root when the run is finished (so the chat can be continued).
+// plus resumable chats when includeFinished is set.
 func (c *Company) ActiveNodeIDs(includeFinished bool) []string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -113,7 +133,7 @@ func (c *Company) ActiveNodeIDs(includeFinished bool) []string {
 		}
 		if n.eng != nil && n.eng.Running() {
 			out = append(out, id)
-		} else if includeFinished && n.Status != nodeWorking && n.Status != nodeWaiting {
+		} else if includeFinished && (n.eng == nil || (n.Status != nodeWorking && n.Status != nodeWaiting)) {
 			out = append(out, id)
 		}
 	}

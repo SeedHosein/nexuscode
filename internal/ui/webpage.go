@@ -24,7 +24,7 @@ const WebIndex = `<!doctype html>
 /* Compact, single-column inspector overrides: long model IDs stay readable. */
 .config-grid>div{grid-column:1/-1}.inspector{padding:16px;--space:16px}.inspector-header{margin-bottom:12px}.session-actions{padding-bottom:16px;margin-bottom:16px;border-bottom:1px solid var(--line)}.session-actions button{margin-top:8px}#delete-session{color:var(--danger)}
 .message-body p{min-height:1.1em}.message-body code{font:12px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--side);border:1px solid var(--line);border-radius:4px;padding:1px 4px}.message-body pre{white-space:pre;overflow:auto;overflow-wrap:normal;background:var(--side);border:1px solid var(--line);padding:14px;border-radius:6px;margin:12px 0}.message-body pre code{border:0;padding:0;background:none}.message>button{font-size:11px;margin-top:10px;min-height:30px}.history input{margin-bottom:8px}#sidebar-resources{max-height:42%;overflow:auto;border-top:1px solid var(--line);padding-top:12px}#sidebar-resources .tabs{margin-top:10px;flex-wrap:wrap}#sidebar-resources ul{padding-left:16px;font-size:12px}#close-sidebar{display:none}
-#panel-backdrop{position:fixed;inset:65px 0 0;background:#0007;border:0;border-radius:0;z-index:4;width:100%}#copy-fallback{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(600px,calc(100% - 32px));padding:24px;background:var(--panel);border:1px solid var(--line);border-radius:10px;z-index:20;box-shadow:0 0 0 100vmax #0009}#copy-text{height:240px;margin-bottom:12px}
+#panel-backdrop{position:fixed;inset:65px 0 0;background:#0007;border:0;border-radius:0;z-index:4;width:100%}#copy-fallback,#permission-modal{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(600px,calc(100% - 32px));padding:24px;background:var(--panel);border:1px solid var(--line);border-radius:10px;z-index:20;box-shadow:0 0 0 100vmax #0009}#permission-modal{width:min(560px,calc(100% - 32px))}#permission-detail{display:block;margin:12px 0 16px;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);white-space:pre-wrap;overflow-wrap:anywhere}#permission-modal .actions{flex-wrap:wrap}#permission-modal #permission-deny{color:var(--danger)}#copy-text{height:240px;margin-bottom:12px}
 @media(max-width:1150px){.workspace.inspector-open .inspector{width:min(340px,100vw);padding:16px}.shell-inspector-hidden{grid-template-columns:220px minmax(0,1fr) 0}.shell-sidebar-hidden.shell-inspector-hidden{grid-template-columns:0 minmax(0,1fr) 0}}
 @media(max-width:700px){.workspace,.shell-inspector-hidden{grid-template-columns:0 minmax(0,1fr) 0}.workspace.mobile-sidebar .sidebar{width:min(300px,100vw);overflow:auto}#close-sidebar{display:block}.toolbar{gap:6px}.toolbar button{font-size:12px;padding:6px}.toolbar-heading{min-width:40px}.toolbar small{display:block;max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.message>button,.inspector-header button{min-height:44px}.sidebar{gap:12px}.actions .hint{display:none}}
 .source-badge{display:inline-block;font-size:9px;line-height:1.5;letter-spacing:.08em;text-transform:uppercase;padding:1px 6px;border-radius:999px;margin-right:7px;border:1px solid currentColor;color:var(--dim);vertical-align:middle}.badge-user{color:#7fb2ff}.badge-steer{color:#f0b45e}.badge-agent{color:var(--accent)}.badge-subagent{color:#68d8c4}.badge-tool{color:#b9a7ff}.badge-manager{color:#d5a8ff}.badge-system{color:var(--dim)}
@@ -55,7 +55,7 @@ const WebIndex = `<!doctype html>
 <main class="main" aria-labelledby="conversation-title">
  <header class="toolbar"><button class="icon-button" id="sidebar-toggle" type="button" aria-label="Toggle project sidebar" aria-controls="sidebar" aria-expanded="true" title="Toggle sidebar (Ctrl/⌘ B)">☰</button><div class="toolbar-heading"><h2 id="conversation-title">New conversation</h2><small id="session-label">No session selected</small></div><button id="export-conversation" type="button">Export JSON</button><button id="output-toggle" type="button" aria-controls="output-view" aria-expanded="false" title="Toggle expanded tool/subagent output (Ctrl/⌘ O)">Output</button><button id="inspector-toggle" type="button" aria-controls="inspector" aria-expanded="true" title="Toggle inspector (Ctrl/⌘ I)">Inspect</button></header>
  <div id="transcript" class="transcript" role="log" aria-label="Conversation transcript" tabindex="0"><div id="welcome" class="welcome"><p class="eyebrow">Workspace / conversation</p><h2 id="run-title">A clear path from intent to code.</h2><p>Describe the change, ask about your code, or pick up a saved conversation. Your agent's responses and tool activity appear here.</p><p class="note">Runs use the current project. Review permissions in the inspector before sending.</p></div><div id="runout" aria-label="Run diagnostics"></div></div>
- <section id="company-view" class="transcript" aria-label="Company workspace" hidden><p class="eyebrow" id="company-eyebrow">Company history · Read-only</p><p class="note" id="company-note">Saved snapshot only. Start a live company run with mode <strong>company</strong> to continue conversations with root, managers and employees.</p><button id="back-conversations" type="button">Back to conversations</button><h2 id="company-heading" tabindex="-1">Select a company run</h2><p id="company-state" role="status" aria-live="polite">Choose a run from Company history.</p><ul id="company-nodes" role="tree" aria-label="Agent tree"></ul><section aria-labelledby="company-node-title"><h2 id="company-node-title">Node details</h2><pre id="company-node-info"></pre><div id="company-messages"></div></section><div id="company-composer" class="company-composer" hidden><form id="company-form"><label for="company-prompt">Continue a company chat</label><select id="company-node" aria-label="Company node destination"><option value="all">All active nodes</option></select><textarea id="company-prompt" placeholder="Send steering or a follow-up to the selected node, or broadcast to active nodes…" aria-describedby="company-state" required></textarea><div class="actions"><span class="hint">Live steering / continuation · Enter send · Shift Enter newline · asks are denied headless</span><button id="company-send" type="submit">Steer ↑</button></div></form></div><h2>Final report</h2><pre id="company-final"></pre></section>
+ <section id="company-view" class="transcript" aria-label="Company workspace" hidden><p class="eyebrow" id="company-eyebrow">Company workspace · Continuable</p><p class="note" id="company-note">Saved runs reopen as live companies: every node chat can be continued and approvals are answered here.</p><button id="back-conversations" type="button">Back to conversations</button><h2 id="company-heading" tabindex="-1">Select a company run</h2><p id="company-state" role="status" aria-live="polite">Choose a run from Company history.</p><ul id="company-nodes" role="tree" aria-label="Agent tree"></ul><section aria-labelledby="company-node-title"><h2 id="company-node-title">Node details</h2><pre id="company-node-info"></pre><div id="company-messages"></div></section><div id="company-composer" class="company-composer" hidden><form id="company-form"><label for="company-prompt">Continue a company chat</label><select id="company-node" aria-label="Company node destination"><option value="all">All active nodes</option></select><textarea id="company-prompt" placeholder="Send steering or a follow-up to the selected node, or broadcast to active nodes…" aria-describedby="company-state" required></textarea><div class="actions"><span class="hint">Live steering / continuation · Enter send · Shift Enter newline · approvals open here when an agent asks</span><button id="company-send" type="submit">Steer ↑</button></div></form></div><h2>Final report</h2><pre id="company-final"></pre></section>
  <section id="output-view" class="output-view" role="region" aria-labelledby="output-title" hidden><div class="output-header"><h2 id="output-title">Expanded output</h2><button id="close-output" type="button">Close output</button></div><p id="output-meta" class="note"></p><pre id="output-content" tabindex="0"></pre></section>
  <div class="composer-wrap" id="conversation-composer"><form id="run-form" class="composer"><label for="prompt">Message your agent</label><textarea id="prompt" placeholder="Ask a question or describe a change…" aria-describedby="run-status" required></textarea><div class="actions"><span class="hint"><kbd>Enter</kbd> send · <kbd>Shift Enter</kbd> newline</span><button id="cancel" type="button" disabled>Stop</button><button id="submit" type="submit">Send ↑</button></div></form><div class="status-line"><p id="run-status" role="status" aria-live="polite">Ready when you are.</p></div></div>
 </main>
@@ -69,14 +69,68 @@ const WebIndex = `<!doctype html>
  <div><label for="provider">Provider override</label><input id="provider" list="providers" placeholder="Configured name" autocomplete="off" spellcheck="false"><datalist id="providers"></datalist></div>
  <div><label for="model">Model override</label><input id="model" list="models" placeholder="Provider model ID" autocomplete="off" spellcheck="false"><datalist id="models"></datalist></div>
  <div class="wide"><label for="max-steps">Maximum steps (optional)</label><input id="max-steps" type="number" min="1" max="10000" placeholder="Server default"></div>
- </div><p id="workspace-defaults" class="note" role="status">Loading workspace defaults…</p><button id="refresh-workspace" type="button">Refresh defaults</button><p id="permission-help" class="note">Default: edits and commands requiring approval are denied here. Accept edits: file changes allowed; commands still need rules. Plan: write operations denied. Don’t ask: denies writes, fetch and MCP unless rules allow. Auto / bypass: broad automatic access; protected paths and deny rules still apply. Workspace rules and agent constraints remain authoritative.</p><p class="note">Blank overrides inherit workspace defaults. Agent personas may override mode, provider and model. Headless permission asks are denied; no approval dialog is available here.</p>
+ </div><p id="workspace-defaults" class="note" role="status">Loading workspace defaults…</p><button id="refresh-workspace" type="button">Refresh defaults</button><p id="permission-help" class="note">Default: edits and commands ask for approval in the permission dialog. Accept edits: file changes allowed; commands still need rules. Plan: write operations denied. Don’t ask: denies writes, fetch and MCP unless rules allow. Auto / bypass: broad automatic access; protected paths and deny rules still apply. Workspace rules and agent constraints remain authoritative.</p><p class="note">Blank overrides inherit workspace defaults. Agent personas may override mode, provider and model. Approval requests appear as a dialog and expire if left unanswered.</p>
  </section><details id="appearance" class="appearance"><summary>Personalize workspace</summary><div class="config-grid"><div><label for="theme">Theme</label><select id="theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select></div><div><label for="density">Density</label><select id="density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></div><div class="wide"><label for="accent">Accent</label><select id="accent"><option value="mint">Nexus mint</option><option value="amber">Warm amber</option><option value="blue">Glacier blue</option></select></div></div><p class="note">Only appearance is saved in this browser. Prompts, credentials and run configuration are not stored locally.</p></details>
  <p class="note">Shortcuts: Ctrl/⌘ B sidebar · Ctrl/⌘ I inspector · Ctrl/⌘ O expanded output · Ctrl/⌘ Shift O new · Escape stop/close.</p>
 </aside>
 </div>
 <section id="copy-fallback" role="dialog" aria-modal="true" aria-labelledby="copy-title" hidden><h2 id="copy-title">Copy assistant response</h2><p class="note">Clipboard access was blocked. Select and copy the text below.</p><textarea id="copy-text" readonly aria-label="Assistant text to copy"></textarea><button id="close-copy" type="button">Close</button></section>
+<section id="permission-modal" role="dialog" aria-modal="true" aria-labelledby="permission-title" hidden><h2 id="permission-title">Permission required</h2><p class="note" id="permission-meta">An agent wants to run a tool. Choose how to answer.</p><pre id="permission-detail" tabindex="0"></pre><div class="actions"><button id="permission-allow" type="button">Allow once</button><button id="permission-always" type="button">Always allow</button><button id="permission-deny" type="button">Deny</button></div></section>
 <script>
 const el = id => document.getElementById(id);
+const permissionState = {queue:[], current:null, busy:false};
+function enqueuePermission(req) {
+  if (!req || !req.id) return;
+  if (permissionState.current && permissionState.current.id === req.id) return;
+  if (permissionState.queue.some(p => p.id === req.id)) return;
+  permissionState.queue.push(req);
+  showNextPermission();
+}
+function hidePermission() {
+  el('permission-modal').hidden = true;
+  permissionState.current = null;
+}
+function showNextPermission() {
+  if (permissionState.current || !permissionState.queue.length) return;
+  const req = permissionState.queue.shift();
+  permissionState.current = req;
+  el('permission-meta').textContent = (req.source === 'company' ? 'Company agent' : 'Agent') + (req.agent ? ' · ' + req.agent : '') + ' requests approval for one tool action.';
+  el('permission-detail').textContent = (req.op || 'tool') + (req.target ? '  ' + req.target : '');
+  el('permission-modal').hidden = false;
+  el('permission-allow').disabled = false; el('permission-always').disabled = false; el('permission-deny').disabled = false;
+  el('permission-allow').focus();
+}
+async function answerPermission(decision) {
+  const req = permissionState.current;
+  if (!req || permissionState.busy) return;
+  permissionState.busy = true;
+  el('permission-allow').disabled = true; el('permission-always').disabled = true; el('permission-deny').disabled = true;
+  try {
+    const url = req.source === 'company' ? '/api/company/permission' : '/api/permission';
+    const body = req.source === 'company' ? {company:req.ref || '', id:req.id, decision} : {id:req.id, decision};
+    const response = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    if (!response.ok) throw await responseError(response);
+    hidePermission(); showNextPermission();
+  } catch (error) {
+    // The request may have expired or been answered elsewhere; do not wedge the dialog.
+    el('permission-meta').textContent = 'Approval not delivered: ' + error.message;
+    el('permission-allow').disabled = false; el('permission-always').disabled = false; el('permission-deny').disabled = false;
+  } finally { permissionState.busy = false; }
+}
+el('permission-allow').addEventListener('click', () => answerPermission('allow'));
+el('permission-always').addEventListener('click', () => answerPermission('always'));
+el('permission-deny').addEventListener('click', () => answerPermission('deny'));
+function resolvePermissionEvent(id) {
+  permissionState.queue = permissionState.queue.filter(p => p.id !== id);
+  if (permissionState.current && permissionState.current.id === id) { hidePermission(); showNextPermission(); }
+}
+function syncCompanyPermissions(snap, live) {
+  if (!snap || !Array.isArray(snap.perms)) return;
+  for (const p of snap.perms) {
+    if (p.answer) { resolvePermissionEvent(p.id); continue; }
+    enqueuePermission({id:p.id, op:p.op, target:p.target, agent:p.agent, source:'company', ref:(live.id || live.ref || '')});
+  }
+}
 async function responseError(response) {
   const detail = (await response.text()).trim();
   return new Error('HTTP ' + response.status + (detail ? ': ' + detail : ' ' + response.statusText));
@@ -380,7 +434,7 @@ function showHistory(company) {
   for (const [id, selected] of [['history-conversations',!company],['history-company',company]]) {
     el(id).setAttribute('aria-selected', String(selected)); el(id).tabIndex = selected ? 0 : -1;
   }
-  el('conversation-title').textContent = company ? 'Company history · read-only' : conversationHeading;
+  el('conversation-title').textContent = company ? 'Company workspace · continuable' : conversationHeading;
   updateSessionActions();
   return true;
 }
@@ -507,23 +561,25 @@ async function openCompanyRun(id) {
   companySelected = '';
   const ticket = ++companyLoad;
   companySnapshot = null;
-  el('company-eyebrow').textContent = 'Company history · Read-only';
-  el('company-note').textContent = 'Saved snapshot only. Statuses are persisted, not live. Start a live company run with mode company to continue chatting with root, managers and employees.';
+  el('company-eyebrow').textContent = 'Company history · Reopening…';
+  el('company-note').textContent = 'Reopening this company so every node chat can be continued. Read-only snapshots are no longer used.';
   el('company-heading').textContent = 'Loading saved run…';
-  el('company-state').textContent = 'Loading saved snapshot…';
+  el('company-state').textContent = 'Reopening company as live…';
   for (const name of ['company-nodes','company-node-info','company-messages','company-final']) el(name).replaceChildren();
   el('company-node-title').textContent = 'Node details';
   try {
-    const saved = await j('/api/company/runs/' + encodeURIComponent(id));
+    const snap = await j('/api/company/live/' + encodeURIComponent(id));
     if (ticket !== companyLoad || !historyMode) return;
-    if (!saved || !saved.nodes || typeof saved.nodes !== 'object' || Array.isArray(saved.nodes)) throw new Error('Invalid company snapshot');
-    companySnapshot = saved;
-    el('company-heading').textContent = saved.task || saved.id;
-    el('company-state').textContent = saved.id + ' · ' + (saved.done ? 'complete' : 'incomplete') + ' saved snapshot · ' + saved.created + ' · ' + saved.node_count + ' nodes';
-    el('company-final').textContent = saved.final || 'No final report saved.';
-    renderCompanyTree(saved); closeOverlays(); el('company-heading').focus();
+    if (!snap || !snap.nodes || typeof snap.nodes !== 'object' || Array.isArray(snap.nodes)) throw new Error('Invalid company snapshot');
+    liveCompany = {ref:id, id:snap.id || id, runId:'', session:snap.session || '', running:!!snap.running, snapshot:snap, timer:null, stopped:false};
+    el('company-note').textContent = 'Reopened company. Continue any node chat, broadcast to every agent, and answer approvals here.';
+    el('company-composer').hidden = false;
+    el('company-state').textContent = 'Company reopened · ready for follow-up';
+    updateSessionActions();
+    renderLiveCompany(); closeOverlays(); el('company-heading').focus();
+    kickLivePoll();
   } catch (error) {
-    if (ticket === companyLoad && historyMode) { el('company-heading').textContent = 'Saved run unavailable'; el('company-state').textContent = 'Unable to open company run: ' + error.message; }
+    if (ticket === companyLoad && historyMode) { el('company-heading').textContent = 'Saved run unavailable'; el('company-state').textContent = 'Unable to select company run: ' + error.message; }
   }
 }
 function enterLiveCompanyUI() {
@@ -539,7 +595,7 @@ function enterLiveCompanyUI() {
   }
   el('conversation-title').textContent = 'Company · live';
   el('company-eyebrow').textContent = 'Company · live hierarchy';
-  el('company-note').textContent = 'Live company run. Continue chatting with the root, managers and employees, or broadcast to every active node. Permission asks are denied in the headless server.';
+  el('company-note').textContent = 'Live company run. Continue chatting with any node, or broadcast to all agents even after the run finishes. Approval asks open in a dialog.';
   el('company-composer').hidden = false;
   el('company-node').replaceChildren();
   el('company-state').textContent = 'Starting live company…';
@@ -556,6 +612,7 @@ function renderLiveCompany() {
   el('company-state').textContent = (snap.id || live.ref) + ' · live · ' + state + ' · ' + snap.node_count + ' nodes' + (snap.active_nodes?.length ? ' · active: ' + snap.active_nodes.length : '');
   el('company-eyebrow').textContent = 'Company · live hierarchy';
   el('company-final').textContent = snap.final || 'No final report yet.';
+  syncCompanyPermissions(snap, live);
   renderCompanyTree(snap);
   if ([...el('company-node').options].some(option => option.value === destination)) el('company-node').value = destination;
 }
@@ -910,7 +967,13 @@ async function run() {
     if (meta.run) controller.runId = meta.run;
     const agent = meta.agent || meta.parent_agent || '';
     follow(() => {
-      if (ev.type === 'run') {
+      if (ev.type === 'permission') {
+        enqueuePermission({id: meta.permission_id || '', op: meta.op || '', target: meta.target || '', source: 'run', ref: meta.run || ''});
+        return;
+      } else if (ev.type === 'permission_resolved') {
+        resolvePermissionEvent(meta.permission_id || '');
+        return;
+      } else if (ev.type === 'run') {
         return;
       } else if (ev.type === 'user_steer') {
         const steerText = ev.content || meta.text || '';

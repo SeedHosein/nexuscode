@@ -94,6 +94,8 @@ type CompanyState struct {
 	Created          string                  `json:"created"`
 	RootAgent        string                  `json:"root_agent"`
 	MaxParallel      int                     `json:"max_parallel"`
+	MaxDepth         int                     `json:"max_depth,omitempty"`
+	MaxAgents        int                     `json:"max_agents,omitempty"`
 	AllowedProviders []string                `json:"allowed_providers,omitempty"`
 	AllowedModels    []string                `json:"allowed_models,omitempty"`
 	Root             string                  `json:"root"`
@@ -158,6 +160,130 @@ func NewCompany(base Options, opts CompanyOpts) *Company {
 	}
 }
 
+// ResumeCompany reopens a saved (or interrupted) company as a live company.
+// Every node stays resumable: done/failed/stopped nodes continue their chat,
+// and nodes left working/waiting by an interrupted process restart cleanly.
+// Chats are hydrated from the persisted transcripts so both the TUI and web UI
+// keep the whole conversation visible while continuing it.
+func ResumeCompany(base Options, st CompanyState, opts CompanyOpts) *Company {
+	if opts.Task == "" {
+		opts.Task = st.Task
+	}
+	if opts.RootAgent == "" {
+		opts.RootAgent = st.RootAgent
+	}
+	if opts.MaxParallel == 0 {
+		opts.MaxParallel = st.MaxParallel
+	}
+	if opts.MaxDepth == 0 {
+		opts.MaxDepth = st.MaxDepth
+	}
+	if opts.MaxAgents == 0 {
+		opts.MaxAgents = st.MaxAgents
+	}
+	if len(opts.AllowedProviders) == 0 {
+		opts.AllowedProviders = append([]string(nil), st.AllowedProviders...)
+	}
+	if len(opts.AllowedModels) == 0 {
+		opts.AllowedModels = append([]string(nil), st.AllowedModels...)
+	}
+	c := NewCompany(base, opts)
+	if st.Nodes == nil {
+		st.Nodes = map[string]*CompanyNode{}
+	}
+	// Stale permission asks from a previous process have no waiter anymore.
+	for i := range st.PermLog {
+		if st.PermLog[i].Answer == "" {
+			st.PermLog[i].Answer = "denied"
+		}
+	}
+	maxSeq := 0
+	for id, n := range st.Nodes {
+		if n == nil {
+			continue
+		}
+		n.eng = nil
+		n.done = make(chan struct{})
+		n.inbox = make(chan string, 16)
+		var num int
+		if _, err := fmt.Sscanf(id, "n%d", &num); err == nil && num > maxSeq {
+			maxSeq = num
+		}
+	}
+	c.st = &st
+	c.chats = map[string][]ChatLine{}
+	for _, id := range st.Order {
+		if n := st.Nodes[id]; n != nil {
+			c.chats[id] = hydrateChat(n)
+		}
+	}
+	c.seq = maxSeq
+	c.askSeq = len(st.PermLog)
+	return c
+}
+
+// Open attaches a context to a resumed company (Steer/resume runs use it).
+func (c *Company) Open(ctx context.Context) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	c.ctx = ctx
+}
+
+// hydrateChat turns a persisted transcript back into browseable chat rows.
+func hydrateChat(n *CompanyNode) []ChatLine {
+	var out []ChatLine
+	for _, m := range n.Messages {
+		switch m.Role {
+		case "user":
+			kind, author := "user", "user"
+			switch m.Origin {
+			case "parent":
+				kind, author = "parent", m.Agent
+				if author == "" {
+					author = "parent"
+				}
+			case "steer", "user":
+				kind = "user"
+			}
+			out = append(out, ChatLine{Kind: kind, Text: m.Content, Author: author, Source: m.Origin})
+		case "assistant":
+			text := stripToolSpans(m.Content)
+			if strings.TrimSpace(text) != "" {
+				out = append(out, ChatLine{Kind: "reply", Text: text, Author: n.Name, Source: "assistant"})
+			}
+		case "tool":
+			text := strings.TrimSpace(strings.TrimPrefix(m.Content, "TOOL RESULTS for "))
+			if i := strings.IndexByte(text, ':'); i > 0 && i < 40 {
+				text = strings.TrimSpace(text[:i])
+			}
+			if text == "" {
+				continue
+			}
+			out = append(out, ChatLine{Kind: "tool", Text: "← " + firstLine(text), Detail: m.Content, Author: "tool", Source: "tool"})
+		}
+	}
+	return out
+}
+
+// stripToolSpans removes raw <tool>…</tool> protocol blocks (and native DSML
+// tool markup some routable models emit instead) from text.
+func stripToolSpans(s string) string {
+	for {
+		i := strings.Index(s, "<tool")
+		if i < 0 {
+			break
+		}
+		j := strings.Index(s[i:], "</tool>")
+		if j < 0 {
+			s = s[:i]
+			break
+		}
+		s = s[:i] + s[i+j+len("</tool>"):]
+	}
+	return strings.TrimSpace(stripDSMLSpans(s))
+}
+
 // State returns an independent snapshot for renderers and persistence.
 func (c *Company) State() CompanyState {
 	c.mu.Lock()
@@ -194,7 +320,17 @@ func (c *Company) Chats() map[string][]ChatLine {
 	defer c.mu.Unlock()
 	out := make(map[string][]ChatLine, len(c.chats))
 	for k, v := range c.chats {
-		out[k] = append([]ChatLine(nil), v...)
+		rows := make([]ChatLine, 0, len(v))
+		for _, line := range v {
+			if strings.Contains(line.Text, "<tool") || strings.Contains(line.Text, "<｜｜DSML｜｜") {
+				line.Text = stripToolSpans(line.Text)
+				if strings.TrimSpace(line.Text) == "" {
+					continue
+				}
+			}
+			rows = append(rows, line)
+		}
+		out[k] = rows
 	}
 	return out
 }
@@ -234,6 +370,15 @@ func (c *Company) PendingPerms() []PermRequest {
 // DecidePerm resolves a pending permission request: "a"/approve, "l"/always,
 // "d"/deny.
 func (c *Company) DecidePerm(id, decision string) bool {
+	decision = strings.ToLower(strings.TrimSpace(decision))
+	switch decision {
+	case "allow", "approve", "approved", "a":
+		decision = "approved"
+	case "l", "always", "all":
+		decision = "always"
+	case "deny", "denied", "d", "":
+		decision = "denied"
+	}
 	c.mu.Lock()
 	var ch chan string
 	var nodeID string

@@ -23,8 +23,10 @@ Run these slash commands inside the classic REPL or fullscreen terminal UI:
 - `/company list` lists this workspace's saved runs, newest first, with IDs,
   task summaries and agent counts. Its check mark means the run ended, not
   necessarily that it succeeded; inspect node errors and the final report.
-- `/company open [id]` opens saved history **read-only**; omitting the ID opens
-  the newest run. Bare `/company` and `/tui company` also open the newest run.
+- `/company open [id]` reopens a saved or interrupted run as a live, continuable
+  company; omitting the ID opens the newest run. Bare `/company` and
+  `/tui company` also open the newest run. Previous node chats are hydrated and
+  every root or employee chat can receive follow-up work.
 - The interactive root is the current agent selection, or `director` if none
   is selected. Current session settings supply the base engine configuration.
 - The slash command accepts a task or history action, **not CLI flags**.
@@ -200,8 +202,10 @@ main chat, company graph and agent chats there. Fullscreen tool/user summaries
 remain abbreviated; its controls are distinct from the dedicated surface above.
 The web/GUI dashboard can start, follow and steer company runs, continue a finished
 company with follow-ups to the CEO/root or any employee, and toggle the latest
-tool/subagent output with **Ctrl+O**. Browser permission dialogs remain unavailable;
-use a real terminal for approvals or the headless CLI for automation.
+tool/subagent output with **Ctrl+O**. Saved company runs reopen as live,
+continuable runs when followed from the workspace. Interactive permission asks
+appear in a browser modal (Allow once, Always for this run, Deny) for ordinary
+runs and Company employees; the modal posts to the guarded approval endpoint.
 
 ## Persistence, history and interruption
 
@@ -209,16 +213,18 @@ Runs are saved under the project root at `.nexuscode/company/<id>.json` as state
 changes and at termination. Saved state includes the task, root, parallel setting,
 employee routing filters, ordered node graph, briefs, routing, status, errors,
 tokens, reports, per-node transcripts and interactive permission decisions/run
-allowances. The current format does **not** record max-depth/max-agents as
-company-state fields. Treat these files as sensitive: prompts, tool results and
+allowances. The saved state also records max-depth and max-agents, and reopened
+runs inherit those caps. Treat these files as sensitive: prompts, tool results and
 project content may be present. This is local history, not a remote audit service.
 
-`/company open [id]` is a viewer, **not checkpoint restore**. It makes no provider
-calls and cannot restart employees, accept old pending asks or send new guidance.
-The dedicated history surface renders full saved user/assistant messages while
-hiding system prompts and raw tool spans; inspect JSON for the underlying stored
-transcript. Live event rendering and fullscreen summaries are not identical to
-that history view.
+`/company open [id]` uses `ResumeCompany` to reopen the graph as a live company
+rather than a read-only viewer. It hydrates each node's transcript from saved
+messages, restarts nodes that were left working/waiting by an interrupted process,
+and lets the root or any employee continue the conversation; stale unanswered
+permission asks from the previous process are marked denied. It does not
+automatically replay interrupted work. The surface renders saved user/assistant
+messages while hiding system prompts and raw tool spans; inspect JSON for the
+underlying stored transcript.
 
 In headless mode, SIGINT cancels the run, prints the tree and
 `company interrupted — history saved: <id>`, and exits **130**. Cancelled nodes
@@ -243,12 +249,14 @@ message is not a filesystem write-verification check.
 | JSON output or attachments/worktree missing | Shared flags are parsed but those command-handler behaviors are not implemented for company; see CLI compatibility note. |
 | Final report looks successful despite a child failure | Inspect every failed/stopped node and verify artefacts yourself. A successful CLI exit/report is not a guarantee that every employee or verification succeeded. |
 
-No company-wide spend/request budget, automatic rollback, saved-run resume,
-interactive cap/filter editor or permission sidebar in the browser is provided.
-Model-driven decomposition, review quality, retries and repeated denied requests
-remain provider-dependent. Deterministic regressions cover permission preservation
-and lifecycle/history behavior; they are not exhaustive validation of arbitrary
-providers, operating systems or custom tools.
+Saved-run continuation is provided through `/company open [id]`, `ResumeCompany` and
+the web workspace; automatic restart of interrupted work, a company-wide
+spend/request budget, automatic rollback, interactive cap/filter editor and a
+persistent browser permission sidebar are not. Browser approvals use a modal
+instead of the TUI sidebar. Model-driven decomposition, review quality, retries
+and repeated denied requests remain provider-dependent. Deterministic regressions
+cover permission preservation and lifecycle/history behavior; they are not
+exhaustive validation of arbitrary providers, operating systems or custom tools.
 
 ## Company vs orchestrator
 

@@ -321,13 +321,13 @@ func cmdTeam(args []string) int {
 	var r runFlags
 	parseRunFlags(fs, &r)
 	reviewer := fs.String("reviewer", "architect", "review agent")
-	agentsFlag := fs.String("agents", "planner,coder,review", "comma list of team agents")
+	agentsFlag := fs.String("agents", "plan,build,review", "comma list of team agents")
 	if err := fs.Parse(args); err != nil {
 		return fail(err)
 	}
 	task := strings.Trim(joinPrompt(fs.Args()), `"`)
 	if task == "" {
-		fmt.Fprintln(os.Stderr, "usage: nexuscode team --agents planner,coder,review \"task\"")
+		fmt.Fprintln(os.Stderr, "usage: nexuscode team --agents plan,build,review \"task\"")
 		return 2
 	}
 	root, err := os.Getwd()

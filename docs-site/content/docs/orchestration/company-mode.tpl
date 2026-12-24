@@ -18,8 +18,7 @@ guarantee that work is correct.</p>
 <li><code>/company list</code> lists this workspace's saved runs, newest first, with IDs,
   task summaries and agent counts. Its check mark means the run ended, not
   necessarily that it succeeded; inspect node errors and the final report.</li>
-<li><code>/company open [id]</code> opens saved history <strong>read-only</strong>; omitting the ID opens
-  the newest run. Bare <code>/company</code> and <code>/tui company</code> also open the newest run.</li>
+<li><code>/company open [id]</code> reopens a saved or interrupted run as a live, continuable company; omitting the ID opens the newest run. Previous chats are hydrated and any root or employee can receive follow-up work.</li>
 <li>The interactive root is the current agent selection, or <code>director</code> if none
   is selected. Current session settings supply the base engine configuration.</li>
 <li>The slash command accepts a task or history action, <strong>not CLI flags</strong>.
@@ -314,24 +313,16 @@ agent, not typed into a chat pane.</p>
 </table></div>
 <p class="text-zinc-300 text-sm leading-7">From fullscreen, <code>/company "task"</code> leaves fullscreen for this separate surface.
 Fullscreen itself loads the newest saved company automatically; <strong>Ctrl+T</strong> cycles
-main chat, company graph and agent chats there. Fullscreen tool/user summaries
-remain abbreviated; its controls are distinct from the dedicated surface above.
-The web/GUI company history integration is <strong>read-only</strong>: stored runs expose their graph nodes and saved messages through <code>GET /api/company/runs</code> and <code>GET /api/company/runs/{id}</code>. This is a saved snapshot, not a live execution graph. The list includes task, timestamps, root agent, completion and node count; detail includes parent links, routing/status, summaries, token counts and user/assistant/tool message content (system messages are omitted). Browser visualization is being integrated separately; API availability does not imply browser execution or approval support.
-There is <strong>no web company launcher or permission approval sidebar</strong>. Use a real terminal for company execution and approvals, or the headless CLI for automation; headless permission asks are denied by default.</p>
+main chat, company graph and agent chats there. The web/GUI workspace can start and follow live company runs, poll graph and per-node chats, steer one node or active nodes, and reopen saved runs as live continuable companies through <code>GET /api/company/live</code>, <code>GET /api/company/live/{id}</code> and <code>POST /api/company/steer</code>. The stored-history routes <code>GET /api/company/runs</code> and <code>GET /api/company/runs/{id}</code> remain read-only snapshots with graph and transcript data. Browser permission asks appear in a modal (Allow once / Always / Deny) and post to <code>POST /api/permission</code> or <code>POST /api/company/permission</code>; headless permission asks remain denied by default.</p>
 <h2 class="text-xl font-bold tracking-tight mt-6">Persistence, history and interruption</h2>
 <p class="text-zinc-300 text-sm leading-7">Runs are saved under the project root at <code>.nexuscode/company/&lt;id&gt;.json</code> as state
 changes and at termination. Saved state includes the task, root, parallel setting,
 employee routing filters, ordered node graph, briefs, routing, status, errors,
 tokens, reports, per-node transcripts and interactive permission decisions/run
-allowances. The current format does <strong>not</strong> record max-depth/max-agents as
-company-state fields. Treat these files as sensitive: prompts, tool results and
+allowances. The saved state also records max-depth and max-agents, and reopened
+runs inherit those caps. Treat these files as sensitive: prompts, tool results and
 project content may be present. This is local history, not a remote audit service.</p>
-<p class="text-zinc-300 text-sm leading-7"><code>/company open [id]</code> is a viewer, <strong>not checkpoint restore</strong>. It makes no provider
-calls and cannot restart employees, accept old pending asks or send new guidance.
-The dedicated history surface renders full saved user/assistant messages while
-hiding system prompts and raw tool spans; inspect JSON for the underlying stored
-transcript. Live event rendering and fullscreen summaries are not identical to
-that history view.</p>
+<p class="text-zinc-300 text-sm leading-7"><code>/company open [id]</code> uses <code>ResumeCompany</code> to reopen the graph as a live company, not a read-only viewer. It hydrates each node's transcript, restarts nodes left working/waiting by an interrupted process, and lets the root or any employee continue; stale unanswered asks from the previous process are marked denied. Interrupted work is not replayed automatically.</p>
 <p class="text-zinc-300 text-sm leading-7">In headless mode, SIGINT cancels the run, prints the tree and
 <code>company interrupted — history saved: &lt;id&gt;</code>, and exits <strong>130</strong>. Cancelled nodes
 are marked stopped where cancellation is processed; partial reports/history
@@ -390,12 +381,7 @@ message is not a filesystem write-verification check.</p>
 </tr>
 </tbody>
 </table></div>
-<p class="text-zinc-300 text-sm leading-7">No company-wide spend/request budget, automatic rollback, saved-run resume,
-interactive cap/filter editor, user chat composer or web company UI is provided.
-Model-driven decomposition, review quality, retries and repeated denied requests
-remain provider-dependent. Deterministic regressions cover permission preservation
-and lifecycle/history behavior; they are not exhaustive validation of arbitrary
-providers, operating systems or custom tools.</p>
+<p class="text-zinc-300 text-sm leading-7">Saved-run continuation is provided through <code>/company open [id]</code>, <code>ResumeCompany</code> and the web workspace; automatic replay of interrupted work, a company-wide spend/request budget, automatic rollback, an interactive cap/filter editor and a persistent browser permission sidebar are not. Browser approvals use a modal. Model-driven decomposition, review quality, retries and repeated denied requests remain provider-dependent. Deterministic regressions cover permission preservation and lifecycle/history behavior; they are not exhaustive validation of arbitrary providers, operating systems or custom tools.</p>
 <h2 class="text-xl font-bold tracking-tight mt-6">Company vs orchestrator</h2>
 <div class="tw"><table>
 <thead>
@@ -438,6 +424,8 @@ restrict routing and permissions, assign clear ownership, then inspect reports
 and verify the shared workspace before accepting the result.</p>
 <h2 class="text-xl font-bold tracking-tight mt-6">Mid-run steering and writable follow-ups (v1.8.8)</h2>
 <p class="text-zinc-300 text-sm leading-7">A completed company is no longer read-only: continue the conversation with the CEO/root or send work to any employee from the web workspace composer or the TUI Company view. While employees are working, press <code>i</code> or <code>m</code> in the TUI to message the selected node, or <code>b</code> to broadcast to every active node; the web composer offers the same single-node/all-active selection. Messages sent mid-run are delivered immediately even if a tool is still running, and carry a note that operations remain in progress. <code>Ctrl+E</code> opens and closes the latest tool or subagent output overlay; chat rows label user, agent, tool and parent/manager messages.</p>
+<h2 class="text-xl font-bold tracking-tight mt-6">Live continuation and browser approvals (v1.8.9)</h2>
+<p class="text-zinc-300 text-sm leading-7">Saved or interrupted companies reopen as live continuable runs; every root or employee can receive follow-up messages, saved transcripts are hydrated, stale unanswered permission asks become denied, and max-depth/max-agents caps are preserved. The web workspace shares this continuation path and shows a browser permission modal with Allow once, Always for this run and Deny for both ordinary runs and Company employees.</p>
 <h2 class="text-xl font-bold tracking-tight mt-6">Implementation references</h2>
 <p class="text-zinc-300 text-sm leading-7">This guide follows <code>cmd_run.go</code> (<code>cmdCompany</code> / <code>parseRunFlags</code>),
 <code>internal/engine/company*.go</code>, <code>internal/tui/company.go</code>,

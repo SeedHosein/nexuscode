@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current release: **v1.8.8** (published). Mid-run steering lets you message a working agent, subagent or company employee immediately without waiting for the current tool call; the message is queued beside the tool result and notes the still-running operation. Completed company runs remain writable in the web workspace and TUI. All UIs distinguish user, agent, subagent, tool, parent and system messages, and a shortcut (`Ctrl+E` in TUI, `Ctrl+O` in the web workspace) opens or closes the latest tool/subagent output. See [changelog](changelog.md) and [verification scope](qa-1.8.8.md).
+Current release: **v1.8.9** (published). Saved or interrupted company runs reopen as live, continuable companies where any root or employee can receive follow-up work. The web workspace shows browser permission approvals for ordinary and Company runs, the TUI has a selectable per-pane output viewer with narrow-terminal guards, and OpenAI-compatible DSML tool markup is parsed and stripped from saved chats. See [changelog](changelog.md) and [verification scope](qa-1.8.9.md).
 
 ## Shipped since v1.6
 

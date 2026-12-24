@@ -216,7 +216,8 @@ func (s *Server) handleCompanyStart(w http.ResponseWriter, r *http.Request) {
 		AllowedProviders: req.AllowedProviders, AllowedModels: req.AllowedModels,
 		MaxDepth: req.MaxDepth, MaxAgents: req.MaxAgents, AutoApprove: false,
 	})
-	comp.AskHook = func(*engine.CompanyNode, string, string) bool { return false }
+	// Approval asks wait in the company permission log and surface in the web
+	// UI as a modal; unanswered asks expire to deny instead of hanging a run.
 	lc.Company = comp
 	s.addLiveCompany(lc)
 	writeSSE("company_open", "", map[string]any{"run": runID, "session": sess.ID, "company_run": runID})
@@ -256,6 +257,7 @@ type liveCompanySnapshot struct {
 	Running     bool                         `json:"running"`
 	ActiveNodes []string                     `json:"active_nodes"`
 	Chats       map[string][]engine.ChatLine `json:"chats"`
+	Perms       []engine.PermRequest         `json:"perms,omitempty"`
 }
 
 func liveCompanyState(lc *liveCompany) (engine.CompanyState, bool, []string, map[string][]engine.ChatLine) {
@@ -307,8 +309,43 @@ func (s *Server) handleCompanyLiveList(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, 200, out)
 }
 
+// liveOrResume returns the in-memory live company or reopens a saved run as a
+// live, continuable company backed by ResumeCompany. This is what lets every
+// saved company session be continued from history instead of staying read-only.
+func (s *Server) liveOrResume(ref string) *liveCompany {
+	if lc := s.findLiveCompany(ref); lc != nil {
+		return lc
+	}
+	ref = strings.TrimSpace(ref)
+	if ref == "" || !validCompanyRunID(ref) {
+		return nil
+	}
+	st, err := engine.LoadCompany(s.app.Root, ref)
+	if err != nil || st == nil {
+		return nil
+	}
+	sess, _, err := s.app.NewSession(app.EngineOpts{}, "", false, false)
+	if err != nil {
+		return nil
+	}
+	id := "company-resume-" + session.NewID()
+	lc := &liveCompany{entryID: id, RunID: id, SessionID: sess.ID, Started: time.Now(), companyID: st.ID}
+	eng, err := s.app.NewEngine(app.EngineOpts{Events: lc.publish}, sess)
+	if err != nil {
+		return nil
+	}
+	comp := engine.ResumeCompany(eng.OptionsCopy(), *st, engine.CompanyOpts{
+		Task: st.Task, RootAgent: st.RootAgent,
+	})
+	comp.Open(context.Background())
+	lc.Company = comp
+	lc.setRunning(false)
+	s.addLiveCompany(lc)
+	return lc
+}
+
 func (s *Server) handleCompanyLiveGet(w http.ResponseWriter, r *http.Request) {
-	lc := s.findLiveCompany(r.PathValue("id"))
+	lc := s.liveOrResume(r.PathValue("id"))
 	if lc == nil || lc.Company == nil {
 		http.Error(w, "live company not found", 404)
 		return
@@ -323,6 +360,7 @@ func (s *Server) handleCompanyLiveGet(w http.ResponseWriter, r *http.Request) {
 		Running:          busy,
 		ActiveNodes:      active,
 		Chats:            chats,
+		Perms:            st.PermLog,
 	}
 	writeJSON(w, 200, snap)
 }
@@ -353,7 +391,7 @@ func (s *Server) handleCompanySteer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "company or session is required", 400)
 		return
 	}
-	lc := s.findLiveCompany(ref)
+	lc := s.liveOrResume(ref)
 	if lc == nil || lc.Company == nil {
 		http.Error(w, "live company not found", 404)
 		return
@@ -373,11 +411,11 @@ func (s *Server) handleCompanySteer(w http.ResponseWriter, r *http.Request) {
 	if node == "all" {
 		targets := lc.Company.ActiveNodeIDs(false)
 		if len(targets) == 0 {
-			// After completion, broadcast means continue the root chat.
-			if st.Root != "" && st.Nodes[st.Root] != nil {
+			// After completion a broadcast continues every node session, not
+			// just the root: no company session stays read-only.
+			targets = lc.Company.ActiveNodeIDs(true)
+			if len(targets) == 0 && st.Root != "" && st.Nodes[st.Root] != nil {
 				targets = []string{st.Root}
-			} else {
-				targets = lc.Company.ActiveNodeIDs(true)
 			}
 		}
 		if len(targets) == 0 {

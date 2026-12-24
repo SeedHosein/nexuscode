@@ -629,7 +629,7 @@ func parseToolCalls(content string) []toolCall {
 		}
 		calls = append(calls, toolCall{Name: parsed.Name, Args: args, Raw: raw})
 	}
-	return calls
+	return append(calls, parseDSMLCalls(content)...)
 }
 
 // balancedJSON extracts the first balanced {...} starting at s[0]=='{'.

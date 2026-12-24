@@ -5,7 +5,7 @@
 <tr><th>Field</th><th>Value</th></tr>
 <tr><td>Product</td><td><strong>nexuscode</strong> — portable, single-binary, plugin-extensible AI coding agent</td></tr>
 <tr><td>Module</td><td>the complete binary: <code>main.go</code>, <code>cmd_*.go</code> and 23 <code>internal/*</code> packages</td></tr>
-<tr><td>Covered version</td><td><strong>v1.8.8</strong> (<code>internal/app/app.go</code>, <code>const Version</code>)</td></tr>
+<tr><td>Covered version</td><td><strong>v1.8.9</strong> (<code>internal/app/app.go</code>, <code>const Version</code>)</td></tr>
 <tr><td>Status legend</td><td><span class="badge ok">Shipped v1.6.0</span> in this tree, tested where testable · <span class="badge">Partial (v1.6.0)</span> core path works, remainder specified · <span class="badge">Proposed (v1.7)</span> specified, not built</td></tr>
 <tr><td>Related docs</td><td><a href="docs/cli/commands.html">command guide</a> · <a href="docs/getting-started/install.html">setup</a> · <a href="docs/config/reference.html">configuration</a> · <a href="docs/getting-started/workspace.html">architecture</a> · <a href="coverage.html">testing</a> · <code>docs/reference-coverage.md</code></td></tr>
 </table></div>
@@ -224,7 +224,7 @@
 <div class="tw"><table>
 <tr><th>ID</th><th>Requirement</th><th>Status</th><th>Priority</th></tr>
 <tr><td>FR-7.1</td><td><code>orchestrate</code> SHALL plan, run <strong>1–8 parallel subtasks</strong> (<code>--max-subtasks</code>, default 6), enforce a reviewer verdict gate (<code>--reviewer</code>, default <code>review</code>) and loop fix rounds until the reviewer approves (<code>--max-iters</code> caps; unlimited by default since v1.7.5).</td><td><span class="badge ok">Shipped v1.6.0</span></td><td>Must</td></tr>
-<tr><td>FR-7.2</td><td><code>team</code> SHALL run a fixed parallel team (<code>--agents</code>, default <code>planner,coder,review</code>) with a single review (<code>--reviewer</code>, default <code>architect</code>).</td><td><span class="badge ok">Shipped v1.6.0</span></td><td>Should</td></tr>
+<tr><td>FR-7.2</td><td><code>team</code> SHALL run a fixed parallel team (<code>--agents</code>, default <code>plan,build,review</code>) with a single review (<code>--reviewer</code>, default <code>architect</code>).</td><td><span class="badge ok">Shipped v1.6.0</span></td><td>Should</td></tr>
 <tr><td>FR-7.3</td><td>Plan/review exchanges SHALL follow <code>OrchestrationProtocol</code>/<code>ReviewProtocol</code> with balanced-JSON extraction.</td><td><span class="badge ok">Shipped v1.6.0</span></td><td>Must</td></tr>
 <tr><td>FR-7.4</td><td>Each subtask SHALL run with an isolated tool environment, per-subtask provider/model and a paths scope.</td><td><span class="badge ok">Shipped v1.6.0</span></td><td>Must</td></tr>
 <tr><td>FR-7.5</td><td>Pipeline phases SHALL be tracked as <code>PHASE …</code> messages on the session and exported.</td><td><span class="badge ok">Shipped v1.6.0</span></td><td>Should</td></tr>

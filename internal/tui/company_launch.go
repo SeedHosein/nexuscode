@@ -30,14 +30,35 @@ func (u *UI) companyChain() error {
 	return u.companyRunChain(strings.Trim(req, `"`))
 }
 
-// companyOpen browses a saved company run (view-only). Empty id = newest.
+// companyOpen reopens a saved company run as a live, continuable company.
+// Empty id = newest. Any finished, failed or interrupted node can be steered
+// from the graph/chats, and broadcast continues every agent in the company.
 func (u *UI) companyOpen(id string) error {
 	st, err := engine.LoadCompany(u.a.Root, id)
 	if err != nil {
 		fmt.Println("company:", err)
 		return nil
 	}
-	return u.companySurface(nil, *st)
+	eng, err := u.a.NewEngine(engineOptsFor(u), u.sess)
+	if err != nil {
+		fmt.Println("engine:", err)
+		return nil
+	}
+	ctx, done := u.turnContext()
+	u.companyCancel = done
+	comp := engine.ResumeCompany(eng.OptionsCopy(), *st, engine.CompanyOpts{
+		Task: st.Task, RootAgent: st.RootAgent,
+		MaxParallel: st.MaxParallel, MaxDepth: st.MaxDepth, MaxAgents: st.MaxAgents,
+		AllowedProviders: st.AllowedProviders, AllowedModels: st.AllowedModels,
+	})
+	comp.Open(ctx)
+	u.companyLive = comp
+	fmt.Println(u.paint("company reopened — every node can be continued (i message · b broadcast · q back)"))
+	serr := u.companySurface(comp, comp.State())
+	u.companyLive = nil
+	u.companyCancel = nil
+	done()
+	return serr
 }
 
 // companyRunChain starts a live company run and opens its surface. Exiting
