@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/SeedHosein/nexuscode/internal/agent"
@@ -77,6 +79,16 @@ type Engine struct {
 	requests        int
 	pathsScope      []string // orchestration write scope
 	compactionCache *compactionState
+
+	// Live steering: user messages delivered while this run is waiting on
+	// tools or subagents. The run loop owns the transcript; tool goroutines
+	// return outcomes instead of mutating the session.
+	steerCh chan steerSignal
+	active  atomic.Bool
+	steerID atomic.Int64
+	opsMu   sync.Mutex
+	ops     map[string]string
+	emitMu  sync.Mutex
 }
 
 // New resolves agent/mode/provider overrides and builds the engine.
@@ -87,7 +99,7 @@ func New(opts Options) (*Engine, error) {
 	if opts.StructuredRetries <= 0 {
 		opts.StructuredRetries = 2
 	}
-	e := &Engine{opts: opts, Mode: modeOr(opts.Mode, opts.Root)}
+	e := &Engine{opts: opts, Mode: modeOr(opts.Mode, opts.Root), steerCh: make(chan steerSignal, 32), ops: map[string]string{}}
 	// agent persona overrides (FR-10.2)
 	if opts.Agent != nil {
 		a := *opts.Agent
@@ -143,11 +155,59 @@ func New(opts Options) (*Engine, error) {
 // ToolCatalog exposes the (possibly agent-filtered) tool registry.
 func (e *Engine) Tools() *tools.Registry { return e.opts.Tools }
 
-// emit dispatches an event when a listener is attached.
+// emit dispatches an event when a listener is attached. Events carry a
+// consistent source label so transcripts can distinguish the user, the agent,
+// tool output, subagents and parent-agent guidance. Dispatch is serialized:
+// steering turns can emit while a tool or subagent is still streaming.
 func (e *Engine) emit(ev Event) {
-	if e.opts.Events != nil {
-		e.opts.Events(ev)
+	if e.opts.Events == nil {
+		return
 	}
+	if ev.Data != nil {
+		cp := make(map[string]any, len(ev.Data)+3)
+		for k, v := range ev.Data {
+			cp[k] = v
+		}
+		ev.Data = cp
+	} else {
+		ev.Data = map[string]any{}
+	}
+	source, _ := ev.Data["source"].(string)
+	if source == "" {
+		switch ev.Type {
+		case "token", "result":
+			source = "assistant"
+		case "tool_start", "tool_end", "tool_token":
+			source = "tool"
+		case "user_steer", "steer_user":
+			source = "user"
+		case "steer_token", "steer_result", "steer_start":
+			source = "assistant"
+		case "phase", "info", "status", "step":
+			source = "system"
+		default:
+			source = "assistant"
+		}
+	}
+	ev.Data["source"] = source
+	if _, ok := ev.Data["agent"]; !ok && (source == "assistant" || source == "subagent") {
+		if label := e.agentLabel(); label != "" {
+			ev.Data["agent"] = label
+		}
+	}
+	e.emitMu.Lock()
+	defer e.emitMu.Unlock()
+	e.opts.Events(ev)
+}
+
+func (e *Engine) agentLabel() string {
+	if e.opts.Agent != nil && strings.TrimSpace(e.opts.Agent.Name) != "" {
+		return e.opts.Agent.Name
+	}
+	if e.opts.Session != nil && strings.TrimSpace(e.opts.Session.Agent) != "" {
+		return e.opts.Session.Agent
+	}
+	return "main"
 }
 
 // Run executes one agent turn until a final answer or max_steps (FR-1.1).
@@ -155,8 +215,10 @@ func (e *Engine) Run(ctx context.Context, prompt string) (string, error) {
 	if strings.TrimSpace(prompt) == "" {
 		return "", errors.New("empty prompt rejected: provide a non-empty prompt (FR-1.5)")
 	}
+	e.beginSteer()
+	defer e.endSteer()
 	now := time.Now().UTC().Format(time.RFC3339)
-	e.opts.Session.Messages = append(e.opts.Session.Messages, model.Message{Role: "user", Content: prompt, Time: now})
+	e.opts.Session.Messages = append(e.opts.Session.Messages, model.Message{Role: "user", Content: prompt, Origin: "user", Agent: "user", Time: now})
 	if e.opts.Session.Name == "Untitled" {
 		e.opts.Session.Name = session.AutoTitle(prompt)
 	}
@@ -193,6 +255,15 @@ func (e *Engine) loop(ctx context.Context, prompt string) (string, error) {
 		// ignores ctx must not turn an interrupt into a fresh completion
 		if cErr := ctx.Err(); cErr != nil {
 			return "", fmt.Errorf("agent turn cancelled: %w", cErr)
+		}
+		// deliver any steering that arrived between steps before the next
+		// provider call, so the new direction is part of the next request
+		for {
+			s, ok := e.takeSteer()
+			if !ok {
+				break
+			}
+			e.handleSteer(ctx, s)
 		}
 		// request budget (FR-1.12)
 		if e.opts.MaxRequests > 0 && e.requests >= e.opts.MaxRequests {
@@ -231,8 +302,14 @@ func (e *Engine) loop(ctx context.Context, prompt string) (string, error) {
 		e.spend += estimateCost(e.opts.Pricing, e.opts.ProviderName, e.Model, resp.Usage)
 
 		calls := parseToolCalls(resp.Content)
-		e.opts.Session.Messages = append(e.opts.Session.Messages, model.Message{Role: "assistant", Content: resp.Content, Tokens: resp.Usage.Completion, Time: stamp()})
+		e.opts.Session.Messages = append(e.opts.Session.Messages, model.Message{Role: "assistant", Content: resp.Content, Origin: "assistant", Agent: e.agentLabel(), Tokens: resp.Usage.Completion, Time: stamp()})
 		if len(calls) == 0 {
+			// A steer that landed while the final provider call was in flight
+			// must not be dropped just because the model happened to finish.
+			if s, ok := e.takeSteer(); ok {
+				e.handleSteer(ctx, s)
+				continue
+			}
 			// candidate final answer; structured-output validation (FR-13.4)
 			if e.opts.JSONSchema != "" && retries < e.opts.StructuredRetries {
 				if errs := validateSchemaText(e.opts.JSONSchema, resp.Content); len(errs) > 0 {
@@ -269,8 +346,15 @@ func (e *Engine) finalize(content string) (string, error) {
 // callProvider wraps one provider call with streaming + failover (FR-4.6).
 // Provider calls are real work: they hold a parallel-work slot (FR-21.5).
 func (e *Engine) callProvider(ctx context.Context, req model.Request) (resp model.Response, err error) {
-	werr := e.withSlot(ctx, func() error {
-		resp, err = e.providerCall(ctx, req)
+	return e.callProviderFn(ctx, req, nil)
+}
+
+// callProviderFn allows a caller (live steering) to choose how streamed
+// tokens are labelled. A nil onToken uses the ordinary assistant token event.
+func (e *Engine) callProviderFn(ctx context.Context, req model.Request, onToken func(string)) (resp model.Response, err error) {
+	var werr error
+	werr = e.withSlot(ctx, func() error {
+		resp, err = e.providerCallFn(ctx, req, onToken)
 		return nil
 	})
 	if werr != nil {
@@ -279,10 +363,11 @@ func (e *Engine) callProvider(ctx context.Context, req model.Request) (resp mode
 	return resp, err
 }
 
-func (e *Engine) providerCall(ctx context.Context, req model.Request) (model.Response, error) {
-	stream := e.opts.Events != nil
+func (e *Engine) providerCallFn(ctx context.Context, req model.Request, streamFn func(string)) (model.Response, error) {
 	var onToken func(string)
-	if stream {
+	if streamFn != nil {
+		onToken = streamFn
+	} else if e.opts.Events != nil {
 		onToken = func(tok string) { e.emit(Event{Type: "token", Content: tok}) }
 	}
 	resp, err := e.attempt(ctx, req, onToken)
@@ -332,10 +417,62 @@ func isTransportErr(err error) bool {
 	return false
 }
 
-// execCall validates → permissions → hooks → executes one tool call (FR-1.7).
+type toolOutcome struct {
+	result string
+	status string
+	ms     int64
+}
+
+// execCall runs one tool while staying responsive to live steering. The tool
+// executes in a goroutine; while it is in flight, queued user messages are
+// handled immediately and the running operation is named in the steering
+// context. The transcript is only mutated here, by the run loop itself.
 func (e *Engine) execCall(ctx context.Context, call toolCall) {
 	name, args := call.Name, call.Args
 	e.emit(Event{Type: "tool_start", Tool: name, Data: map[string]any{"args": args}})
+	opKey := fmt.Sprintf("tool-%s-%d", name, time.Now().UnixNano())
+	label := name
+	if name == "hire" {
+		label = "subagents (hire)"
+	} else if name == "talk" {
+		label = "employee reply (talk)"
+	}
+	e.setOp(opKey, label)
+	defer e.setOp(opKey, "")
+	done := make(chan toolOutcome, 1)
+	go func() {
+		done <- e.executeTool(ctx, name, args)
+	}()
+	for {
+		select {
+		case out := <-done:
+			result := out.result
+			e.opts.Session.Messages = append(e.opts.Session.Messages, model.Message{
+				Role:    "tool",
+				Content: "TOOL RESULTS for " + name + ":\n" + result,
+				Origin:  "tool",
+				Agent:   name,
+				Time:    stamp(),
+			})
+			e.emit(Event{Type: "tool_end", Tool: name, Content: result, Data: map[string]any{
+				"status": out.status, "ms": out.ms, "source": "tool", "agent": name,
+			}})
+			telemetry.Event(e.opts.Telemetry, "tool_called", map[string]any{"tool": name, "status": out.status})
+			return
+		case s, ok := <-e.steerCh:
+			if !ok {
+				continue
+			}
+			e.handleSteer(ctx, s)
+		case <-ctx.Done():
+			// The tool goroutine receives the same canceled context. Do not
+			// mutate the transcript after the turn is interrupted.
+			return
+		}
+	}
+}
+
+func (e *Engine) executeTool(ctx context.Context, name string, args map[string]any) toolOutcome {
 	started := time.Now()
 	result := ""
 	status := "ok"
@@ -364,13 +501,7 @@ func (e *Engine) execCall(ctx context.Context, call toolCall) {
 		}
 	}
 	result = e.opts.Env.Redact(truncate(result, tools.OutCap))
-	e.opts.Session.Messages = append(e.opts.Session.Messages, model.Message{
-		Role:    "tool",
-		Content: "TOOL RESULTS for " + name + ":\n" + result,
-		Time:    stamp(),
-	})
-	e.emit(Event{Type: "tool_end", Tool: name, Content: truncate(result, 2000), Data: map[string]any{"status": status, "ms": time.Since(started).Milliseconds()}})
-	telemetry.Event(e.opts.Telemetry, "tool_called", map[string]any{"tool": name, "status": status})
+	return toolOutcome{result: result, status: status, ms: time.Since(started).Milliseconds()}
 }
 
 // gatedExec applies paths scope, permission engine and hooks around Exec.
@@ -400,7 +531,9 @@ func (e *Engine) gatedExec(ctx context.Context, tool tools.Tool, args map[string
 	if _, blocked, _ := e.opts.Hooks.Fire(ctx, "pre_tool", payload); blocked {
 		return "[tool] BLOCKED by pre_tool hook", "blocked"
 	}
-	out, err := tool.Exec(ctx, args, func(chunk string) { e.emit(Event{Type: "token", Content: chunk}) })
+	out, err := tool.Exec(ctx, args, func(chunk string) {
+		e.emit(Event{Type: "tool_token", Tool: tool.Name(), Content: chunk, Data: map[string]any{"source": "tool", "agent": tool.Name()}})
+	})
 	if err != nil && out == "" {
 		out = "[tool error] " + err.Error()
 		telemetry.Event(e.opts.Telemetry, "tool_error", map[string]any{"tool": tool.Name(), "error": err.Error()})

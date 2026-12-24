@@ -109,7 +109,9 @@ func (c *Company) runNode(ctx context.Context, node *CompanyNode) (string, error
 	node.eng = eng
 	c.mu.Unlock()
 
+	node.turnMu.Lock()
 	final, rerr := eng.Run(ctx, node.Instruction)
+	node.turnMu.Unlock()
 	c.mu.Lock()
 	node.Summary = final
 	node.Tokens = eng.opts.Session.Tokens
@@ -146,6 +148,8 @@ func (c *Company) runNode(ctx context.Context, node *CompanyNode) (string, error
 
 // resumeNode continues a finished employee's chat after talk (supervision).
 func (c *Company) resumeNode(ctx context.Context, node *CompanyNode) (string, error) {
+	node.turnMu.Lock()
+	defer node.turnMu.Unlock()
 	c.mu.Lock()
 	node.Status = nodeWorking
 	eng := node.eng
@@ -252,19 +256,63 @@ func (c *Company) registryFor(node *CompanyNode) *tools.Registry {
 }
 
 // nodeEvents routes engine events into the per-node chat view + global feed.
+// Every forwarded event carries explicit source attribution: the user,
+// assistant, tool, a subagent, or the parent/manager agent.
 func (c *Company) nodeEvents(node *CompanyNode) func(Event) {
 	return func(ev Event) {
 		c.mu.Lock()
+		src := "assistant"
+		if node.Parent != "" {
+			src = "subagent"
+		}
+		parentName := ""
+		if p := c.st.Nodes[node.Parent]; p != nil {
+			parentName = p.Name
+		}
+		if tevSrc, _ := ev.Data["source"].(string); tevSrc == "subagent" && ev.Data["agent"] != nil {
+			src = "subagent"
+		}
+		author := node.Name
+		switch ev.Type {
+		case "tool_start", "tool_end", "tool_token":
+			src = "tool"
+			author = ev.Tool
+		case "user_steer":
+			src = "user"
+			author = "user"
+		case "parent_guidance":
+			src = "parent"
+			if pa, _ := ev.Data["parent_agent"].(string); pa != "" {
+				author = pa
+			}
+		case "steer_token", "steer_start", "steer_result":
+			src = "assistant"
+		}
 		switch ev.Type {
 		case "token":
-			c.appendChat(node, ChatLine{Kind: "reply", Text: ev.Content})
+			c.appendChat(node, ChatLine{Kind: "reply", Text: ev.Content, Author: node.Name, Source: src})
 		case "tool_start":
-			c.appendChat(node, ChatLine{Kind: "tool", Text: "→ " + ev.Tool + " " + truncate(argsPreview(ev.Data), 160)})
+			c.appendChat(node, ChatLine{Kind: "tool", Text: "→ " + ev.Tool + " " + truncate(argsPreview(ev.Data), 160), Detail: argsPreview(ev.Data), Author: ev.Tool, Source: "tool"})
 		case "tool_end":
-			c.appendChat(node, ChatLine{Kind: "tool", Text: "← " + ev.Tool + " [" + fmt.Sprint(ev.Data["status"]) + "]"})
+			c.appendChat(node, ChatLine{Kind: "tool", Text: "← " + ev.Tool + " [" + fmt.Sprint(ev.Data["status"]) + "]", Detail: ev.Content, Author: ev.Tool, Source: "tool"})
+		case "tool_token":
+			// live tool output is previewed in the expandable tool row; tokens
+			// are not appended as separate chat rows
+		case "user_steer":
+			c.appendChat(node, ChatLine{Kind: "user", Text: ev.Content, Author: "user", Source: "user"})
+		case "steer_token":
+			c.appendChat(node, ChatLine{Kind: "steer", Text: ev.Content, Author: node.Name, Source: "assistant"})
+		case "steer_result":
+			if rows := c.chats[node.ID]; len(rows) == 0 || rows[len(rows)-1].Kind != "steer" {
+				if ev.Content != "" {
+					c.appendChat(node, ChatLine{Kind: "steer", Text: ev.Content, Author: node.Name, Source: "assistant"})
+				}
+			}
+		case "parent_guidance":
+			c.appendChat(node, ChatLine{Kind: "parent", Text: ev.Content, Author: fmt.Sprint(ev.Data["parent_agent"]), Source: "parent"})
 		case "info":
 			if ev.Content != "" && !strings.HasPrefix(ev.Content, "step ") {
-				c.appendChat(node, ChatLine{Kind: "note", Text: ev.Content})
+				c.appendChat(node, ChatLine{Kind: "note", Text: ev.Content, Author: node.Name, Source: "system"})
 			}
 		}
 		c.mu.Unlock()
@@ -277,6 +325,12 @@ func (c *Company) nodeEvents(node *CompanyNode) func(Event) {
 			ev2.Data["company"] = c.st.ID
 			ev2.Data["node"] = node.ID
 			ev2.Data["node_name"] = node.Name
+			ev2.Data["source"] = src
+			ev2.Data["agent"] = author
+			ev2.Data["role"] = src
+			if parentName != "" {
+				ev2.Data["parent_agent"] = parentName
+			}
 			c.base.Events(ev2)
 		}
 	}

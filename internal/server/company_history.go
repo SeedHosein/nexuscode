@@ -25,6 +25,8 @@ type companyRunSummary struct {
 type companyMessage struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
+	Origin  string `json:"origin,omitempty"`
+	Agent   string `json:"agent,omitempty"`
 }
 
 type companyHistoryNode struct {
@@ -164,6 +166,24 @@ func (s *Server) handleCompanyRuns(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, 200, out)
 }
 
+func buildCompanyDetail(st *engine.CompanyState) companyRunDetail {
+	detail := companyRunDetail{companyRunSummary: summarizeCompanyRun(st), MaxParallel: st.MaxParallel, Final: st.Final, Order: append([]string{}, st.Order...), Nodes: map[string]companyHistoryNode{}}
+	for id, n := range st.Nodes {
+		if n == nil {
+			continue
+		}
+		messages := make([]companyMessage, 0)
+		for _, m := range n.Messages {
+			switch m.Role {
+			case "user", "assistant", "tool":
+				messages = append(messages, companyMessage{Role: m.Role, Content: m.Content, Origin: m.Origin, Agent: m.Agent})
+			}
+		}
+		detail.Nodes[id] = companyHistoryNode{n.ID, n.Parent, n.Name, n.Agent, n.Provider, n.Model, n.Instruction, n.Depth, n.Status, n.Summary, n.Tokens, n.StartedAt, n.EndedAt, messages}
+	}
+	return detail
+}
+
 func (s *Server) handleCompanyRun(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if !validCompanyRunID(id) {
@@ -181,19 +201,5 @@ func (s *Server) handleCompanyRun(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "company run not found", 404)
 		return
 	}
-	detail := companyRunDetail{companyRunSummary: summarizeCompanyRun(st), MaxParallel: st.MaxParallel, Final: st.Final, Order: append([]string{}, st.Order...), Nodes: map[string]companyHistoryNode{}}
-	for id, n := range st.Nodes {
-		if n == nil {
-			continue
-		}
-		messages := make([]companyMessage, 0)
-		for _, m := range n.Messages {
-			switch m.Role {
-			case "user", "assistant", "tool":
-				messages = append(messages, companyMessage{m.Role, m.Content})
-			}
-		}
-		detail.Nodes[id] = companyHistoryNode{n.ID, n.Parent, n.Name, n.Agent, n.Provider, n.Model, n.Instruction, n.Depth, n.Status, n.Summary, n.Tokens, n.StartedAt, n.EndedAt, messages}
-	}
-	writeJSON(w, 200, detail)
+	writeJSON(w, 200, buildCompanyDetail(st))
 }

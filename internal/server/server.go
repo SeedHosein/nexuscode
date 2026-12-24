@@ -31,6 +31,11 @@ type Server struct {
 	mux      *http.ServeMux
 	jobs     map[string]*job
 	jobsMu   sync.Mutex
+
+	runsMu    sync.Mutex
+	runs      map[string]*liveRun
+	companyMu sync.Mutex
+	companies map[string]*liveCompany
 }
 
 type job struct {
@@ -58,7 +63,7 @@ func New(a *app.App, port int, hostname string, cors, runner bool) *Server {
 	if hostname == "" {
 		hostname = "127.0.0.1"
 	}
-	s := &Server{app: a, port: port, hostname: hostname, cors: cors || a.Cfg.Serve.CORS, runner: runner, mux: http.NewServeMux(), jobs: map[string]*job{}}
+	s := &Server{app: a, port: port, hostname: hostname, cors: cors || a.Cfg.Serve.CORS, runner: runner, mux: http.NewServeMux(), jobs: map[string]*job{}, runs: map[string]*liveRun{}, companies: map[string]*liveCompany{}}
 	s.routes()
 	return s
 }
@@ -70,6 +75,10 @@ func (s *Server) routes() {
 	}
 	s.mux.HandleFunc("GET /api/company/runs", s.guard(s.handleCompanyRuns))
 	s.mux.HandleFunc("GET /api/company/runs/{id}", s.guard(s.handleCompanyRun))
+	s.mux.HandleFunc("POST /api/company/start", s.guard(s.handleCompanyStart))
+	s.mux.HandleFunc("GET /api/company/live", s.guard(s.handleCompanyLiveList))
+	s.mux.HandleFunc("GET /api/company/live/{id}", s.guard(s.handleCompanyLiveGet))
+	s.mux.HandleFunc("POST /api/company/steer", s.guard(s.handleCompanySteer))
 	s.mux.HandleFunc("GET /api/workspace", s.guard(s.handleWorkspace))
 	s.mux.HandleFunc("GET /api/health", s.guard(s.handleHealth))
 	s.mux.HandleFunc("GET /api/sessions", s.guard(s.handleSessions))
@@ -79,6 +88,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/skills", s.guard(s.handleSkills))
 	s.mux.HandleFunc("GET /api/tools", s.guard(s.handleTools))
 	s.mux.HandleFunc("POST /api/run", s.guard(s.handleRun))
+	s.mux.HandleFunc("POST /api/steer", s.guard(s.handleSteer))
 	s.mux.HandleFunc("POST /api/compact", s.guard(s.handleCompact))
 	s.mux.HandleFunc("GET /api/mcp/tools", s.guard(s.handleMCPTools))
 	s.mux.HandleFunc("POST /api/mcp/call", s.guard(s.handleMCPCall))
@@ -223,29 +233,49 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
+	runID := "run-" + session.NewID()
+	var writeMu sync.Mutex
+	writeSSE := func(kind, content string, data map[string]any) {
+		writeMu.Lock()
+		defer writeMu.Unlock()
+		sseWrite(w, flusher, kind, content, data)
+	}
 	eng, err := s.app.NewEngine(app.EngineOpts{
 		Mode: req.Mode, Agent: req.Agent, Provider: req.Provider, Model: req.Model,
 		Permission: req.Permission, MaxSteps: req.MaxSteps,
 		AppendSystem: req.AppendSystem, ReplaceSystem: req.ReplaceSystem,
 		JSONSchema: req.JSONSchema,
 		Events: func(ev engine.Event) {
-			b, _ := json.Marshal(ev)
-			fmt.Fprintf(w, "data: %s\n\n", b)
-			flusher.Flush()
+			data := make(map[string]any, len(ev.Data)+2)
+			for k, v := range ev.Data {
+				data[k] = v
+			}
+			if _, ok := data["run"]; !ok {
+				data["run"] = runID
+			}
+			if _, ok := data["session"]; !ok {
+				data["session"] = sess.ID
+			}
+			ev.Data = data
+			writeSSE(ev.Type, ev.Content, ev.Data)
 		},
 	}, sess)
 	if err != nil {
-		sseWrite(w, flusher, "error", err.Error(), nil)
+		writeSSE("error", err.Error(), map[string]any{"run": runID, "session": sess.ID})
 		return
 	}
+	live := &liveRun{ID: runID, SessionID: sess.ID, Engine: eng, Started: time.Now()}
+	s.addLiveRun(live)
+	defer s.removeLiveRun(runID)
+	writeSSE("run", "", map[string]any{"run": runID, "session": sess.ID})
 	_ = session.HistoryAppend(s.app.Root, sess.ID, "message", req.Prompt)
 	final, err := eng.Run(r.Context(), req.Prompt)
 	if err != nil {
-		sseWrite(w, flusher, "error", err.Error(), map[string]any{"session": sess.ID})
+		writeSSE("error", err.Error(), map[string]any{"session": sess.ID, "run": runID})
 		return
 	}
 	_ = store.Save(sess)
-	sseWrite(w, flusher, "result", final, map[string]any{"session": sess.ID, "tokens": sess.Tokens})
+	writeSSE("result", final, map[string]any{"session": sess.ID, "run": runID, "tokens": sess.Tokens})
 }
 
 func sseWrite(w http.ResponseWriter, f http.Flusher, kind, content string, data map[string]any) {

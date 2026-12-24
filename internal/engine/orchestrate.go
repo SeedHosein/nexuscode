@@ -263,8 +263,24 @@ func (e *Engine) runWave(ctx context.Context, task string, subtasks []subtaskPla
 			mu.Unlock()
 		}()
 	}
-	wg.Wait()
-	return results
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	// While a wave of subagents is running, keep accepting live steering for
+	// the parent agent. Its steering reply does not disturb subtask transcripts.
+	for {
+		select {
+		case <-done:
+			return results
+		case s, ok := <-e.steerCh:
+			if !ok {
+				continue
+			}
+			e.handleSteer(ctx, s)
+		}
+	}
 }
 
 type subResult struct {
@@ -300,6 +316,8 @@ func (e *Engine) runSubtask(ctx context.Context, task string, st subtaskPlan, oo
 		opts:       e.opts,
 		agent:      ag,
 		pathsScope: st.Paths,
+		steerCh:    make(chan steerSignal, 8),
+		ops:        map[string]string{},
 	}
 	if st.Provider != "" {
 		if prov, err := e.opts.Reg.Build(st.Provider); err == nil {
@@ -319,11 +337,19 @@ func (e *Engine) runSubtask(ctx context.Context, task string, st subtaskPlan, oo
 	// loop consumes Session.Messages; unlike Run, it does not append instruction.
 	ephemeral := *e.opts.Session
 	ephemeral.ID = e.opts.Session.ID + "-sub-" + st.Name
-	ephemeral.Messages = []model.Message{{Role: "user", Content: instruction, Time: stamp()}}
+	ephemeral.Messages = []model.Message{{Role: "user", Content: instruction, Origin: "user", Agent: "user", Time: stamp()}}
 	ephemeral.Todos = nil
 	sub.opts.Session = &ephemeral
 	sub.opts.Store = e.opts.Store
-	sub.opts.Events = func(ev Event) { e.emit(ev) }
+	sub.opts.Events = func(ev Event) {
+		if ev.Data == nil {
+			ev.Data = map[string]any{}
+		}
+		ev.Data["source"] = "subagent"
+		ev.Data["agent"] = st.Name
+		ev.Data["parent_agent"] = e.agentLabel()
+		e.emit(ev)
+	}
 
 	final, err := sub.loop(ctx, instruction)
 	res := subResult{Name: st.Name, Agent: st.Agent, Output: final}

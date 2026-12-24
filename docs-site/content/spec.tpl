@@ -5,7 +5,7 @@
 <tr><th>Field</th><th>Value</th></tr>
 <tr><td>Product</td><td><strong>nexuscode</strong> — portable, single-binary, plugin-extensible AI coding agent</td></tr>
 <tr><td>Module</td><td>the complete binary: <code>main.go</code>, <code>cmd_*.go</code> and 23 <code>internal/*</code> packages</td></tr>
-<tr><td>Covered version</td><td><strong>v1.8.7</strong> (<code>internal/app/app.go</code>, <code>const Version</code>)</td></tr>
+<tr><td>Covered version</td><td><strong>v1.8.8</strong> (<code>internal/app/app.go</code>, <code>const Version</code>)</td></tr>
 <tr><td>Status legend</td><td><span class="badge ok">Shipped v1.6.0</span> in this tree, tested where testable · <span class="badge">Partial (v1.6.0)</span> core path works, remainder specified · <span class="badge">Proposed (v1.7)</span> specified, not built</td></tr>
 <tr><td>Related docs</td><td><a href="docs/cli/commands.html">command guide</a> · <a href="docs/getting-started/install.html">setup</a> · <a href="docs/config/reference.html">configuration</a> · <a href="docs/getting-started/workspace.html">architecture</a> · <a href="coverage.html">testing</a> · <code>docs/reference-coverage.md</code></td></tr>
 </table></div>

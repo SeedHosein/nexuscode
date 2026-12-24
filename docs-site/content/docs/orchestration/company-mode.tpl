@@ -436,6 +436,8 @@ providers, operating systems or custom tools.</p>
 <p class="text-zinc-300 text-sm leading-7">Company mode does not replace tests or human review. Start with a small tree,
 restrict routing and permissions, assign clear ownership, then inspect reports
 and verify the shared workspace before accepting the result.</p>
+<h2 class="text-xl font-bold tracking-tight mt-6">Mid-run steering and writable follow-ups (v1.8.8)</h2>
+<p class="text-zinc-300 text-sm leading-7">A completed company is no longer read-only: continue the conversation with the CEO/root or send work to any employee from the web workspace composer or the TUI Company view. While employees are working, press <code>i</code> or <code>m</code> in the TUI to message the selected node, or <code>b</code> to broadcast to every active node; the web composer offers the same single-node/all-active selection. Messages sent mid-run are delivered immediately even if a tool is still running, and carry a note that operations remain in progress. <code>Ctrl+E</code> opens and closes the latest tool or subagent output overlay; chat rows label user, agent, tool and parent/manager messages.</p>
 <h2 class="text-xl font-bold tracking-tight mt-6">Implementation references</h2>
 <p class="text-zinc-300 text-sm leading-7">This guide follows <code>cmd_run.go</code> (<code>cmdCompany</code> / <code>parseRunFlags</code>),
 <code>internal/engine/company*.go</code>, <code>internal/tui/company.go</code>,

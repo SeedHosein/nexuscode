@@ -66,6 +66,11 @@ type fsState struct {
 	coScroll   map[string]int
 	width      int
 	height     int
+	// live steering and expandable output overlay
+	turnEng    *engine.Engine
+	detail     string
+	detailName string
+	detailOpen bool
 }
 
 const (
@@ -355,7 +360,7 @@ func (s *fsState) render() {
 	status := orDash(s.ui.model) + " · " + orDash(mode)
 	state := "ready"
 	if s.turnCancel != nil {
-		state = "running · Ctrl+C stop"
+		state = "running · Enter steers · Ctrl+C stop"
 	}
 	b.WriteString2(p.dim(fitLeftRight(" "+status, state+" ", usable)), "\x1b[K\r\n")
 	if showRule {
@@ -372,7 +377,7 @@ func (s *fsState) render() {
 		input = input[n:]
 	}
 	b.WriteString2(p.strong(prompt), input, "\x1b[K\r\n")
-	hints := "Enter send · ↑/↓ history"
+	hints := "Enter send · ↑/↓ history · Ctrl+E output"
 	if usable >= 64 {
 		hints += " · / commands · @ files · Tab focus"
 	}
@@ -568,6 +573,22 @@ func (s *fsState) panelBodyLines(panel, max int) []string {
 // plain lines of width w. Wrapped lines are split into separate rows so no
 // raw newline ever lands mid-row.
 func (s *fsState) chatLines(w, rows int) []string {
+	if s.detailOpen {
+		s.mu.Lock()
+		detail, name := s.detail, s.detailName
+		s.mu.Unlock()
+		out := []string{"── " + name + " output · Ctrl+E to close ──"}
+		for _, l := range strings.Split(detail, "\n") {
+			out = append(out, strings.Split(wrap(l, w), "\n")...)
+		}
+		if len(out) > rows {
+			out = out[:rows]
+		}
+		for len(out) < rows {
+			out = append(out, "")
+		}
+		return out
+	}
 	if s.companyHasTabs() && s.coTab > 0 {
 		strip := s.companyStrip(w)
 		content := s.companyLines(w, rows-1)
@@ -823,6 +844,17 @@ const wheelStep = 3
 // keyByte dispatches one control/printable byte.
 func (s *fsState) keyByte(b byte) {
 	switch b {
+	case 5: // Ctrl+E: toggle full tool/subagent output
+		s.mu.Lock()
+		has := s.detail != ""
+		if has {
+			s.detailOpen = !s.detailOpen
+		}
+		s.mu.Unlock()
+		if !has {
+			s.logLine(glyphs.bullet + "no tool or subagent output captured yet")
+		}
+		return
 	case 3: // Ctrl+C: stop the running agent turn; two-stage exit otherwise
 		if s.turnCancel != nil {
 			s.turnCancel()
@@ -892,8 +924,10 @@ func (s *fsState) keyByte(b byte) {
 			s.input = s.input[:n-1]
 			s.recomputeSuggestions(false)
 		}
-	case 27: // Esc: close popup or menu
-		if s.sugOpen {
+	case 27: // Esc: close popup, menu or output overlay
+		if s.detailOpen {
+			s.detailOpen = false
+		} else if s.sugOpen {
 			s.sugOpen = false
 		} else if s.menuOpen {
 			s.menuOpen = false
@@ -1097,6 +1131,15 @@ func (s *fsState) enter() {
 	s.chatOff = 0 // submitting jumps back to the newest transcript lines
 	s.history = append(s.history, text)
 	s.histIdx = len(s.history)
+	s.mu.Lock()
+	eng := s.turnEng
+	s.mu.Unlock()
+	if eng != nil {
+		if !eng.Steer(text) {
+			s.logLine(glyphs.bullet + "steering was not accepted right now — wait for the next step")
+		}
+		return
+	}
 	kind := "message"
 	if strings.HasPrefix(text, "/") || strings.HasPrefix(text, "!") {
 		kind = "command"
@@ -1201,10 +1244,12 @@ func (s *fsState) run(prompt string) {
 	ctx, cancel := context.WithCancel(newCtx())
 	s.mu.Lock()
 	s.turnCancel = cancel
+	s.turnEng = eng
 	s.mu.Unlock()
 	_, rerr := eng.Run(ctx, prompt)
 	s.mu.Lock()
 	s.turnCancel = nil
+	s.turnEng = nil
 	s.mu.Unlock()
 	wasCanceled := ctx.Err() != nil // read BEFORE cancel() below
 	cancel()
@@ -1225,27 +1270,78 @@ func (s *fsState) run(prompt string) {
 func (s *fsState) bindRender() {
 	u := s.ui
 	u.render = func(ev engineEvent) {
+		src, _ := ev.Data["source"].(string)
+		agent, _ := ev.Data["agent"].(string)
+		parent, _ := ev.Data["parent_agent"].(string)
 		switch ev.Type {
 		case "token":
 			if tok := u.sf.feed(ev.Content); tok != "" {
-				s.appendStream(tok)
+				if src == "subagent" || src == "parent" {
+					s.flushStream()
+					s.logLine("[" + src + agentSuffix(agent) + "] " + tok)
+				} else {
+					s.appendStream(tok)
+				}
 			}
 		case "tool_start":
 			s.flushStream()
-			s.logLine("→ " + ev.Tool)
+			s.logLine("→ [tool] " + ev.Tool)
 		case "tool_end":
 			s.flushStream()
-			s.logLine("← " + ev.Tool + " [" + fmt.Sprint(ev.Data["status"]) + "]")
+			out := ev.Content
+			s.mu.Lock()
+			s.detail = out
+			s.detailName = "tool " + ev.Tool
+			s.mu.Unlock()
+			u.lastOutput = out
+			u.lastOutTitle = "tool " + ev.Tool
+			s.logLine("← [tool] " + ev.Tool + " [" + fmt.Sprint(ev.Data["status"]) + "] · Ctrl+E output")
+		case "tool_token":
+			// streamed tool output is kept for the expandable view; the chat
+			// log only shows the compact tool rows
 		case "phase":
 			s.flushStream()
-			s.logLine("◇ " + ev.Content)
+			s.logLine("◇ [system] " + ev.Content)
+		case "user_steer":
+			s.flushStream()
+			s.logLine("[you · steering] " + ev.Content)
+		case "parent_guidance":
+			s.flushStream()
+			s.logLine("[parent" + agentSuffix(parent) + "] " + ev.Content)
+		case "steer_start":
+			s.flushStream()
+			s.logLine("[agent · steering] ")
+		case "steer_token":
+			s.appendTail(ev.Content)
+		case "steer_result":
+			s.flushTail()
+		case "steer_error":
+			s.logLine("[steering error] " + ev.Content)
+		case "subagent":
+			s.flushStream()
+			s.logLine("[subagent" + agentSuffix(agent) + "] " + ev.Content)
 		case "result":
 			s.flushStream()
-		case "status":
-		case "step":
-		case "info":
+		case "status", "step", "info":
 		}
 	}
+}
+
+// appendTail appends streaming steering text to the current steering row.
+func (s *fsState) appendTail(tok string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.log) == 0 {
+		s.log = append(s.log, tok)
+		return
+	}
+	s.log[len(s.log)-1] += tok
+}
+
+func (s *fsState) flushTail() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.streaming = false
 }
 
 func (s *fsState) flushStream() {

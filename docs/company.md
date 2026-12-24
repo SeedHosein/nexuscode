@@ -198,8 +198,10 @@ From fullscreen, `/company "task"` leaves fullscreen for this separate surface.
 Fullscreen itself loads the newest saved company automatically; **Ctrl+T** cycles
 main chat, company graph and agent chats there. Fullscreen tool/user summaries
 remain abbreviated; its controls are distinct from the dedicated surface above.
-The web/GUI dashboard has **no company launcher, graph or permission sidebar**.
-Use a real terminal for the company surface or the headless CLI for automation.
+The web/GUI dashboard can start, follow and steer company runs, continue a finished
+company with follow-ups to the CEO/root or any employee, and toggle the latest
+tool/subagent output with **Ctrl+O**. Browser permission dialogs remain unavailable;
+use a real terminal for approvals or the headless CLI for automation.
 
 ## Persistence, history and interruption
 
@@ -242,7 +244,7 @@ message is not a filesystem write-verification check.
 | Final report looks successful despite a child failure | Inspect every failed/stopped node and verify artefacts yourself. A successful CLI exit/report is not a guarantee that every employee or verification succeeded. |
 
 No company-wide spend/request budget, automatic rollback, saved-run resume,
-interactive cap/filter editor, user chat composer or web company UI is provided.
+interactive cap/filter editor or permission sidebar in the browser is provided.
 Model-driven decomposition, review quality, retries and repeated denied requests
 remain provider-dependent. Deterministic regressions cover permission preservation
 and lifecycle/history behavior; they are not exhaustive validation of arbitrary

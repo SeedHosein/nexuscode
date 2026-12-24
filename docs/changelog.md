@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.8.8 (2026-12-24 — mid-run steering, writable companies and attributed output)
+
+- Add immediate mid-run user steering across classic and fullscreen TUI chat, orchestration subagents and Company employees. Messages are drained while a tool call is still running, emitted beside the pending operation with a note that work is still in progress, and never wait for a long tool to finish. Company supports steering a selected node or broadcasting to every active node in TUI and web.
+- Keep company runs writable after completion in the web workspace and TUI: the composer, graph selection and `POST /api/company/steer` continue a finished company (defaulting to the root/CEO) instead of locking the conversation read-only.
+- Attribute messages consistently in every UI: user, user steering, agent, subagent, tool and parent/manager lines carry distinct labels in the classic REPL, fullscreen TUI, Company view and web workspace.
+- Add expandable output: `Ctrl+E` toggles the latest tool or subagent output overlay in fullscreen and Company TUI, `/output` expands it in the classic REPL, and `Ctrl+O` toggles the output panel in the web workspace. Closing the overlay restores the normal chat.
+- Synchronize application and documentation versions to v1.8.8 and add [verification scope](qa-1.8.8.md). Coverage uses deterministic providers and browser API fixtures; live provider credentials, Windows/macOS TUI runtime and browser permission dialogs are not claimed.
+
 ## v1.8.7 (2026-12-23 — published terminal design and shared branding)
 
 - Share one canonical lowercase **n** vector across the installed offline web/GUI workspace, documentation headers and favicons. The 64×64 mark has centered geometry and equal four-unit margins; generated raster assets do not require network fonts or a CDN.

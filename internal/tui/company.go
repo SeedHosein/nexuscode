@@ -58,6 +58,13 @@ type companyView struct {
 	pend     []byte
 	mu       sync.Mutex
 	quit     bool
+	// inline prompt and expandable output
+	typing     bool
+	input      []rune
+	typingTo   string
+	detail     string
+	detailName string
+	detailOpen bool
 }
 
 type graphRow struct {
@@ -138,6 +145,7 @@ func (cv *companyView) refresh(st engine.CompanyState) {
 		cv.chatFeed = cv.live.Chats()
 		cv.perms = cv.live.PendingPerms()
 		cv.running = !st.Done
+		cv.rememberDetail(cv.chatFeed)
 	}
 	cv.graphRows = buildGraphRows(&st)
 	cv.labels = map[string]string{}
@@ -327,6 +335,10 @@ func (cv *companyView) key(k []byte) {
 				i = len(k)
 				break
 			}
+			r, _ := utf8.DecodeRune(k[i : i+need])
+			if cv.typing {
+				cv.input = append(cv.input, r)
+			}
 			i += need
 			continue
 		}
@@ -336,7 +348,41 @@ func (cv *companyView) key(k []byte) {
 }
 
 func (cv *companyView) keyByte(b byte) {
+	if cv.typing {
+		switch b {
+		case 27:
+			cv.typing, cv.input = false, nil
+		case 13, 10:
+			cv.sendInput()
+		case 127, 8:
+			if n := len(cv.input); n > 0 {
+				cv.input = cv.input[:n-1]
+			}
+		case 3:
+			cv.typing, cv.input = false, nil
+		default:
+			if b >= 32 {
+				cv.input = append(cv.input, rune(b))
+			}
+		}
+		return
+	}
 	switch b {
+	case 5: // Ctrl+E: toggle latest tool/subagent output
+		cv.toggleDetail()
+		return
+	case 'i', 'm': // message the active/selected agent
+		if cv.live != nil {
+			cv.beginTyping(cv.currentTarget())
+		} else {
+			cv.logf("history is read-only — run /company \"task\" to start a live company")
+		}
+	case 'b': // broadcast to every active agent (or continue root when done)
+		if cv.live != nil {
+			cv.beginTyping("all")
+		} else {
+			cv.logf("history is read-only — run /company \"task\" to start a live company")
+		}
 	case 3: // Ctrl+C: stop the live run / two-stage exit
 		if cv.live != nil && cv.running {
 			cv.stopLive()
@@ -406,11 +452,106 @@ func (cv *companyView) keyByte(b byte) {
 	case 127, 8: // backspace / Esc-ish: close the active chat tab
 		cv.closeTab(cv.active)
 	case 27:
-		if cv.split {
+		if cv.detailOpen {
+			cv.detailOpen = false
+		} else if cv.split {
 			cv.split = false
 			cv.focus = 0
 		} else if cv.sideOpen {
 			cv.sideOpen = false
+		}
+	}
+}
+
+func (cv *companyView) currentTarget() string {
+	if id := cv.activeTab(); id != companyGraphTab {
+		return id
+	}
+	if len(cv.graphRows) > 0 {
+		return cv.graphRows[minInt(cv.graphSel, len(cv.graphRows)-1)].id
+	}
+	return cv.st.Root
+}
+
+func (cv *companyView) beginTyping(target string) {
+	if target == "" {
+		cv.logf("no company node selected")
+		return
+	}
+	if target != "all" {
+		if cv.st.Nodes[target] == nil {
+			cv.logf("company node not found")
+			return
+		}
+	}
+	cv.typing = true
+	cv.input = nil
+	cv.typingTo = target
+}
+
+func (cv *companyView) sendInput() {
+	text := strings.TrimSpace(string(cv.input))
+	target := cv.typingTo
+	cv.typing, cv.input = false, nil
+	if text == "" || cv.live == nil {
+		return
+	}
+	if target == "all" {
+		n := cv.live.Broadcast(text)
+		if n == 0 && cv.st.Root != "" && cv.live.Steer(cv.st.Root, text) {
+			n = 1
+		}
+		if n == 0 {
+			cv.logf("no active agent accepted the broadcast — try again during the next step")
+		} else {
+			cv.logf("broadcast delivered to %d agent(s)", n)
+		}
+		return
+	}
+	if cv.live.Steer(target, text) {
+		name := target
+		if n := cv.st.Nodes[target]; n != nil {
+			name = n.Name
+		}
+		cv.logf("message delivered to %s — live steering or resumed chat", name)
+	} else {
+		cv.logf("%s is between steps — press i and send again in a moment", target)
+	}
+}
+
+func (cv *companyView) toggleDetail() {
+	if cv.detail == "" {
+		// pick the newest tool/subagent output in the active chat first
+		id := cv.currentTarget()
+		feeds := [][]engine.ChatLine{cv.chatFeed[id]}
+		for _, feed := range feeds {
+			for i := len(feed) - 1; i >= 0; i-- {
+				if feed[i].Detail != "" {
+					cv.detail = feed[i].Detail
+					cv.detailName = feed[i].Author
+					break
+				}
+			}
+		}
+		if cv.detail == "" {
+			cv.logf("no tool or subagent output captured yet")
+			return
+		}
+	}
+	cv.detailOpen = !cv.detailOpen
+}
+
+// rememberDetail keeps the newest tool output for the Ctrl+E overlay.
+func (cv *companyView) rememberDetail(feed map[string][]engine.ChatLine) {
+	id := cv.currentTarget()
+	for i := len(feed[id]) - 1; i >= 0; i-- {
+		if feed[id][i].Detail != "" {
+			if cv.detailOpen {
+				return // keep what the user is currently reading
+			}
+			cv.detail = feed[id][i].Detail
+			cv.detailName = feed[id][i].Author
+			return
 		}
 	}
 }
@@ -580,7 +721,12 @@ func (cv *companyView) render() {
 	b.WriteString2("\x1b[K", cv.tabBar(usable), "\r\n")
 	bodyRows := cv.rows - 5
 	chatW := usable - sideW
-	body := cv.bodyLines(chatW-3, bodyRows)
+	var body []string
+	if cv.detailOpen {
+		body = cv.detailLines(chatW-3, bodyRows)
+	} else {
+		body = cv.bodyLines(chatW-3, bodyRows)
+	}
 	side := cv.sidebarLines(sideW-2, bodyRows)
 	for r := 0; r < bodyRows; r++ {
 		if sideW > 0 {
@@ -590,9 +736,9 @@ func (cv *companyView) render() {
 	}
 	b.WriteString2(p.dim(truncVisible(" "+cv.st.Task, usable)), "\x1b[K\r\n")
 	b.WriteString2(p.dim(truncVisible(" "+cv.runningStats(), usable)), "\x1b[K\r\n")
-	hint := "Tab tabs · Enter open · q back"
+	hint := "Tab tabs · i message · b broadcast · Ctrl+E output · q back"
 	if usable >= 76 {
-		hint = "Tab tabs · ←/→ switch · Enter open · v split · ↑/↓ scroll · q back"
+		hint = "Tab tabs · ←/→ switch · Enter open · v split · i message · b broadcast · Ctrl+E output · q back"
 	}
 	if cv.live != nil && usable >= 100 {
 		hint += " · Ctrl+P permissions"
@@ -603,7 +749,23 @@ func (cv *companyView) render() {
 	if cv.split && chatW-3 < 78 && cv.focus != 2 {
 		hint = "Tab focus pane · v unsplit · ↑/↓ scroll · q back"
 	}
-	b.WriteString2(p.dim(truncVisible(" "+hint, usable)), "\x1b[K")
+	if cv.typing {
+		who := cv.typingTo
+		if who == "all" {
+			who = "all active (or root)"
+		} else if n := cv.st.Nodes[who]; n != nil {
+			who = n.Name
+		}
+		prompt := " msg → " + who + ": "
+		in := string(cv.input)
+		for visibleLen(in) > usable-visibleLen(prompt)-1 {
+			_, n := utf8.DecodeRuneInString(in)
+			in = in[n:]
+		}
+		b.WriteString2(p.strong(truncVisible(prompt, usable)), in, "\x1b[K")
+	} else {
+		b.WriteString2(p.dim(truncVisible(" "+hint, usable)), "\x1b[K")
+	}
 	fmt.Print(b.String())
 }
 
@@ -637,7 +799,10 @@ func (cv *companyView) runningStats() string {
 	if pend > 0 {
 		return fmt.Sprintf("%d permission request(s) waiting", pend)
 	}
-	return "company " + cv.st.ID
+	if !cv.running {
+		return "company " + cv.st.ID + " · ready for follow-up — i message · b broadcast · Ctrl+E output"
+	}
+	return "company " + cv.st.ID + " · running — i message · b broadcast · Ctrl+E output"
 }
 
 // tabBar renders the tab strip; the graph tab is always first and permanent.
@@ -667,6 +832,21 @@ func (cv *companyView) tabBar(w int) string {
 		}
 	}
 	return out.String()
+}
+
+// detailLines renders the expandable tool/subagent output overlay.
+func (cv *companyView) detailLines(w, rows int) []string {
+	if w < 10 || rows < 1 {
+		return nil
+	}
+	out := []string{"── " + cv.detailName + " output · Ctrl+E to close ──"}
+	for _, l := range strings.Split(cv.detail, "\n") {
+		out = append(out, strings.Split(wrapVisible(l, w), "\n")...)
+	}
+	if len(out) > rows {
+		out = out[:rows]
+	}
+	return padTo(out, rows)
 }
 
 // bodyLines renders the active tab (graph tree, chat, or split panes).
@@ -816,11 +996,17 @@ func (cv *companyView) chatLinesFor(id string, w, rows, scroll int) []string {
 			text := m.Content
 			switch m.Role {
 			case "user":
-				text = p.warn("▼ " + text)
+				label := "[user]"
+				if m.Origin == "steer" {
+					label = "[user · steering]"
+				} else if m.Origin == "parent" {
+					label = "[parent" + agentSuffix(m.Agent) + "]"
+				}
+				text = p.warn("▼ " + label + " " + text)
 			case "assistant":
-				text = strings.TrimSpace(toolSpanRe.ReplaceAllString(text, ""))
+				text = p.accent("[agent"+agentSuffix(n.Name)+"] ") + strings.TrimSpace(toolSpanRe.ReplaceAllString(text, ""))
 			case "tool":
-				text = p.dim("→ " + text)
+				text = p.dim("→ [tool] " + text)
 			default:
 				continue // system prompts are not chat rows
 			}
@@ -831,15 +1017,38 @@ func (cv *companyView) chatLinesFor(id string, w, rows, scroll int) []string {
 	}
 	if cv.live != nil && len(cv.chatFeed[id]) > 0 {
 		for _, l := range cv.chatFeed[id] {
+			author := l.Author
+			if author == "" {
+				author = n.Name
+			}
+			badge := "[agent" + agentSuffix(author) + "] "
 			switch l.Kind {
 			case "reply":
-				for _, seg := range strings.Split(l.Text, "\n") {
-					lines = append(lines, seg)
+				for i, seg := range strings.Split(l.Text, "\n") {
+					if i == 0 {
+						lines = append(lines, p.accent(badge)+seg)
+					} else {
+						lines = append(lines, seg)
+					}
 				}
+			case "steer":
+				for i, seg := range strings.Split(l.Text, "\n") {
+					if i == 0 {
+						lines = append(lines, p.ok("[agent · steering"+agentSuffix(author)+"] ")+seg)
+					} else {
+						lines = append(lines, seg)
+					}
+				}
+			case "user":
+				lines = append(lines, p.warn("[user · steering] "+oneLine(l.Text)))
+			case "parent":
+				lines = append(lines, p.phase("[parent"+agentSuffix(l.Author)+"] "+oneLine(l.Text)))
 			case "tool":
-				lines = append(lines, p.dim(l.Text))
+				lines = append(lines, p.dim("[tool"+agentSuffix(l.Author)+"] "+oneLine(l.Text)))
 			case "note":
-				lines = append(lines, p.phase(oneLine(l.Text)))
+				lines = append(lines, p.phase("[system] "+oneLine(l.Text)))
+			default:
+				lines = append(lines, p.dim("["+l.Kind+"] "+oneLine(l.Text)))
 			}
 		}
 	}

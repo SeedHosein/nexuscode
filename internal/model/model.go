@@ -23,6 +23,7 @@ type Message struct {
 	Role    string `json:"role"` // system|user|assistant|tool
 	Content string `json:"content"`
 	Agent   string `json:"agent,omitempty"`
+	Origin  string `json:"origin,omitempty"` // user|steer|assistant|tool|parent|subagent
 	Tokens  int    `json:"tokens,omitempty"`
 	Time    string `json:"time,omitempty"`
 }

@@ -332,16 +332,24 @@ func (t *talkTool) Exec(ctx context.Context, args map[string]any, _ func(string)
 	}
 	st := child.Status
 	if st == nodeWorking || st == nodeWaiting {
-		// employee mid-turn: queue the guidance into its chat
+		// employee mid-turn: deliver guidance immediately (it is acknowledged
+		// while the employee's current tool/subagent keeps running)
+		if child.eng != nil && child.eng.SteerFrom("parent", t.node.Name, msg) {
+			return fmt.Sprintf("[employee %s (%s) is still working — your guidance was delivered immediately and acknowledged in its chat; hire (id=%s) will return its report when it finishes.]",
+				child.ID, child.Name, child.ID), nil
+		}
+		// tiny startup window: queue it for the next turn
 		c.appendMessage(child, model.Message{Role: "user",
-			Content: "[guidance from " + t.node.Name + "] " + msg, Time: stamp()})
+			Content: "[guidance from " + t.node.Name + "] " + msg, Origin: "parent", Agent: t.node.Name, Time: stamp()})
+		c.emitNode(child, "parent_guidance", msg, map[string]any{"parent_agent": t.node.Name, "source": "parent"})
 		return fmt.Sprintf("[employee %s (%s) is still working — your message was queued into its chat and it will read it on its next turn. hire (id=%s) will return its report when it finishes.]",
 			child.ID, child.Name, child.ID), nil
 	}
 	if st == nodeDone || st == nodeFailed {
 		// supervision loop: employee keeps its full context
 		c.appendMessage(child, model.Message{Role: "user",
-			Content: "[guidance from " + t.node.Name + "] " + msg, Time: stamp()})
+			Content: "[guidance from " + t.node.Name + "] " + msg, Origin: "parent", Agent: t.node.Name, Time: stamp()})
+		c.emitNode(child, "parent_guidance", msg, map[string]any{"parent_agent": t.node.Name, "source": "parent"})
 		c.emitNode(child, "phase", "company: "+t.node.Name+" is reviewing "+child.Name+" — continuing its chat", nil)
 		final, err := c.resumeNode(ctx, child)
 		if err != nil {

@@ -74,6 +74,12 @@ type UI struct {
 	companyCancel context.CancelFunc
 	companyDone   func()
 	companyTask   string // pending /company request chained from fullscreen
+	// live steering + expandable tool/subagent output
+	steerMu      sync.Mutex
+	steerStop    func()
+	lastOutput   string
+	lastOutTitle string
+	classicTag   bool
 }
 
 // atFileRe carries @file references into the prompt: closed @"path" / @'path',
@@ -236,7 +242,10 @@ func (u *UI) prompt(prompt string) {
 	}
 	_ = session.HistoryAppend(u.a.Root, u.sess.ID, "message", prompt)
 	ctx, done := u.turnContext() // Ctrl+C cancels the turn, never the session
+	stopSteer := u.startClassicSteering(eng)
+	fmt.Println(u.paint(glyphs.bullet + "live steering: type a message and press Enter while the agent works (Ctrl+C stops the turn)"))
 	final, err := eng.Run(ctx, prompt)
+	u.stopClassicSteering(stopSteer)
 	done()
 	if interrupted(err) {
 		fmt.Println("\n" + glyphs.bullet + "agent turn interrupted — transcript kept; continue with /retry or a new prompt")
@@ -251,8 +260,85 @@ func (u *UI) prompt(prompt string) {
 	}
 }
 
+// startClassicSteering reads complete lines while a classic turn is running
+// and delivers them to the engine immediately. The duplicated nonblocking
+// descriptor lets the reader be stopped without disturbing the next prompt.
+func (u *UI) startClassicSteering(eng *engine.Engine) func() {
+	if !isTTY(os.Stdin) {
+		return func() {}
+	}
+	keys, stop := terminalInput(os.Stdin)
+	done := make(chan struct{})
+	var once sync.Once
+	stopFn := func() {
+		once.Do(func() {
+			close(done)
+			stop()
+		})
+	}
+	u.steerMu.Lock()
+	u.steerStop = stopFn
+	u.steerMu.Unlock()
+	go func() {
+		var buf []byte
+		for {
+			select {
+			case chunk, ok := <-keys:
+				if !ok {
+					return
+				}
+				for _, b := range chunk {
+					switch b {
+					case '\n', '\r':
+						line := strings.TrimSpace(string(buf))
+						buf = nil
+						if line == "" {
+							continue
+						}
+						if !eng.Steer(line) {
+							fmt.Print("\n" + glyphs.bullet + "steering was not accepted right now — wait for the next step\n")
+						}
+					case 127, 8:
+						if len(buf) > 0 {
+							buf = buf[:len(buf)-1]
+						}
+					default:
+						if b >= 32 {
+							buf = append(buf, b)
+						}
+					}
+				}
+			case <-done:
+				return
+			}
+		}
+	}()
+	return stopFn
+}
+
+func (u *UI) stopClassicSteering(stop func()) {
+	if stop != nil {
+		stop()
+	}
+	u.steerMu.Lock()
+	u.steerStop = nil
+	u.steerMu.Unlock()
+}
+
+// pauseClassicSteering stops reading while a permission prompt owns stdin.
+func (u *UI) pauseClassicSteering() {
+	u.steerMu.Lock()
+	stop := u.steerStop
+	u.steerStop = nil
+	u.steerMu.Unlock()
+	if stop != nil {
+		stop()
+	}
+}
+
 // ask is the interactive permission approval (FR-8.2 y/N).
 func (u *UI) ask(op, target string) bool {
+	u.pauseClassicSteering()
 	fmt.Printf("\n%s[permission]%s allow %s %s? [y/N] ", u.paint(""), "", op, target)
 	line, _ := u.reader.ReadString('\n')
 	ans := strings.ToLower(strings.TrimSpace(line))
@@ -264,17 +350,55 @@ func (u *UI) ask(op, target string) bool {
 // printed (the →/← tool lines already report each call), and the final answer
 // is not re-printed by the result event (it was already streamed).
 func (u *UI) renderClassic(ev engine.Event) {
+	src, _ := ev.Data["source"].(string)
+	agent, _ := ev.Data["agent"].(string)
+	parent, _ := ev.Data["parent_agent"].(string)
 	switch ev.Type {
 	case "token":
+		if src == "subagent" || src == "parent" {
+			fmt.Printf("\n[%s%s] ", src, agentSuffix(agent))
+		} else if u.classicTag {
+			fmt.Print("\n[agent] ")
+			u.classicTag = false
+		}
 		fmt.Print(u.sf.feed(ev.Content))
 	case "tool_start":
 		fmt.Print(u.sf.flush())
-		fmt.Printf("\n%s%s\n", glyphs.arrowR, ev.Tool)
+		u.classicTag = true
+		fmt.Printf("\n%s[tool] %s\n", glyphs.arrowR, ev.Tool)
 	case "tool_end":
-		fmt.Printf("%s%s [%s]\n", glyphs.arrowL, ev.Tool, ev.Data["status"])
+		u.classicTag = true
+		u.lastOutput = ev.Content
+		u.lastOutTitle = "tool " + ev.Tool
+		fmt.Printf("%s[tool] %s [%s] · /output to view result\n", glyphs.arrowL, ev.Tool, ev.Data["status"])
 	case "phase":
 		fmt.Print(u.sf.flush())
-		fmt.Printf("\n%s%s\n", glyphs.phase, ev.Content)
+		u.classicTag = true
+		fmt.Printf("\n%s[system] %s\n", glyphs.phase, ev.Content)
+	case "user_steer":
+		fmt.Print(u.sf.flush())
+		u.classicTag = true
+		fmt.Printf("\n%s[you · steering] %s\n", glyphs.prompt, ev.Content)
+	case "parent_guidance":
+		fmt.Print(u.sf.flush())
+		u.classicTag = true
+		fmt.Printf("\n[parent%s] %s\n", agentSuffix(parent), ev.Content)
+	case "steer_start":
+		fmt.Print(u.sf.flush())
+		u.classicTag = true
+		fmt.Printf("\n[agent · steering] ")
+	case "steer_token":
+		fmt.Print(ev.Content)
+	case "steer_result":
+		fmt.Println()
+		u.classicTag = true
+	case "steer_error":
+		fmt.Printf("\n[steering error] %s\n", ev.Content)
+		u.classicTag = true
+	case "subagent":
+		fmt.Print(u.sf.flush())
+		u.classicTag = true
+		fmt.Printf("\n[subagent%s] %s\n", agentSuffix(agent), ev.Content)
 	case "status":
 		// transport status stays quiet in the REPL; visible in --stream-json
 	case "step":
@@ -283,6 +407,13 @@ func (u *UI) renderClassic(ev engine.Event) {
 		fmt.Println()
 	case "info":
 	}
+}
+
+func agentSuffix(agent string) string {
+	if agent == "" {
+		return ""
+	}
+	return " · " + agent
 }
 
 // slash handles the classic command set (FR-14.2).
@@ -301,6 +432,12 @@ func (u *UI) slash(rest string) int {
 		return actionQuit
 	case "clear":
 		fmt.Print("\x1b[2J\x1b[H")
+	case "output", "details":
+		if u.lastOutput == "" {
+			fmt.Println("no tool or subagent output captured yet")
+		} else {
+			fmt.Printf("── %s output ──\n%s\n── end output ──\n", u.lastOutTitle, u.lastOutput)
+		}
 	case "agent":
 		if args == "" {
 			for _, a := range u.a.Agents.List() {

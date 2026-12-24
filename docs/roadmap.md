@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current release: **v1.8.7** (published). Terminal updates add a dedicated fullscreen composer, adaptive selected menus and company split/focus rendering, plus stoppable stdin readers for surface transitions. The canonical lowercase n logo is shared by the offline web workspace and documentation. The shared web/GUI workspace adds session search, confirmed delete/compact actions, assistant copy, transcript JSON export and safe inline/fenced code display. Company history is available through read-only API endpoints for stored runs, graph nodes and messages; execution and approvals remain terminal-only. See [changelog](changelog.md) and [verification scope](qa-1.8.7.md).
+Current release: **v1.8.8** (published). Mid-run steering lets you message a working agent, subagent or company employee immediately without waiting for the current tool call; the message is queued beside the tool result and notes the still-running operation. Completed company runs remain writable in the web workspace and TUI. All UIs distinguish user, agent, subagent, tool, parent and system messages, and a shortcut (`Ctrl+E` in TUI, `Ctrl+O` in the web workspace) opens or closes the latest tool/subagent output. See [changelog](changelog.md) and [verification scope](qa-1.8.8.md).
 
 ## Shipped since v1.6
 

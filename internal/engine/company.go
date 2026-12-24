@@ -65,11 +65,12 @@ type CompanyNode struct {
 	EndedAt     string          `json:"ended_at,omitempty"`
 	Messages    []model.Message `json:"messages,omitempty"`
 
-	mu    sync.Mutex    `json:"-"`
-	eng   *Engine       `json:"-"`
-	done  chan struct{} `json:"-"`
-	inbox chan string   `json:"-"`
-	once  sync.Once     `json:"-"`
+	mu     sync.Mutex    `json:"-"`
+	turnMu sync.Mutex    `json:"-"`
+	eng    *Engine       `json:"-"`
+	done   chan struct{} `json:"-"`
+	inbox  chan string   `json:"-"`
+	once   sync.Once     `json:"-"`
 }
 
 // running reports whether the node occupies a work slot right now (working),
@@ -126,9 +127,15 @@ type Company struct {
 
 // ChatLine is one rendered row of a node's chat view.
 type ChatLine struct {
-	Kind string // brief | reply | tool | note
-	Text string
+	Kind   string `json:"kind"` // brief | reply | tool | note | user | steer | parent
+	Text   string `json:"text"`
+	Detail string `json:"detail,omitempty"` // full tool/subagent output for expandable rows
+	Author string `json:"author,omitempty"`
+	Source string `json:"source,omitempty"` // user|assistant|subagent|tool|parent|system
 }
+
+// ChatLine clone helper keeps Detail intact in snapshots
+func cloneChatLine(l ChatLine) ChatLine { return l }
 
 // NewCompany wires a company run on top of an existing engine's options.
 func NewCompany(base Options, opts CompanyOpts) *Company {
@@ -197,7 +204,7 @@ func (c *Company) Chats() map[string][]ChatLine {
 // readable instead of one row per token.
 func (c *Company) appendChat(n *CompanyNode, line ChatLine) {
 	rows := c.chats[n.ID]
-	if line.Kind == "reply" && len(rows) > 0 && rows[len(rows)-1].Kind == "reply" {
+	if (line.Kind == "reply" || line.Kind == "steer") && len(rows) > 0 && rows[len(rows)-1].Kind == line.Kind && rows[len(rows)-1].Source == line.Source && rows[len(rows)-1].Author == line.Author {
 		rows[len(rows)-1].Text += line.Text
 		c.chats[n.ID] = rows
 		return
