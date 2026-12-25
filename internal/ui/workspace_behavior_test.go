@@ -102,12 +102,34 @@ assert.equal(el('conversation-config').hidden,true); assert.match(el('company-he
 assert.equal(el('company-final').textContent,runData.final);
 assert.equal(el('company-nodes').children.length,2);
 assert.equal(el('company-nodes').children[1].children[0].getAttribute('aria-level'),'2');
+assert.equal(el('company-nodes').children[0].children[0].dataset.status,'done');
+assert.equal(el('company-nodes').children[1].children[0].dataset.status,'failed');
+assert.equal(el('company-graph-meta').textContent,'2 nodes · 1 done · 1 failed');
+assert.equal(el('company-legend').children.length,2);
+assert.equal(el('company-graph-stage').style.width,'582px');
+assert.equal(el('company-graph-stage').style.height,'142px');
+assert.equal(el('company-nodes').children[1].children[0].dataset.x,'324');
+assert.equal(el('company-nodes').children[1].children[0].dataset.y,'54');
 assert.equal(el('company-messages').children[0].children[1].textContent,'Hello <img>');
 selectCompanyNode('child'); assert.equal(el('company-node-title').textContent,'Worker · failed');
+assert.equal(el('company-nodes').children[1].children[0].getAttribute('aria-selected'),'true');
+assert.equal(el('company-nodes').children[0].children[0].getAttribute('aria-selected'),'false');
 assert.equal(el('company-messages').children[0].children[1].textContent,'Tool result');
 requests=[]; el('prompt').value='Not a company command'; await run(); await mutateSession('delete'); assert.equal(requests.length,0);
 showConversations(); assert.equal(historyMode,false); assert.equal(el('transcript').hidden,false); assert.equal(el('conversation-title').textContent,'Saved conversation');
 await openCompanyRun('run-1'); newConversation(); assert.equal(historyMode,false); assert.equal(currentSession,'');
+`)
+}
+
+func TestWorkspaceCompanyGraphLayoutCentersParents(t *testing.T) {
+	workspaceJS(t, `
+const saved={root:'root',order:['root','a','b','c'],nodes:{root:{id:'root'},a:{id:'a',parent:'root'},b:{id:'b',parent:'root'},c:{id:'c',parent:'root'}}};
+const ordered=companyOrder(saved), layout=companyGraphLayout(saved,ordered);
+assert.equal(layout.pos.get('root').row,1);
+assert.equal(layout.pos.get('a').row,0);
+assert.equal(layout.pos.get('c').row,2);
+assert.equal(layout.stageW,582);
+assert.equal(layout.stageH,298);
 `)
 }
 

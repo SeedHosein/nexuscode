@@ -31,6 +31,46 @@ const WebIndex = `<!doctype html>
 .message{border-left:3px solid transparent;padding-left:14px;border-radius:2px}.message.user{border-left-color:#7fb2ff}.message.steer-user{border-left-color:#f0b45e;background:color-mix(in srgb,#f0b45e 6%,transparent)}.message.parent{border-left-color:#d5a8ff}.message.subagent{border-left-color:#68d8c4}.message.steer{border-left-color:#f0b45e;background:color-mix(in srgb,#f0b45e 4%,transparent)}.message.system{border-left-color:var(--line);color:var(--dim)}.message.system h3{color:var(--dim)}.message.steer-failed{border-left-color:var(--danger)}.message h3{display:flex;align-items:center;gap:0;flex-wrap:wrap}
 .tool-event.source-subagent{border-left:3px solid #68d8c4}.tool-event.source-parent{border-left:3px solid #d5a8ff}.tool-event.source-tool{border-left:3px solid #b9a7ff}.tool-event.source-system{border-left:3px solid var(--line)}.tool-event summary .source-badge{margin-right:6px}
 .company-composer{margin-top:16px;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:12px}.company-composer label{font-size:10px;letter-spacing:.09em;text-transform:uppercase}.company-composer textarea{min-height:82px;margin-top:4px;line-height:1.6}.company-composer .actions{margin-top:8px}.company-composer select{margin-bottom:8px}.company-meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.company-meta .note{margin:6px 0 12px}
+.company-graph-shell{margin:18px 0 22px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(180deg,color-mix(in srgb,var(--panel) 78%,transparent),var(--side));box-shadow:0 18px 50px #0002;overflow:hidden}
+.company-graph-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--panel) 72%,transparent)}
+.company-graph-head h3{margin:0;color:var(--fg);font-size:11px;letter-spacing:.14em}
+.company-graph-meta{font:10px/1.5 monospace;color:var(--dim);margin-top:4px}
+.company-legend{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.legend-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border:1px solid var(--line);border-radius:999px;font:10px/1.4 monospace;color:var(--dim);background:var(--bg)}
+.legend-dot{width:7px;height:7px;border-radius:50%;background:var(--node-color,var(--dim));box-shadow:0 0 8px color-mix(in srgb,var(--node-color,var(--dim)) 55%,transparent)}
+.company-graph-scroll{position:relative;overflow:auto;max-height:min(70vh,700px);background:radial-gradient(circle at 1px 1px,color-mix(in srgb,var(--line) 72%,transparent) 1px,transparent 1.4px) 0 0/22px 22px,linear-gradient(135deg,color-mix(in srgb,var(--side) 72%,transparent),transparent 55%);scrollbar-gutter:stable}
+.company-graph-scroll:focus-visible{outline-offset:-3px}
+.company-graph-stage{position:relative;margin:0 auto}
+#company-graph-edges{position:absolute;inset:0;overflow:visible;pointer-events:none}
+.graph-edge{fill:none;stroke:color-mix(in srgb,var(--line) 56%,var(--accent) 44%);stroke-width:1.6;vector-effect:non-scaling-stroke;stroke-linecap:round;opacity:.88;transition:stroke .15s,opacity .15s,stroke-width .15s}
+.graph-edge.active{stroke:var(--accent);stroke-width:2.3;opacity:1;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--accent) 45%,transparent))}
+.graph-port{fill:var(--panel);stroke:color-mix(in srgb,var(--accent) 46%,var(--line));stroke-width:1.3;transition:fill .15s,stroke .15s}
+.graph-port.active{fill:var(--accent);stroke:var(--accent)}
+.graph-levels{position:absolute;inset:0;pointer-events:none}
+.graph-level-label{position:absolute;top:7px;font:9px/1 monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);white-space:nowrap}
+.graph-level-label:before{content:"";display:inline-block;width:14px;height:1px;background:var(--line);vertical-align:middle;margin-right:7px}
+#company-nodes{list-style:none;margin:0;padding:0;position:absolute;inset:0}
+.company-graph-node{position:absolute;margin:0}
+.company-graph-node>button{position:absolute;inset:0;display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:3px;width:auto;height:auto;min-height:0;padding:8px 11px 8px 14px;text-align:left;border:1px solid var(--line);border-left:0;border-radius:11px;background:linear-gradient(180deg,color-mix(in srgb,var(--panel) 94%,white 4%),var(--panel));box-shadow:0 6px 18px #0002;overflow:hidden;transition:border-color .15s,box-shadow .15s,transform .15s,background .15s}
+.company-graph-node>button:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--node-color,var(--dim));box-shadow:0 0 14px color-mix(in srgb,var(--node-color,var(--dim)) 45%,transparent)}
+.company-graph-node>button:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));transform:translateY(-1px);box-shadow:0 10px 24px #0004}
+.company-graph-node>button[aria-selected="true"]{border-color:var(--accent);box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 70%,transparent),0 12px 28px #0005}
+.company-graph-node>button[aria-selected="true"] .node-name{color:var(--accent)}
+.company-graph-node>button[data-root="true"]{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 11%,var(--panel)),var(--panel) 65%);border-color:color-mix(in srgb,var(--accent) 38%,var(--line))}
+.company-graph-node>button[data-status="done"]{--node-color:var(--accent)}
+.company-graph-node>button[data-status="working"]{--node-color:#7fb2ff}
+.company-graph-node>button[data-status="waiting"]{--node-color:#f0b45e}
+.company-graph-node>button[data-status="failed"]{--node-color:var(--danger)}
+.company-graph-node>button[data-status="stopped"],.company-graph-node>button[data-status="pending"]{--node-color:var(--dim)}
+.node-top{display:flex;align-items:center;gap:6px;min-width:0}
+.node-icon{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;flex:0 0 16px;border-radius:50%;background:color-mix(in srgb,var(--node-color) 16%,transparent);color:var(--node-color);font-size:10px;font-weight:700}
+.node-name{font-size:12px;font-weight:650;letter-spacing:-.1px;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.node-status{font:9px/1.4 monospace;letter-spacing:.04em;color:var(--node-color);text-transform:uppercase}
+.node-sub{font:10px/1.35 monospace;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.node-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;font:9px/1.3 monospace;color:var(--dim)}
+.node-role{color:color-mix(in srgb,var(--fg) 62%,var(--dim));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.node-tokens{white-space:nowrap;color:var(--node-color)}
+.graph-empty{margin:0;padding:24px 18px;color:var(--dim);font-size:12px}
 #output-view{position:fixed;inset:65px 0 0;z-index:9;background:var(--bg);padding:var(--space) max(var(--space),calc((100% - 900px)/2));overflow:auto}.output-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}.output-header h2{font-size:13px;letter-spacing:.04em}.output-view pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;margin-top:10px;max-height:none}#output-view .source-badge{margin-right:4px}
 @media(max-width:700px){#output-view{inset:65px 0 0;padding:14px}.company-composer{padding:10px}}</style>
 </head>
@@ -55,7 +95,7 @@ const WebIndex = `<!doctype html>
 <main class="main" aria-labelledby="conversation-title">
  <header class="toolbar"><button class="icon-button" id="sidebar-toggle" type="button" aria-label="Toggle project sidebar" aria-controls="sidebar" aria-expanded="true" title="Toggle sidebar (Ctrl/⌘ B)">☰</button><div class="toolbar-heading"><h2 id="conversation-title">New conversation</h2><small id="session-label">No session selected</small></div><button id="export-conversation" type="button">Export JSON</button><button id="output-toggle" type="button" aria-controls="output-view" aria-expanded="false" title="Toggle expanded tool/subagent output (Ctrl/⌘ O)">Output</button><button id="inspector-toggle" type="button" aria-controls="inspector" aria-expanded="true" title="Toggle inspector (Ctrl/⌘ I)">Inspect</button></header>
  <div id="transcript" class="transcript" role="log" aria-label="Conversation transcript" tabindex="0"><div id="welcome" class="welcome"><p class="eyebrow">Workspace / conversation</p><h2 id="run-title">A clear path from intent to code.</h2><p>Describe the change, ask about your code, or pick up a saved conversation. Your agent's responses and tool activity appear here.</p><p class="note">Runs use the current project. Review permissions in the inspector before sending.</p></div><div id="runout" aria-label="Run diagnostics"></div></div>
- <section id="company-view" class="transcript" aria-label="Company workspace" hidden><p class="eyebrow" id="company-eyebrow">Company workspace · Continuable</p><p class="note" id="company-note">Saved runs reopen as live companies: every node chat can be continued and approvals are answered here.</p><button id="back-conversations" type="button">Back to conversations</button><h2 id="company-heading" tabindex="-1">Select a company run</h2><p id="company-state" role="status" aria-live="polite">Choose a run from Company history.</p><ul id="company-nodes" role="tree" aria-label="Agent tree"></ul><section aria-labelledby="company-node-title"><h2 id="company-node-title">Node details</h2><pre id="company-node-info"></pre><div id="company-messages"></div></section><div id="company-composer" class="company-composer" hidden><form id="company-form"><label for="company-prompt">Continue a company chat</label><select id="company-node" aria-label="Company node destination"><option value="all">All active nodes</option></select><textarea id="company-prompt" placeholder="Send steering or a follow-up to the selected node, or broadcast to active nodes…" aria-describedby="company-state" required></textarea><div class="actions"><span class="hint">Live steering / continuation · Enter send · Shift Enter newline · approvals open here when an agent asks</span><button id="company-send" type="submit">Steer ↑</button></div></form></div><h2>Final report</h2><pre id="company-final"></pre></section>
+ <section id="company-view" class="transcript" aria-label="Company workspace" hidden><p class="eyebrow" id="company-eyebrow">Company workspace · Continuable</p><p class="note" id="company-note">Saved runs reopen as live companies: every node chat can be continued and approvals are answered here.</p><button id="back-conversations" type="button">Back to conversations</button><h2 id="company-heading" tabindex="-1">Select a company run</h2><p id="company-state" role="status" aria-live="polite">Choose a run from Company history.</p><section class="company-graph-shell" aria-labelledby="company-graph-title"><div class="company-graph-head"><div><h3 id="company-graph-title">Company graph</h3><p class="company-graph-meta" id="company-graph-meta">No nodes yet</p></div><div class="company-legend" id="company-legend" aria-label="Node status legend"></div></div><div class="company-graph-scroll" id="company-graph-scroll" tabindex="0" aria-label="Company hierarchy graph, scrollable"><div class="company-graph-stage" id="company-graph-stage"><svg id="company-graph-edges" aria-hidden="true"></svg><div class="graph-levels" id="company-graph-levels" aria-hidden="true"></div><ul id="company-nodes" role="tree" aria-label="Agent tree"></ul></div></div><p class="graph-empty" id="company-graph-empty" hidden>No company nodes yet.</p></section><section aria-labelledby="company-node-title"><h2 id="company-node-title">Node details</h2><pre id="company-node-info"></pre><div id="company-messages"></div></section><div id="company-composer" class="company-composer" hidden><form id="company-form"><label for="company-prompt">Continue a company chat</label><select id="company-node" aria-label="Company node destination"><option value="all">All active nodes</option></select><textarea id="company-prompt" placeholder="Send steering or a follow-up to the selected node, or broadcast to active nodes…" aria-describedby="company-state" required></textarea><div class="actions"><span class="hint">Live steering / continuation · Enter send · Shift Enter newline · approvals open here when an agent asks</span><button id="company-send" type="submit">Steer ↑</button></div></form></div><h2>Final report</h2><pre id="company-final"></pre></section>
  <section id="output-view" class="output-view" role="region" aria-labelledby="output-title" hidden><div class="output-header"><h2 id="output-title">Expanded output</h2><button id="close-output" type="button">Close output</button></div><p id="output-meta" class="note"></p><pre id="output-content" tabindex="0"></pre></section>
  <div class="composer-wrap" id="conversation-composer"><form id="run-form" class="composer"><label for="prompt">Message your agent</label><textarea id="prompt" placeholder="Ask a question or describe a change…" aria-describedby="run-status" required></textarea><div class="actions"><span class="hint"><kbd>Enter</kbd> send · <kbd>Shift Enter</kbd> newline</span><button id="cancel" type="button" disabled>Stop</button><button id="submit" type="submit">Send ↑</button></div></form><div class="status-line"><p id="run-status" role="status" aria-live="polite">Ready when you are.</p></div></div>
 </main>
@@ -484,9 +524,25 @@ function companyEntryRow(entry) {
   const item = messageRow(role, text, options);
   return item.row;
 }
+const COMPANY_STATUS={pending:{icon:'◌',color:'var(--dim)'},working:{icon:'▶',color:'#7fb2ff'},waiting:{icon:'⏳',color:'#f0b45e'},done:{icon:'✓',color:'var(--accent)'},failed:{icon:'✗',color:'var(--danger)'},stopped:{icon:'⏹',color:'var(--dim)'}};
+function companyStatus(node){const s=String(node?.status||'pending').toLowerCase();return COMPANY_STATUS[s]?s:'pending'}
+function companyLevelName(level){if(level<=1)return 'Director';if(level===2)return 'Team';if(level===3)return 'Sub-team';return 'Pod '+level}
+function companyGraphLayout(saved,ordered){
+ const nodes=saved.nodes||{},g={cardW:236,cardH:66,colGap:66,rowGap:12,pad:22,top:32};
+ const kids=new Map(ordered.map(({id})=>[id,[]]));
+ ordered.forEach(({id})=>{const parent=nodes[id]?.parent;if(parent&&kids.has(parent))kids.get(parent).push(id)});
+ const depths=new Map(ordered.map(({id,level})=>[id,Math.max(0,(level||1)-1)]));
+ const pos=new Map();let nextRow=0;
+ const place=(id,seen)=>{if(pos.has(id))return pos.get(id);const children=kids.get(id)||[];let row;if(!children.length){row=nextRow++}else{const placed=children.map(child=>place(child,seen));row=(placed[0].row+placed[placed.length-1].row)/2}const point={row,col:depths.get(id)||0};pos.set(id,point);return point};
+ for(const {id} of ordered){const parent=nodes[id]?.parent;if(!parent||!nodes[parent])place(id,new Set())}
+ for(const {id} of ordered)if(!pos.has(id))place(id,new Set());
+ let maxRow=0,maxCol=0;pos.forEach(point=>{maxRow=Math.max(maxRow,point.row);maxCol=Math.max(maxCol,point.col)});
+ return {pos,...g,maxRow,maxCol,stageW:g.pad*2+(maxCol+1)*g.cardW+maxCol*g.colGap,stageH:g.top+g.pad*2+(maxRow+1)*g.cardH+maxRow*g.rowGap};
+}
 function selectCompanyNode(id) {
   const node = companySnapshot?.nodes[id];
   if (!node) return;
+  const previous = companySelected;
   companySelected = id;
   el('company-node-title').textContent = (node.name || node.id) + ' · ' + node.status;
   el('company-node-info').textContent = 'Agent: ' + (node.agent || '') + '\nProvider: ' + (node.provider || '') + '\nModel: ' + (node.model || '') + '\nInstruction: ' + (node.instruction || '') + '\nSummary: ' + (node.summary || '') + '\nTokens: ' + (node.tokens || 0) + '\nStarted: ' + (node.started_at || '') + '\nEnded: ' + (node.ended_at || '');
@@ -504,9 +560,19 @@ function selectCompanyNode(id) {
   if (!entries.length) el('company-messages').textContent = liveCompany ? 'No messages for this node yet.' : 'No saved messages for this node.';
   const destination = el('company-node');
   if (liveCompany) destination.value = id;
-  for (const button of el('company-nodes').querySelectorAll('button')) {
+  for (const item of el('company-nodes').children) {
+    const button = item.children[0];
+    if (!button) continue;
     const selected = button.dataset.node === id;
     button.setAttribute('aria-selected', String(selected)); button.tabIndex = selected ? 0 : -1;
+    if (selected && previous !== id && button.scrollIntoView) button.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+  const chain = new Set();
+  for (let cur = id; cur && !chain.has(cur); cur = companySnapshot?.nodes?.[cur]?.parent) chain.add(cur);
+  const edgeLayer = el('company-graph-edges');
+  for (const edge of edgeLayer?.children || []) {
+    const active = chain.has(edge.dataset?.to) && chain.has(edge.dataset?.from);
+    edge.classList.toggle('active', !!active);
   }
 }
 function companyOrder(saved) {
@@ -521,8 +587,27 @@ function companyOrder(saved) {
   for (const id of ids) visit(id, 1);
   return ordered;
 }
+function renderCompanyGraphMeta(ordered, nodes) {
+  const counts = {};
+  ordered.forEach(({id}) => { const status = companyStatus(nodes[id]); counts[status] = (counts[status] || 0) + 1; });
+  const parts = [ordered.length + ' nodes'];
+  for (const status of ['working','waiting','done','failed','stopped','pending']) if (counts[status]) parts.push(counts[status] + ' ' + status);
+  el('company-graph-meta').textContent = parts.join(' · ');
+  const legend = el('company-legend');
+  if (legend) {
+    legend.replaceChildren();
+    for (const status of ['working','waiting','done','failed','stopped','pending']) {
+      if (!counts[status]) continue;
+      const chip = document.createElement('span'); chip.className = 'legend-chip';
+      chip.style.setProperty('--node-color', COMPANY_STATUS[status].color);
+      const dot = document.createElement('span'); dot.className = 'legend-dot';
+      const label = document.createElement('span'); label.textContent = status;
+      chip.append(dot, label); legend.appendChild(chip);
+    }
+  }
+}
 function renderCompanyTree(saved) {
-  const nodes = saved.nodes, ordered = companyOrder(saved);
+  const nodes = saved?.nodes || {}, ordered = companyOrder(saved);
   const destination = el('company-node');
   if (liveCompany) {
     destination.replaceChildren();
@@ -535,21 +620,91 @@ function renderCompanyTree(saved) {
       destination.appendChild(option);
     }
   }
-  el('company-nodes').replaceChildren();
+  const list = el('company-nodes');
+  list.replaceChildren();
+  const edges = el('company-graph-edges'), stage = el('company-graph-stage'), levels = el('company-graph-levels');
+  if (edges && edges.replaceChildren) edges.replaceChildren();
+  if (levels) levels.replaceChildren();
+  const empty = el('company-graph-empty');
+  if (empty) empty.hidden = ordered.length > 0;
+  if (!ordered.length) {
+    el('company-graph-meta').textContent = 'No nodes yet';
+    el('company-legend').replaceChildren();
+    if (stage) { stage.style.width = '0'; stage.style.height = '0'; }
+    el('company-node-info').textContent = 'No nodes yet.';
+    return;
+  }
+  const layout = companyGraphLayout(saved, ordered);
+  if (stage) { stage.style.width = layout.stageW + 'px'; stage.style.height = layout.stageH + 'px'; }
+  if (edges) {
+    edges.setAttribute('viewBox', '0 0 ' + layout.stageW + ' ' + layout.stageH);
+    edges.setAttribute('width', String(layout.stageW)); edges.setAttribute('height', String(layout.stageH));
+    if (document.createElementNS) {
+      for (const {id} of ordered) {
+        const parent = nodes[id]?.parent;
+        if (!parent || !layout.pos.has(parent)) continue;
+        const p = layout.pos.get(parent), c = layout.pos.get(id);
+        const x1 = layout.pad + p.col * (layout.cardW + layout.colGap) + layout.cardW;
+        const y1 = layout.top + layout.pad + p.row * (layout.cardH + layout.rowGap) + layout.cardH / 2;
+        const x2 = layout.pad + c.col * (layout.cardW + layout.colGap);
+        const y2 = layout.top + layout.pad + c.row * (layout.cardH + layout.rowGap) + layout.cardH / 2;
+        const dx = Math.max(28, (x2 - x1) * 0.5);
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('class', 'graph-edge');
+        path.setAttribute('d', 'M ' + x1 + ' ' + y1 + ' C ' + (x1 + dx) + ' ' + y1 + ', ' + (x2 - dx) + ' ' + y2 + ', ' + x2 + ' ' + y2);
+        path.dataset.from = parent; path.dataset.to = id;
+        edges.appendChild(path);
+        const port = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        port.setAttribute('class', 'graph-port'); port.setAttribute('cx', x2); port.setAttribute('cy', y2); port.setAttribute('r', '3');
+        port.dataset.from = parent; port.dataset.to = id;
+        edges.appendChild(port);
+      }
+    }
+  }
+  if (levels) {
+    for (let col = 0; col <= layout.maxCol; col++) {
+      const label = document.createElement('div'); label.className = 'graph-level-label';
+      label.textContent = companyLevelName(col + 1);
+      label.style.left = (layout.pad + col * (layout.cardW + layout.colGap)) + 'px';
+      levels.appendChild(label);
+    }
+  }
+  renderCompanyGraphMeta(ordered, nodes);
   for (const {id,level} of ordered) {
-    const node = nodes[id], item = document.createElement('li'), button = document.createElement('button');
-    item.setAttribute('role','none'); button.type = 'button'; button.dataset.node = id;
+    const node = nodes[id], status = companyStatus(node), meta = COMPANY_STATUS[status];
+    const item = document.createElement('li'), button = document.createElement('button');
+    item.setAttribute('role','none'); item.className = 'company-graph-node';
+    const point = layout.pos.get(id) || {row:0,col:0};
+    const x = layout.pad + point.col * (layout.cardW + layout.colGap);
+    const y = layout.top + layout.pad + point.row * (layout.cardH + layout.rowGap);
+    item.style.left = x + 'px'; item.style.top = y + 'px';
+    item.style.width = layout.cardW + 'px'; item.style.height = layout.cardH + 'px';
+    button.type = 'button'; button.dataset.node = id; button.dataset.status = status;
+    button.dataset.root = String(!node.parent || !nodes[node.parent]);
+    button.dataset.x = String(x); button.dataset.y = String(y);
     button.setAttribute('role','treeitem'); button.setAttribute('aria-level', String(level));
-    button.textContent = (node.name || id) + ' · ' + node.status;
-    button.style.paddingLeft = Math.min(level - 1, 12) * 12 + 10 + 'px';
+    const top = document.createElement('span'); top.className = 'node-top';
+    const icon = document.createElement('span'); icon.className = 'node-icon'; icon.textContent = meta.icon;
+    const name = document.createElement('span'); name.className = 'node-name'; name.textContent = node.name || id;
+    const state = document.createElement('span'); state.className = 'node-status'; state.textContent = status;
+    top.append(icon, name, state);
+    const sub = document.createElement('span'); sub.className = 'node-sub';
+    const provider = (node.provider || '') + (node.model ? '/' + node.model : '');
+    sub.textContent = [node.agent, provider].filter(Boolean).join(' · ');
+    const foot = document.createElement('span'); foot.className = 'node-foot';
+    const role = document.createElement('span'); role.className = 'node-role'; role.textContent = node.role || node.id || '';
+    const tokens = document.createElement('span'); tokens.className = 'node-tokens'; tokens.textContent = (node.tokens || 0).toLocaleString() + ' tok';
+    foot.append(role, tokens);
+    button.append(top, sub, foot);
+    button.title = (node.name || id) + ' · ' + status + (node.summary ? ' · ' + node.summary : '');
     button.addEventListener('click', () => selectCompanyNode(id));
     button.addEventListener('keydown', event => {
       const index = ordered.findIndex(n => n.id === id);
       const next = event.key === 'ArrowDown' ? Math.min(index + 1, ordered.length - 1) : event.key === 'ArrowUp' ? Math.max(index - 1, 0) : event.key === 'Home' ? 0 : event.key === 'End' ? ordered.length - 1 : -1;
       if (next < 0) return;
-      event.preventDefault(); selectCompanyNode(ordered[next].id); el('company-nodes').children[next].children[0].focus();
+      event.preventDefault(); selectCompanyNode(ordered[next].id); list.children[next].children[0].focus();
     });
-    item.appendChild(button); el('company-nodes').appendChild(item);
+    item.appendChild(button); list.appendChild(item);
   }
   const selected = companySelected && nodes[companySelected] ? companySelected : (ordered[0]?.id || '');
   if (selected) selectCompanyNode(selected);
@@ -565,7 +720,10 @@ async function openCompanyRun(id) {
   el('company-note').textContent = 'Reopening this company so every node chat can be continued. Read-only snapshots are no longer used.';
   el('company-heading').textContent = 'Loading saved run…';
   el('company-state').textContent = 'Reopening company as live…';
-  for (const name of ['company-nodes','company-node-info','company-messages','company-final']) el(name).replaceChildren();
+  for (const name of ['company-nodes','company-node-info','company-messages','company-final','company-graph-edges','company-graph-levels','company-legend']) el(name).replaceChildren();
+  el('company-graph-meta').textContent = 'Loading graph…';
+  el('company-graph-empty').hidden = true;
+  el('company-graph-stage').style.width = '0'; el('company-graph-stage').style.height = '0';
   el('company-node-title').textContent = 'Node details';
   try {
     const snap = await j('/api/company/live/' + encodeURIComponent(id));
@@ -607,6 +765,7 @@ function renderLiveCompany() {
   const snap = live.snapshot;
   const destination = el('company-node').value || 'all';
   companySnapshot = snap;
+  el('session-label').textContent = 'Company / ' + (snap.id || live.ref || 'live');
   el('company-heading').textContent = snap.task || 'Live company';
   const state = snap.running ? 'running' : 'ready for follow-up';
   el('company-state').textContent = (snap.id || live.ref) + ' · live · ' + state + ' · ' + snap.node_count + ' nodes' + (snap.active_nodes?.length ? ' · active: ' + snap.active_nodes.length : '');

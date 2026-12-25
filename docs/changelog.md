@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.8.10 (2026-12-25 — rebuilt Company graph for web and GUI)
+
+- Rebuild the Company graph in the shared web/GUI workspace as a real node-and-edge tree, taking the TUI Company view as the design reference: Director, Team, Sub-team and Pod columns, an SVG connector layer with child port dots, node cards carrying status icon, role, tokens and model, a distinct root card, and a header with node/status counts.
+- Make the graph usable as well as readable: selecting a card highlights its path to the director with glowing edges and opens that node's chat, node cards stay keyboard navigable (arrow keys, Home/End), the stage is centred when it fits and scrolls horizontally/vertically when it does not, and the session header shows the company run id instead of "No session selected".
+- Verify the layout with deterministic layout tests (2-node and 4-node trees), script-level behavior assertions for status/meta/legend/stage geometry/selection, a real Chromium fixture render with 8 nodes checked for visible graph elements, and screenshots in the web and desktop GUI surfaces. Company execution and API semantics are unchanged.
+- Synchronize application and documentation versions to v1.8.10. See [verification scope](qa-1.8.10.md).
+
 ## v1.8.9 (2026-12-24 — continuable companies, browser approvals and OmniRoute)
 
 - Reopen saved or interrupted Company runs as live, continuable companies. Any root or employee can receive follow-up work, saved transcripts hydrate their chats, stale unanswered permission asks become denied, and the graph keeps its max-depth and max-agents caps. `/company open [id]`, the TUI and the web workspace share this resume path instead of a read-only history viewer.

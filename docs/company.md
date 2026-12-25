@@ -206,6 +206,13 @@ tool/subagent output with **Ctrl+O**. Saved company runs reopen as live,
 continuable runs when followed from the workspace. Interactive permission asks
 appear in a browser modal (Allow once, Always for this run, Deny) for ordinary
 runs and Company employees; the modal posts to the guarded approval endpoint.
+The Company view draws the run as a node-and-edge tree: director, team and
+sub-team levels are laid out in depth columns with SVG connectors and child
+ports, each card shows its status icon, role, tokens and model, and the header
+counts nodes and statuses with a colour legend. Selecting a card highlights the
+path to the director and opens that node's chat; arrow keys, Home and End move
+between nodes. The stage is centred when it fits and scrolls inside its frame
+when it does not, and the session header shows the company run id.
 
 ## Persistence, history and interruption
 

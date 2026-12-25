@@ -1,6 +1,6 @@
 # Requirement reference coverage
 
-Covered release: **v1.8.9** (published). See [current verification scope](qa-1.8.9.md) for company continuation, browser approvals, TUI viewer, OmniRoute/DSML and platform limits; requirement-introduction versions remain historical.
+Covered release: **v1.8.10** (published). See [current verification scope](qa-1.8.10.md) for the web/GUI Company graph, company continuation, browser approvals, TUI viewer, OmniRoute/DSML and platform limits; requirement-introduction versions remain historical.
 
 Status legend: **implemented** (this tree, with tests where testable) · **partial** (core path works, remainder planned) · **planned** (specified, not in this build).
 

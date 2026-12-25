@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current release: **v1.8.9** (published). Saved or interrupted company runs reopen as live, continuable companies where any root or employee can receive follow-up work. The web workspace shows browser permission approvals for ordinary and Company runs, the TUI has a selectable per-pane output viewer with narrow-terminal guards, and OpenAI-compatible DSML tool markup is parsed and stripped from saved chats. See [changelog](changelog.md) and [verification scope](qa-1.8.9.md).
+Current release: **v1.8.10** (published). The shared web/GUI Company view is a real node-and-edge graph with depth columns, SVG connectors, selection path highlighting, a status legend and keyboard navigation, while the TUI Company graph remains its design reference. See [changelog](changelog.md) and [verification scope](qa-1.8.10.md).
 
 ## Shipped since v1.6
 
