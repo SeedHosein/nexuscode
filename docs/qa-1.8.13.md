@@ -1,6 +1,6 @@
 # v1.8.13 verification scope
 
-Date: 2026-12-25. This is a source/documentation update; release publication and platform downloads have not been promoted. Homepage downloads remain pinned to published v1.8.12.
+Date: 2026-12-25. Release CI passed. All 11 published binaries matched SHA256SUMS; Linux amd64 reported 1.8.13.
 
 ## Changes in scope
 
