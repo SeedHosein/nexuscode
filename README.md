@@ -2,7 +2,7 @@
 
 **nexuscode** is a portable, single-binary, plugin-extensible AI coding agent that runs in the terminal and behind headless protocol surfaces. One static Go binary embeds the engine, tools, registries and TUI; all model inference, MCP servers, LSP servers, plugin tools and browsers are external processes or endpoints the binary orchestrates. The core is dependency-free and plugin-agnostic: any optional capability lives inside a plugin and disappears when the plugin is removed.
 
-Current source: **v1.8.11** — scrollable completions, contextual sidebar hints and `/config sources`. See [changes](docs/changelog.md) and [verification](docs/qa-1.8.11.md).
+Current source: **v1.8.12** — scrollable completions, contextual sidebar hints and `/config sources`. See [changes](docs/changelog.md) and [verification](docs/qa-1.8.12.md).
 
 [Documentation](https://seedhosein.github.io/nexuscode/) · [Command reference](https://seedhosein.github.io/nexuscode/docs/cli/commands.html) · [Releases and downloads](https://github.com/SeedHosein/nexuscode/releases) · [MIT license](LICENSE)
 

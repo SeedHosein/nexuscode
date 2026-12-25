@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.8.12 (2026-12-25)
+
+- Publish the terminal and config fixes below with the corrected documentation version check. The v1.8.11 tag did not produce binaries.
+
 ## v1.8.11 (2026-12-25)
 
 - Scroll through all command and argument matches with ↑/↓. Tab accepts the selection. Classic shows four rows and fullscreen shows seven. Use terminal width for descriptions.
