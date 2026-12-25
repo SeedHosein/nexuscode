@@ -55,7 +55,7 @@ func TestWorkspaceMetadataAllowlist(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	want := `{"provider":"custom","model":"override-model","permission":"acceptEdits","providers":[{"name":"custom","model":"base-model"},{"name":"zeta","model":"z-model"}]}`
+	want := `{"provider":"custom","model":"override-model","permission":"acceptEdits","providers":[{"name":"custom","model":"base-model","destination":"https://api.openai.com"},{"name":"zeta","model":"z-model","destination":"https://private.invalid"}]}`
 	var expected map[string]any
 	json.Unmarshal([]byte(want), &expected)
 	b, _ := json.Marshal(got)
@@ -63,10 +63,13 @@ func TestWorkspaceMetadataAllowlist(t *testing.T) {
 	if string(b) != string(e) {
 		t.Fatalf("metadata = %s, want %s", b, e)
 	}
-	for _, secret := range []string{"private", "PRIVATE_KEY_ENV", "api_key", "base_url", "headers", "env"} {
+	for _, secret := range []string{"private-api-key", "PRIVATE_KEY_ENV", "api_key", "base_url", "headers", "env", "/secret"} {
 		if strings.Contains(w.Body.String(), secret) {
 			t.Errorf("metadata leaks %q", secret)
 		}
+	}
+	if !strings.Contains(w.Body.String(), `"destination":"https://private.invalid"`) || strings.Contains(w.Body.String(), "/secret") {
+		t.Fatal("destination must be a safe origin only")
 	}
 	a.Cfg.Model = ""
 	w = httptest.NewRecorder()

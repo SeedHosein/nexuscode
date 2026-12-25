@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current source: **v1.8.12**. Terminal navigation and configuration provenance. See [verification](qa-1.8.12.md).
+Current source: **v1.8.13**. Configuration provenance, destination disclosure and safer provider errors. See [verification scope](qa-1.8.13.md).
 
 ## Shipped since v1.6
 

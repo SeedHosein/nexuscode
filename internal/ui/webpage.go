@@ -72,7 +72,8 @@ const WebIndex = `<!doctype html>
 .node-tokens{white-space:nowrap;color:var(--node-color)}
 .graph-empty{margin:0;padding:24px 18px;color:var(--dim);font-size:12px}
 #output-view{position:fixed;inset:65px 0 0;z-index:9;background:var(--bg);padding:var(--space) max(var(--space),calc((100% - 900px)/2));overflow:auto}.output-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}.output-header h2{font-size:13px;letter-spacing:.04em}.output-view pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;margin-top:10px;max-height:none}#output-view .source-badge{margin-right:4px}
-@media(max-width:700px){#output-view{inset:65px 0 0;padding:14px}.company-composer{padding:10px}}</style>
+@media(max-width:700px){#output-view{inset:65px 0 0;padding:14px}.company-composer{padding:10px}}.destination{font-size:12px;overflow-wrap:anywhere;margin:4px 0 8px}
+</style>
 </head>
 <body>
 <button id="panel-backdrop" type="button" aria-label="Close navigation panels" hidden></button>
@@ -95,9 +96,9 @@ const WebIndex = `<!doctype html>
 <main class="main" aria-labelledby="conversation-title">
  <header class="toolbar"><button class="icon-button" id="sidebar-toggle" type="button" aria-label="Toggle project sidebar" aria-controls="sidebar" aria-expanded="true" title="Toggle sidebar (Ctrl/⌘ B)">☰</button><div class="toolbar-heading"><h2 id="conversation-title">New conversation</h2><small id="session-label">No session selected</small></div><button id="export-conversation" type="button">Export JSON</button><button id="output-toggle" type="button" aria-controls="output-view" aria-expanded="false" title="Toggle expanded tool/subagent output (Ctrl/⌘ O)">Output</button><button id="inspector-toggle" type="button" aria-controls="inspector" aria-expanded="true" title="Toggle inspector (Ctrl/⌘ I)">Inspect</button></header>
  <div id="transcript" class="transcript" role="log" aria-label="Conversation transcript" tabindex="0"><div id="welcome" class="welcome"><p class="eyebrow">Workspace / conversation</p><h2 id="run-title">A clear path from intent to code.</h2><p>Describe the change, ask about your code, or pick up a saved conversation. Your agent's responses and tool activity appear here.</p><p class="note">Runs use the current project. Review permissions in the inspector before sending.</p></div><div id="runout" aria-label="Run diagnostics"></div></div>
- <section id="company-view" class="transcript" aria-label="Company workspace" hidden><p class="eyebrow" id="company-eyebrow">Company workspace · Continuable</p><p class="note" id="company-note">Saved runs reopen as live companies: every node chat can be continued and approvals are answered here.</p><button id="back-conversations" type="button">Back to conversations</button><h2 id="company-heading" tabindex="-1">Select a company run</h2><p id="company-state" role="status" aria-live="polite">Choose a run from Company history.</p><section class="company-graph-shell" aria-labelledby="company-graph-title"><div class="company-graph-head"><div><h3 id="company-graph-title">Company graph</h3><p class="company-graph-meta" id="company-graph-meta">No nodes yet</p></div><div class="company-legend" id="company-legend" aria-label="Node status legend"></div></div><div class="company-graph-scroll" id="company-graph-scroll" tabindex="0" aria-label="Company hierarchy graph, scrollable"><div class="company-graph-stage" id="company-graph-stage"><svg id="company-graph-edges" aria-hidden="true"></svg><div class="graph-levels" id="company-graph-levels" aria-hidden="true"></div><ul id="company-nodes" role="tree" aria-label="Agent tree"></ul></div></div><p class="graph-empty" id="company-graph-empty" hidden>No company nodes yet.</p></section><section aria-labelledby="company-node-title"><h2 id="company-node-title">Node details</h2><pre id="company-node-info"></pre><div id="company-messages"></div></section><div id="company-composer" class="company-composer" hidden><form id="company-form"><label for="company-prompt">Continue a company chat</label><select id="company-node" aria-label="Company node destination"><option value="all">All active nodes</option></select><textarea id="company-prompt" placeholder="Send steering or a follow-up to the selected node, or broadcast to active nodes…" aria-describedby="company-state" required></textarea><div class="actions"><span class="hint">Live steering / continuation · Enter send · Shift Enter newline · approvals open here when an agent asks</span><button id="company-send" type="submit">Steer ↑</button></div></form></div><h2>Final report</h2><pre id="company-final"></pre></section>
+ <section id="company-view" class="transcript" aria-label="Company workspace" hidden><p class="eyebrow" id="company-eyebrow">Company workspace · Continuable</p><p class="note" id="company-note">Saved runs reopen as live companies: every node chat can be continued and approvals are answered here.</p><button id="back-conversations" type="button">Back to conversations</button><h2 id="company-heading" tabindex="-1">Select a company run</h2><p id="company-state" role="status" aria-live="polite">Choose a run from Company history.</p><section class="company-graph-shell" aria-labelledby="company-graph-title"><div class="company-graph-head"><div><h3 id="company-graph-title">Company graph</h3><p class="company-graph-meta" id="company-graph-meta">No nodes yet</p></div><div class="company-legend" id="company-legend" aria-label="Node status legend"></div></div><div class="company-graph-scroll" id="company-graph-scroll" tabindex="0" aria-label="Company hierarchy graph, scrollable"><div class="company-graph-stage" id="company-graph-stage"><svg id="company-graph-edges" aria-hidden="true"></svg><div class="graph-levels" id="company-graph-levels" aria-hidden="true"></div><ul id="company-nodes" role="tree" aria-label="Agent tree"></ul></div></div><p class="graph-empty" id="company-graph-empty" hidden>No company nodes yet.</p></section><section aria-labelledby="company-node-title"><h2 id="company-node-title">Node details</h2><pre id="company-node-info"></pre><div id="company-messages"></div></section><div id="company-composer" class="company-composer" hidden><form id="company-form"><label for="company-prompt">Continue a company chat</label><select id="company-node" aria-label="Company node destination"><option value="all">All active nodes</option></select><p class="destination" id="company-destination" role="status">Destination unavailable</p><textarea id="company-prompt" placeholder="Send steering or a follow-up to the selected node, or broadcast to active nodes…" aria-describedby="company-state company-destination" required></textarea><div class="actions"><span class="hint">Live steering / continuation · Enter send · Shift Enter newline · approvals open here when an agent asks</span><button id="company-send" type="submit">Steer ↑</button></div></form></div><h2>Final report</h2><pre id="company-final"></pre></section>
  <section id="output-view" class="output-view" role="region" aria-labelledby="output-title" hidden><div class="output-header"><h2 id="output-title">Expanded output</h2><button id="close-output" type="button">Close output</button></div><p id="output-meta" class="note"></p><pre id="output-content" tabindex="0"></pre></section>
- <div class="composer-wrap" id="conversation-composer"><form id="run-form" class="composer"><label for="prompt">Message your agent</label><textarea id="prompt" placeholder="Ask a question or describe a change…" aria-describedby="run-status" required></textarea><div class="actions"><span class="hint"><kbd>Enter</kbd> send · <kbd>Shift Enter</kbd> newline</span><button id="config-sources" type="button" aria-controls="output-view" title="Show config sources (/config sources)">Config sources</button><button id="cancel" type="button" disabled>Stop</button><button id="submit" type="submit">Send ↑</button></div></form><div class="status-line"><p id="run-status" role="status" aria-live="polite">Ready when you are.</p></div></div>
+ <div class="composer-wrap" id="conversation-composer"><form id="run-form" class="composer"><label for="prompt">Message your agent</label><p class="destination" id="provider-destination" role="status">Destination unavailable</p><textarea id="prompt" placeholder="Ask a question or describe a change…" aria-describedby="run-status provider-destination" required></textarea><div class="actions"><span class="hint"><kbd>Enter</kbd> send · <kbd>Shift Enter</kbd> newline</span><button id="config-sources" type="button" aria-controls="output-view" title="Show config sources (/config sources)">Config sources</button><button id="cancel" type="button" disabled>Stop</button><button id="submit" type="submit">Send ↑</button></div></form><div class="status-line"><p id="run-status" role="status" aria-live="polite">Ready when you are.</p></div></div>
 </main>
 <aside class="inspector" id="inspector" aria-label="Run configuration and resources">
  <div class="inspector-header"><h2>Run inspector</h2><button id="close-inspector" type="button" aria-label="Close inspector">Close</button></div>
@@ -559,7 +560,7 @@ function selectCompanyNode(id) {
   });
   if (!entries.length) el('company-messages').textContent = liveCompany ? 'No messages for this node yet.' : 'No saved messages for this node.';
   const destination = el('company-node');
-  if (liveCompany) destination.value = id;
+  if (liveCompany) { destination.value = id; updateCompanyDestination(); }
   for (const item of el('company-nodes').children) {
     const button = item.children[0];
     if (!button) continue;
@@ -612,7 +613,7 @@ function renderCompanyTree(saved) {
   if (liveCompany) {
     destination.replaceChildren();
     const all = document.createElement('option'); all.value = 'all';
-    all.textContent = (saved.running || saved.active_nodes?.length) ? 'All active nodes' : 'Continue root (or all active)';
+    all.textContent = saved.active_nodes?.length ? 'All active nodes' : 'All nodes';
     destination.appendChild(all);
     for (const {id} of ordered) {
       const option = document.createElement('option'); option.value = id;
@@ -756,6 +757,7 @@ function enterLiveCompanyUI() {
   el('company-note').textContent = 'Live company run. Continue chatting with any node, or broadcast to all agents even after the run finishes. Approval asks open in a dialog.';
   el('company-composer').hidden = false;
   el('company-node').replaceChildren();
+  updateCompanyDestination();
   el('company-state').textContent = 'Starting live company…';
   updateSessionActions();
 }
@@ -774,6 +776,7 @@ function renderLiveCompany() {
   syncCompanyPermissions(snap, live);
   renderCompanyTree(snap);
   if ([...el('company-node').options].some(option => option.value === destination)) el('company-node').value = destination;
+  updateCompanyDestination();
 }
 async function pollLiveCompany() {
   const live = liveCompany;
@@ -902,9 +905,36 @@ for (const id of ['history-company','history-conversations']) el(id).addEventLis
   if (showHistory(company)) { el(company ? 'history-company' : 'history-conversations').focus(); if (company) loadCompanyRuns(); else ++companyLoad; }
 });
 let workspaceDefaults = null;
+function safeDestination(value) {
+  if (typeof value !== 'string' || !/^https?:\/\/[^/?#@\\\s]+\/?$/i.test(value)) return '';
+  try { return new URL(value).origin; } catch (_) { return ''; }
+}
+function providerTarget(name) {
+  const provider = workspaceDefaults?.providers.find(p => p.name === name);
+  return provider?.destination ? provider.name + ' → ' + provider.destination : 'unavailable';
+}
+function updateCompanyDestination() {
+  const snap = liveCompany?.snapshot;
+  const selected = el('company-node').value || 'all';
+  const target = id => providerTarget(snap?.nodes?.[id]?.provider);
+  let text;
+  if (selected !== 'all') text = target(selected);
+  else {
+    // With no active nodes, a broadcast continues every node session.
+    const active = snap?.active_nodes;
+    const ids = active?.length ? active : Object.keys(snap?.nodes || {});
+    const targets = [...new Set(ids.map(target))];
+    text = (active?.length ? 'Active nodes: ' : 'All nodes: ') + (targets.join(', ') || 'unavailable');
+  }
+  el('company-destination').textContent = 'Destination · ' + text;
+}
+el('company-node').addEventListener('change', updateCompanyDestination);
 function suggestModels() {
   const selected = el('provider').value.trim() || workspaceDefaults?.provider;
   const provider = workspaceDefaults?.providers.find(p => p.name === selected);
+  const route = (el('model').value.trim() || workspaceDefaults?.model || '').split('/');
+  const target = route.length > 1 && !/[. _-]/.test(route[0]) && workspaceDefaults?.providers.some(p => p.name === route[0]) ? route[0] : selected;
+  el('provider-destination').textContent = 'Selected destination: ' + providerTarget(target) + ' · Agents may override this.';
   const model = selected === workspaceDefaults?.provider ? workspaceDefaults?.model : provider?.model;
   el('models').replaceChildren();
   for (const value of [...new Set([model, provider?.model].filter(Boolean))]) {
@@ -913,21 +943,26 @@ function suggestModels() {
   el('model').placeholder = model || 'Provider model ID';
 }
 async function loadWorkspace() {
+  workspaceDefaults = null;
+  updateCompanyDestination();
+  suggestModels();
   el('workspace-defaults').textContent = 'Loading workspace defaults…';
   try {
     const data = await j('/api/workspace');
     if (!Array.isArray(data.providers)) throw new Error('Invalid workspace defaults');
-    workspaceDefaults = {provider:data.provider, model:data.model, permission:data.permission, providers:data.providers.map(p => ({name:p.name,model:p.model}))};
+    workspaceDefaults = {provider:data.provider, model:data.model, permission:data.permission, providers:data.providers.map(p => ({name:p.name,model:p.model,destination:safeDestination(p.destination)}))};
     el('providers').replaceChildren();
     for (const provider of workspaceDefaults.providers) {
       const option = document.createElement('option'); option.value = provider.name; el('providers').appendChild(option);
     }
     el('provider').placeholder = data.provider || 'Configured name';
     suggestModels();
+    updateCompanyDestination();
     el('workspace-defaults').textContent = 'Workspace defaults · provider: ' + (data.provider || 'none') + ' · model: ' + (data.model || 'none') + ' · permission: ' + (data.permission || 'default');
   } catch (error) { el('workspace-defaults').textContent = 'Unable to load workspace defaults: ' + error.message; }
 }
 el('provider').addEventListener('input', suggestModels);
+el('model').addEventListener('input', suggestModels);
 el('refresh-workspace').addEventListener('click', loadWorkspace);
 loadWorkspace();
 function refreshSessions() { return loadList('sessions', s => s.name || s.id); }

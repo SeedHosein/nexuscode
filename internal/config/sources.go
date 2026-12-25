@@ -4,10 +4,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/SeedHosein/nexuscode/internal/model"
 )
 
 func jsonName(field reflect.StructField) string {
@@ -92,8 +96,26 @@ func safeLabel(text string) string {
 	return text
 }
 
-// Sources reports discovered files in load order and the winning source for
-// each setting, without formatting any configuration values.
+func credentialSource(name string) string { _, source := ResolveCredential(name); return source }
+
+// ResolveCredential is shared by chat and diagnostics. Never log the first result.
+func ResolveCredential(name string) (string, string) {
+	if name == "" {
+		return "", "not configured"
+	}
+	if v, src := model.EnvCredential(name); v != "" {
+		return v, src
+	}
+	path := filepath.Join(DataDir(), "credentials.json")
+	var creds map[string]string
+	if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &creds) == nil && creds[name] != "" {
+		return creds[name], "credential store " + path
+	}
+	return "", "missing (resolver: " + name + ")"
+}
+
+// Sources reports discovered files, winning setting sources and safe runtime
+// credential provenance. It never formats configuration or credential values.
 func (c *Config) Sources() string {
 	var b strings.Builder
 	b.WriteString("Config files:\n")
@@ -112,6 +134,53 @@ func (c *Config) Sources() string {
 			source = "default"
 		}
 		fmt.Fprintf(&b, "%s: %s\n", safeLabel(key), safeLabel(source))
+	}
+	b.WriteString("Credential sources (values hidden):\n")
+	providers := make([]string, 0, len(c.Providers))
+	for name := range c.Providers {
+		providers = append(providers, name)
+	}
+	sort.Strings(providers)
+	for _, name := range providers {
+		p := c.Providers[name]
+		providerSource := c.origins["providers."+name]
+		if providerSource == "" {
+			providerSource = "default"
+		}
+		label := "providers." + safeLabel(name)
+		modelSrc, baseSrc := providerSource, providerSource
+		if p.Model == "" {
+			modelSrc = "not configured"
+		}
+		if name == c.Provider && c.Model != "" {
+			modelSrc = c.origins["model"]
+			if modelSrc == "" {
+				modelSrc = "runtime"
+			}
+		}
+		if p.BaseURL == "" {
+			baseSrc = "transport default"
+		}
+		dest := p.Destination()
+		if dest == "" {
+			dest = "unavailable"
+		}
+		cred := credentialSource(p.APIKeyEnv)
+		header := "Authorization"
+		if strings.HasPrefix(p.Type, "anthropic") {
+			header = "x-api-key"
+		}
+		for k := range p.Headers {
+			if strings.EqualFold(k, header) {
+				cred = "header override: " + providerSource
+			}
+		}
+		if p.Type == "mock" {
+			dest = "local"
+			baseSrc = "none"
+			cred = "not configured"
+		}
+		fmt.Fprintf(&b, "%s model source: %s\n%s destination source: %s\n%s destination: %s\n%s credential: %s\n", label, safeLabel(modelSrc), label, safeLabel(baseSrc), label, dest, label, safeLabel(cred))
 	}
 	return b.String()
 }

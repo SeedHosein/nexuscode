@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -62,16 +63,19 @@ type Provider interface {
 type KeyResolver func(envVar string) string
 
 // EnvResolver is the default resolver (FR-4.2).
-func EnvResolver(envVar string) string {
-	if v := os.Getenv(envVar); v != "" {
-		return v
+func EnvResolver(envVar string) string { v, _ := EnvCredential(envVar); return v }
+
+// EnvCredential returns the key and a separate non-secret source label.
+func EnvCredential(name string) (string, string) {
+	if v := os.Getenv(name); v != "" {
+		return v, "environment " + name
 	}
-	if f := os.Getenv(envVar + "_FILE"); f != "" {
-		if b, err := os.ReadFile(strings.TrimSpace(f)); err == nil {
-			return strings.TrimSpace(string(b))
+	if path := strings.TrimSpace(os.Getenv(name + "_FILE")); path != "" {
+		if b, err := os.ReadFile(path); err == nil {
+			return strings.TrimSpace(string(b)), "file " + name + "_FILE"
 		}
 	}
-	return ""
+	return "", ""
 }
 
 // StatusFn receives transport status events (connecting / sent / retry n/m).
@@ -88,6 +92,31 @@ type ProviderCfg struct {
 	Headers           map[string]string `json:"headers,omitempty"`
 	Script            string            `json:"script,omitempty"`       // mock provider fixture
 	PromptCache       bool              `json:"prompt_cache,omitempty"` // Anthropic cache_control on the system prompt (FR-1.11)
+}
+
+func (c ProviderCfg) endpoint() string {
+	if c.BaseURL != "" {
+		return c.BaseURL
+	}
+	switch c.Type {
+	case "anthropic", "anthropic-compatible":
+		return "https://api.anthropic.com"
+	case "", "openai", "openai-compatible", "gemini":
+		return "https://api.openai.com/v1"
+	}
+	return ""
+}
+
+// Destination projects only the configured chat origin, never credentials or paths.
+func (c ProviderCfg) Destination() string {
+	if c.Type == "mock" {
+		return ""
+	}
+	u, err := url.Parse(c.endpoint())
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil || strings.Contains(u.Host, "%") {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 // --- openai-compatible -------------------------------------------------
@@ -146,18 +175,22 @@ func (p *openaiProvider) Complete(ctx context.Context, req Request, onToken func
 		return Response{}, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		return Response{}, p.httpErr(resp)
+	if resp.StatusCode >= 300 {
+		return Response{}, statusError(p.name, resp.StatusCode)
 	}
 	if onToken == nil {
 		var out struct {
+			errorFrame
 			Choices []struct {
 				Message struct{ Content string } `json:"message"`
 			} `json:"choices"`
 			Usage Usage `json:"usage"`
 		}
-		if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&out); err != nil {
-			return Response{}, fmt.Errorf("decode response: %w", err)
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&out); err != nil || out.failed() {
+			if ctx.Err() != nil {
+				return Response{}, ctx.Err()
+			}
+			return Response{}, errResponse
 		}
 		content := ""
 		if len(out.Choices) > 0 {
@@ -176,6 +209,9 @@ func (p *openaiProvider) streamSSE(resp *http.Response, onToken func(string)) (R
 	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
+		if event, ok := strings.CutPrefix(line, "event:"); ok && strings.TrimSpace(event) == "error" {
+			return Response{Content: content.String(), Usage: usage}, errStream
+		}
 		if !strings.HasPrefix(line, "data:") {
 			continue
 		}
@@ -184,12 +220,17 @@ func (p *openaiProvider) streamSSE(resp *http.Response, onToken func(string)) (R
 			break
 		}
 		var ev struct {
+			errorFrame
 			Choices []struct {
 				Delta struct{ Content string } `json:"delta"`
 			} `json:"choices"`
 			Usage *Usage `json:"usage"`
 		}
-		if err := json.Unmarshal([]byte(payload), &ev); err != nil {
+		err := json.Unmarshal([]byte(payload), &ev)
+		if ev.failed() {
+			return Response{Content: content.String(), Usage: usage}, errStream
+		}
+		if err != nil {
 			continue // tolerate keep-alives and partial events
 		}
 		if ev.Usage != nil {
@@ -203,7 +244,7 @@ func (p *openaiProvider) streamSSE(resp *http.Response, onToken func(string)) (R
 		}
 	}
 	if err := sc.Err(); err != nil {
-		return Response{Content: content.String(), Usage: usage}, fmt.Errorf("stream read: %w", err)
+		return Response{Content: content.String(), Usage: usage}, transportError(err)
 	}
 	return Response{Content: content.String(), Usage: usage}, nil
 }
@@ -218,7 +259,7 @@ func (p *openaiProvider) post(ctx context.Context, path string, body any) (*http
 		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(buf))
 		if err != nil {
-			return nil, err
+			return nil, transportError(err)
 		}
 		req.Header.Set("Content-Type", "application/json")
 		if p.apiKey != "" {
@@ -228,7 +269,7 @@ func (p *openaiProvider) post(ctx context.Context, path string, body any) (*http
 			req.Header.Set(k, v)
 		}
 		resp, err := p.hc.Do(req)
-		if err == nil && resp.StatusCode < 500 && resp.StatusCode != 429 {
+		if err == nil && (attempt >= 2 || resp.StatusCode < 500 && resp.StatusCode != 429) {
 			if p.status != nil {
 				p.status("sent %s", p.name)
 			}
@@ -238,7 +279,7 @@ func (p *openaiProvider) post(ctx context.Context, path string, body any) (*http
 			resp.Body.Close()
 		}
 		if attempt >= 2 || ctx.Err() != nil {
-			return nil, fmt.Errorf("%s request failed after %d attempts: %w", p.name, attempt+1, orCtx(ctx, err))
+			return nil, fmt.Errorf("%s request failed after %d attempts: %w", p.name, attempt+1, transportError(err))
 		}
 		backoff = 500 * time.Millisecond << attempt
 		if p.status != nil {
@@ -248,20 +289,42 @@ func (p *openaiProvider) post(ctx context.Context, path string, body any) (*http
 	}
 }
 
-func orCtx(ctx context.Context, err error) error {
-	if ctx.Err() != nil {
-		return ctx.Err()
+// Neither provider diagnostics (even masked keys) nor transport errors
+// containing request URLs are safe to include in user-visible errors.
+func statusError(name string, code int) error {
+	hint := "check the endpoint URL, model and request settings"
+	switch {
+	case code == 401 || code == 403:
+		hint = "check API key credentials and model permissions"
+	case code == 429:
+		hint = "rate limited; check quota and retry later"
+	case code >= 500:
+		hint = "check provider availability and retry later"
 	}
-	if err == nil {
-		return errors.New("status " + "error")
-	}
-	return err
+	return fmt.Errorf("%s returned HTTP %d: %s", name, code, hint)
 }
 
-func (p *openaiProvider) httpErr(resp *http.Response) error {
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-	return fmt.Errorf("%s returned %d: %s", p.name, resp.StatusCode, strings.TrimSpace(string(b)))
+func transportError(err error) error {
+	if errors.Is(err, context.Canceled) {
+		return context.Canceled
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return context.DeadlineExceeded
+	}
+	return errors.New("provider request failed; check endpoint URL and network connectivity")
 }
+
+type errorFrame struct {
+	Type  string           `json:"type"`
+	Error *json.RawMessage `json:"error"`
+}
+
+func (f errorFrame) failed() bool { return f.Type == "error" || f.Error != nil }
+
+var (
+	errResponse = errors.New("provider response error; check credentials, model and endpoint URL")
+	errStream   = errors.New("provider stream error; check credentials, model and endpoint URL")
+)
 
 // --- anthropic-compatible ----------------------------------------------
 
@@ -337,7 +400,7 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken f
 		var r *http.Request
 		r, err = http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(buf))
 		if err != nil {
-			return Response{}, err
+			return Response{}, transportError(err)
 		}
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("anthropic-version", "2023-06-01")
@@ -348,14 +411,14 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken f
 			r.Header.Set(k, v)
 		}
 		resp, err = p.hc.Do(r)
-		if err == nil && resp.StatusCode < 500 && resp.StatusCode != 429 {
+		if err == nil && (attempt >= 2 || resp.StatusCode < 500 && resp.StatusCode != 429) {
 			break
 		}
 		if resp != nil {
 			resp.Body.Close()
 		}
 		if attempt >= 2 || ctx.Err() != nil {
-			return Response{}, fmt.Errorf("%s request failed after %d attempts: %w", p.name, attempt+1, orCtx(ctx, err))
+			return Response{}, fmt.Errorf("%s request failed after %d attempts: %w", p.name, attempt+1, transportError(err))
 		}
 		if p.status != nil {
 			p.status("retry %d/2 for %s", attempt+1, p.name)
@@ -363,12 +426,12 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken f
 		time.Sleep(500 * time.Millisecond << attempt)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return Response{}, fmt.Errorf("%s returned %d: %s", p.name, resp.StatusCode, strings.TrimSpace(string(b)))
+	if resp.StatusCode >= 300 {
+		return Response{}, statusError(p.name, resp.StatusCode)
 	}
 	if onToken == nil {
 		var out struct {
+			errorFrame
 			Content []struct {
 				Text string `json:"text"`
 			} `json:"content"`
@@ -378,8 +441,11 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken f
 				CacheRead int `json:"cache_read_input_tokens"`
 			} `json:"usage"`
 		}
-		if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&out); err != nil {
-			return Response{}, err
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&out); err != nil || out.failed() {
+			if ctx.Err() != nil {
+				return Response{}, ctx.Err()
+			}
+			return Response{}, errResponse
 		}
 		var sb strings.Builder
 		for _, c := range out.Content {
@@ -393,12 +459,16 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken f
 	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
+		if event, ok := strings.CutPrefix(line, "event:"); ok && strings.TrimSpace(event) == "error" {
+			return Response{Content: content.String(), Usage: usage}, errStream
+		}
 		if !strings.HasPrefix(line, "data:") {
 			continue
 		}
 		payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 		var ev struct {
-			Type  string `json:"type"`
+			errorFrame
+
 			Delta struct {
 				Text string `json:"text"`
 			} `json:"delta"`
@@ -415,7 +485,11 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken f
 				CacheRead int `json:"cache_read_input_tokens"`
 			} `json:"usage"`
 		}
-		if err := json.Unmarshal([]byte(payload), &ev); err != nil {
+		err := json.Unmarshal([]byte(payload), &ev)
+		if ev.failed() {
+			return Response{Content: content.String(), Usage: usage}, errStream
+		}
+		if err != nil {
 			continue
 		}
 		switch ev.Type {
@@ -436,7 +510,10 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken f
 			}
 		}
 	}
-	return Response{Content: content.String(), Usage: usage}, sc.Err()
+	if err := sc.Err(); err != nil {
+		return Response{Content: content.String(), Usage: usage}, transportError(err)
+	}
+	return Response{Content: content.String(), Usage: usage}, nil
 }
 
 // --- mock provider ------------------------------------------------------
@@ -537,7 +614,7 @@ func (r *Registry) Build(name string) (Provider, error) {
 	if typ == "" {
 		typ = "openai"
 	}
-	base := c.BaseURL
+	base := c.endpoint()
 	model := c.Model
 	if name == r.Active && r.Model != "" {
 		model = r.Model
@@ -555,9 +632,6 @@ func (r *Registry) Build(name string) (Provider, error) {
 		}
 		return NewMock(name, steps), nil
 	case "anthropic", "anthropic-compatible":
-		if base == "" {
-			base = "https://api.anthropic.com"
-		}
 		p := NewAnthropic(name, base, key, model, c.Headers, r.Status)
 		if c.PromptCache {
 			if ap, ok := p.(*anthropicProvider); ok {
@@ -566,9 +640,6 @@ func (r *Registry) Build(name string) (Provider, error) {
 		}
 		return p, nil
 	case "openai", "gemini", "openai-compatible":
-		if base == "" {
-			base = "https://api.openai.com/v1"
-		}
 		return NewOpenAI(name, typ, base, key, model, c.Headers, r.Status), nil
 	}
 	return nil, fmt.Errorf("provider %q has unsupported type %q", name, typ)
@@ -603,7 +674,7 @@ func Models(ctx context.Context, c ProviderCfg, modelURL string) ([]string, erro
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return nil, err
+		return nil, transportError(err)
 	}
 	if c.APIKeyEnv != "" {
 		if k := EnvResolver(c.APIKeyEnv); k != "" {
@@ -620,15 +691,15 @@ func Models(ctx context.Context, c ProviderCfg, modelURL string) ([]string, erro
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, transportError(err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		return nil, fmt.Errorf("model discovery returned %d", resp.StatusCode)
+	if resp.StatusCode >= 300 {
+		return nil, statusError("model discovery", resp.StatusCode)
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
-		return nil, err
+		return nil, transportError(err)
 	}
 	return parseModels(b)
 }
@@ -639,6 +710,7 @@ func parseModels(b []byte) ([]string, error) {
 		return modelsFromBare(bare), nil
 	}
 	var shaped struct {
+		errorFrame
 		Data []struct {
 			ID   string `json:"id"`
 			Name string `json:"name"`
@@ -646,6 +718,9 @@ func parseModels(b []byte) ([]string, error) {
 	}
 	if err := json.Unmarshal(b, &shaped); err != nil {
 		return nil, fmt.Errorf("unrecognized /models shape")
+	}
+	if shaped.failed() {
+		return nil, errResponse
 	}
 	out := make([]string, 0, len(shaped.Data))
 	for _, m := range shaped.Data {

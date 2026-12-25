@@ -378,7 +378,7 @@ func (s *fsState) render() {
 		}
 		b.WriteString2("\x1b[K\r\n")
 	}
-	status := orDash(s.ui.model) + " · " + orDash(mode)
+	status := s.ui.routeLabel() + " · " + orDash(mode)
 	state := "ready"
 	if s.turnCancel != nil {
 		state = "running · Ctrl+C stop"

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SeedHosein/nexuscode/internal/app"
+	"github.com/SeedHosein/nexuscode/internal/config"
 	"github.com/SeedHosein/nexuscode/internal/engine"
 	"github.com/SeedHosein/nexuscode/internal/session"
 )
@@ -75,6 +77,16 @@ func TestCompanyNarrowSplitKeepsBothPanesReadable(t *testing.T) {
 	}
 }
 
+func TestRouteLabel(t *testing.T) {
+	ui := &UI{a: &app.App{Cfg: config.Default()}, provider: "openai"}
+	if ui.routeLabel() != "https://api.openai.com · openai/gpt-4o-mini" {
+		t.Fatal("missing default route")
+	}
+	ui.model = "anthropic/alternate"
+	if ui.routeLabel() != "https://api.anthropic.com · anthropic/alternate" {
+		t.Fatal("wrong override route")
+	}
+}
 func TestClassicBannerGroupsIdentityContextAndHints(t *testing.T) {
 	u := &UI{sess: &session.Session{ID: "local", Name: "Review"}, model: "test-model", provider: "mock", mode: "ask"}
 	got := captureFrame(t, u.banner)

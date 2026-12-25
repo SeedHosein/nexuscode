@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.8.13 (2026-12-25)
+
+- Report configuration source provenance per configured provider, including environment, `_FILE`, credential store and missing-key outcomes; expose model and base-URL provenance without revealing values.
+- Show the request destination origin (not a full URL) in human-readable CLI runs, classic and fullscreen terminals, and the shared web/GUI workspace; suppress provider HTTP error bodies to avoid surfacing potentially sensitive response content.
+- Synchronize source documentation to v1.8.13. Published downloads remain v1.8.12 until release publication. See [verification scope](qa-1.8.13.md); planned checks are not recorded as completed.
+
 ## v1.8.12 (2026-12-25)
 
 - Publish the terminal and config fixes below with the corrected documentation version check. The v1.8.11 tag did not produce binaries.

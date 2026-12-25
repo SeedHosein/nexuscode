@@ -1,6 +1,6 @@
 # Requirement reference coverage
 
-Covered version: **v1.8.12**. See [verification scope](qa-1.8.12.md). Requirement-introduction versions remain historical.
+Covered version: **v1.8.13**. See [verification scope](qa-1.8.13.md). Requirement-introduction versions remain historical.
 
 Status legend: **implemented** (this tree, with tests where testable) · **partial** (core path works, remainder planned) · **planned** (specified, not in this build).
 

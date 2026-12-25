@@ -13,8 +13,9 @@ func (s *Server) handleConfigSources(w http.ResponseWriter, _ *http.Request) {
 }
 
 type workspaceProvider struct {
-	Name  string `json:"name"`
-	Model string `json:"model"`
+	Name        string `json:"name"`
+	Model       string `json:"model"`
+	Destination string `json:"destination,omitempty"`
 }
 
 // handleWorkspace deliberately projects metadata instead of serializing config.
@@ -22,7 +23,7 @@ func (s *Server) handleWorkspace(w http.ResponseWriter, _ *http.Request) {
 	cfg := s.app.Cfg
 	providers := make([]workspaceProvider, 0, len(cfg.Providers))
 	for name, p := range cfg.Providers {
-		providers = append(providers, workspaceProvider{Name: name, Model: p.Model})
+		providers = append(providers, workspaceProvider{Name: name, Model: p.Model, Destination: p.Destination()})
 	}
 	sort.Slice(providers, func(i, j int) bool { return providers[i].Name < providers[j].Name })
 	model := cfg.Model

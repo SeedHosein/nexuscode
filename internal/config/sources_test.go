@@ -9,6 +9,9 @@ import (
 )
 
 func TestSourcesLayers(t *testing.T) {
+	t.Setenv("NEXUSCODE_DATA_DIR", t.TempDir())
+	t.Setenv("OPENAI_API_KEY", "")
+	t.Setenv("OPENAI_API_KEY_FILE", "")
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	root := t.TempDir()
 	global := filepath.Join(GlobalDir(), "config.json")
@@ -48,6 +51,7 @@ func TestSourcesLayers(t *testing.T) {
 		"serve.pass: " + project, "serve.port: " + extra, "search.headers.Authorization: " + extra,
 		"provider: env NEXUSCODE_PROVIDER", "model: env NEXUSCODE_MODEL", "permission: env NEXUSCODE_PERMISSION",
 		"compaction.enabled: env NEXUSCODE_DISABLE_AUTOCOMPACT",
+		"providers.openai destination: https://api.openai.com", "providers.b destination source: transport default", "Credential sources (values hidden):", "providers.openai credential: missing (resolver: OPENAI_API_KEY)",
 	} {
 		if !strings.Contains(got, "\n"+want+"\n") {
 			t.Errorf("missing %q in %s", want, got)
@@ -61,6 +65,41 @@ func TestSourcesLayers(t *testing.T) {
 		t.Fatalf("valid env override missing: %v", err)
 	}
 }
+func TestCredentialSourcesNeverExposeValues(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "sentinel-env-value")
+	t.Setenv("OPENAI_API_KEY_FILE", "")
+	t.Setenv("NEXUSCODE_DATA_DIR", t.TempDir())
+	got := credentialSource("OPENAI_API_KEY")
+	if got != "environment OPENAI_API_KEY" || strings.Contains(got, "sentinel") {
+		t.Fatalf("environment source: %q", got)
+	}
+
+	file := filepath.Join(t.TempDir(), "key")
+	if err := os.WriteFile(file, []byte("sentinel-file-value\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OPENAI_API_KEY", "")
+	t.Setenv("OPENAI_API_KEY_FILE", file)
+	got = credentialSource("OPENAI_API_KEY")
+	if got != "file OPENAI_API_KEY_FILE" || strings.Contains(got, "sentinel") {
+		t.Fatalf("file source: %q", got)
+	}
+
+	t.Setenv("OPENAI_API_KEY_FILE", "")
+	data := filepath.Join(t.TempDir(), "data")
+	t.Setenv("NEXUSCODE_DATA_DIR", data)
+	if err := os.MkdirAll(data, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(data, "credentials.json"), []byte(`{"OPENAI_API_KEY":"sentinel-store-value"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got = credentialSource("OPENAI_API_KEY")
+	if !strings.HasPrefix(got, "credential store ") || strings.Contains(got, "sentinel") {
+		t.Fatalf("store source: %q", got)
+	}
+}
+
 func TestSourcesDefaultsAndSetKey(t *testing.T) {
 	c := Default()
 	before := c.Sources()

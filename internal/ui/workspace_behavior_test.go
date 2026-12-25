@@ -100,9 +100,11 @@ assert.equal(el('permission-modal').hidden,false);
 
 func TestWorkspaceDefaultsAreSuggestionsNotOverrides(t *testing.T) {
 	workspaceJS(t, `
-respond=async()=>({ok:true,json:async()=>({provider:'alpha',model:'effective',permission:'plan',providers:[{name:'alpha',model:'base'},{name:'beta',model:'other'}],api_key:'NEVER'})});
+respond=async()=>({ok:true,json:async()=>({provider:'alpha',model:'effective',permission:'plan',providers:[{name:'alpha',model:'base',destination:'https://api.alpha.example'},{name:'beta',model:'other',destination:'https://api.beta.example'}],api_key:'NEVER'})});
 await loadWorkspace();
 assert.deepEqual(el('providers').children.map(x=>x.value),['alpha','beta']);
+const target=()=>el('provider-destination').textContent;
+assert.ok(target().includes('https://api.alpha.example'));
 assert.equal(el('provider').placeholder,'alpha');
 assert.equal(el('model').placeholder,'effective');
 assert.match(el('workspace-defaults').textContent,/plan/);
@@ -111,10 +113,37 @@ assert.equal(el('provider').value,''); assert.equal(el('model').value,'');
 el('provider').value='beta'; el('provider').listeners.input();
 assert.deepEqual(el('models').children.map(x=>x.value),['other']);
 assert.equal(el('model').placeholder,'other');
+assert.ok(target().includes('https://api.beta.example'));
+el('provider').value=''; el('provider').listeners.input();
+assert.ok(target().includes('https://api.alpha.example'));
 el('provider').value='custom'; el('provider').listeners.input();
 assert.equal(el('models').children.length,0);
+assert.match(target(),/unavailable/i); assert.doesNotMatch(target(),/https:/);
+el('provider').value=''; el('provider').listeners.input();
 respond=async()=>({ok:false,status:503,text:async()=>'offline'}); await loadWorkspace();
 assert.match(el('workspace-defaults').textContent,/Unable.*503/);
+assert.doesNotMatch(target(),/https:/);
+for(const destination of [undefined,42,'https://user@alpha.example/private?test#frag','file:///private']) {
+ respond=async()=>({ok:true,json:async()=>({provider:'alpha',providers:[{name:'alpha',destination}]})});
+ await loadWorkspace(); assert.match(target(),/unavailable/i); assert.doesNotMatch(target(),/private|user/);
+}
+`)
+}
+
+func TestWorkspaceCompanyDestinations(t *testing.T) {
+	workspaceJS(t, `
+respond=async()=>({ok:true,json:async()=>({providers:[{name:'a',destination:'https://a.example'},{name:'b',destination:'https://b.example'}]})});
+await loadWorkspace();
+const snap={root:'one',running:true,active_nodes:['one','two'],nodes:{one:{id:'one',provider:'a'},two:{id:'two',provider:'b'}}};
+liveCompany={snapshot:snap};
+el('company-node').value='all';
+const target=()=>el('company-destination').textContent;
+el('company-node').listeners.change();
+assert.ok(target().includes('https://a.example') && target().includes('https://b.example'));
+el('company-node').value='two'; el('company-node').listeners.change();
+assert.ok(target().includes('https://b.example')); assert.doesNotMatch(target(),/a\.example/);
+snap.nodes.two.provider='unknown'; await loadWorkspace();
+assert.match(target(),/unavailable/i);
 `)
 }
 

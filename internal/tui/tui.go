@@ -150,11 +150,41 @@ func (u *UI) paint(s string) string {
 	return "\x1b[36m" + s + "\x1b[0m"
 }
 
+func (u *UI) routeLabel() string {
+	if u.a == nil || u.a.Cfg == nil {
+		return orDash(u.model)
+	}
+	name, id := u.provider, u.model
+	if id == "" {
+		id = u.a.Cfg.Model
+	}
+	if prefix, rest, ok := strings.Cut(id, "/"); ok && !strings.ContainsAny(prefix, ".-_ ") {
+		if _, exists := u.a.Cfg.Providers[prefix]; exists {
+			name, id = prefix, rest
+		}
+	}
+	p, ok := u.a.Cfg.Providers[name]
+	if !ok {
+		return "unknown provider"
+	}
+	if id == "" {
+		id = p.Model
+	}
+	dest := p.Destination()
+	if dest == "" {
+		dest = "unavailable"
+	}
+	if p.Type == "mock" {
+		dest = "local"
+	}
+	return dest + " · " + name + "/" + orDash(id)
+}
+
 func (u *UI) banner() {
 	fmt.Println()
 	fmt.Println(u.paint(" n  nexuscode") + "  " + app.Version)
 	fmt.Printf("    Session  %s · %s\n", u.sess.Name, u.sess.ID)
-	fmt.Printf("    Model    %s/%s · %s\n", u.provider, u.model, orDash(u.mode))
+	fmt.Printf("    Model    %s · %s\n", u.routeLabel(), orDash(u.mode))
 	fmt.Println()
 	fmt.Println(u.paint("    /help commands · / or Tab menu · @ files · ↑/↓ history"))
 	fmt.Println(u.paint("    Plain text to chat · ! shell"))
@@ -467,12 +497,12 @@ func (u *UI) slash(rest string) int {
 			}
 		} else {
 			u.provider = args
-			fmt.Println("provider:", args)
+			fmt.Println("provider:", args, u.routeLabel())
 		}
 	case "model":
 		if args != "" {
 			u.model = args
-			fmt.Println("model:", args)
+			fmt.Println("model:", args, u.routeLabel())
 		} else {
 			fmt.Println("current model:", u.model)
 		}

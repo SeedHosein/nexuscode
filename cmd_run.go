@@ -226,6 +226,11 @@ func cmdRun(args []string, readOnly bool) int {
 	if err != nil {
 		return fail(err)
 	}
+	if !r.jsonOut && !r.streamJSON {
+		if target := a.Cfg.Providers[sess.Provider].Destination(); target != "" {
+			fmt.Fprintln(os.Stderr, "Selected destination:", target)
+		}
+	}
 	_ = session.HistoryAppend(root, sess.ID, "message", prompt)
 	ctx, cancel := interruptibleRun() // Ctrl+C stops the agent, not the process
 	final, err := eng.Run(ctx, prompt)

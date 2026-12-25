@@ -30,7 +30,7 @@ import (
 )
 
 // Version is the shipped+proposed unified spec version.
-const Version = "1.8.12"
+const Version = "1.8.13"
 
 // App is the wired runtime.
 type App struct {
@@ -123,30 +123,12 @@ func Load(root string) (*App, error) {
 // resolveKey implements the credential resolution order (FR-4.2/17.3):
 // env var → <NAME>_FILE → credential store.
 func (a *App) resolveKey(envVar string) string {
-	if v := model.EnvResolver(envVar); v != "" {
-		return v
-	}
-	if k, ok := a.storedKey(envVar); ok {
-		return k
-	}
-	return ""
+	key, _ := config.ResolveCredential(envVar)
+	return key
 }
 
 func (a *App) credPath() string {
 	return filepath.Join(config.DataDir(), "credentials.json")
-}
-
-func (a *App) storedKey(envVar string) (string, bool) {
-	b, err := os.ReadFile(a.credPath())
-	if err != nil {
-		return "", false
-	}
-	var creds map[string]string
-	if json.Unmarshal(b, &creds) != nil {
-		return "", false
-	}
-	v, ok := creds[envVar]
-	return v, ok
 }
 
 // AuthLogin persists a provider key in the credential store.
@@ -413,11 +395,14 @@ func (a *App) Doctor() string {
 	fmt.Fprintf(&b, "data dir: %s\n", config.DataDir())
 	fmt.Fprintf(&b, "config files: %s\n", orNone(a.Files))
 	fmt.Fprintf(&b, "active provider: %s (model %s)\n", a.Cfg.Provider, orDefault(a.Cfg.Model, a.Cfg.Providers[a.Cfg.Provider].Model))
+	if dest := a.Cfg.Providers[a.Cfg.Provider].Destination(); dest != "" {
+		fmt.Fprintln(&b, "destination:", dest)
+	}
 	if p, ok := a.Cfg.Providers[a.Cfg.Provider]; ok && p.APIKeyEnv != "" {
-		if a.resolveKey(p.APIKeyEnv) == "" {
+		if key, source := config.ResolveCredential(p.APIKeyEnv); key == "" {
 			fmt.Fprintf(&b, "  ⚠ API key %s not set — set the env var or run `nexuscode auth login`\n", p.APIKeyEnv)
 		} else {
-			fmt.Fprintf(&b, "  ✓ API key %s resolved\n", p.APIKeyEnv)
+			fmt.Fprintf(&b, "  ✓ API key %s resolved (%s)\n", p.APIKeyEnv, source)
 		}
 	}
 	if mode := a.Cfg.Permission; permission.ValidMode(mode) {

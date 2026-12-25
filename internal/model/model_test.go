@@ -154,6 +154,65 @@ func TestRegistryBuildsByType(t *testing.T) {
 	}
 }
 
+func TestProviderErrorPrivacy(t *testing.T) {
+	const masked = "syntheticPrefix****visibleTail"
+	const frame = `{"error":{"message":"privateBody ` + masked + `"},"choices":[{"delta":{"content":"privateBody"}}]}`
+	for _, tc := range []struct {
+		name       string
+		status     int
+		body, want string
+		stream     bool
+	}{
+		{"auth", 401, frame, "401", false},
+		{"retry", 429, masked, "429", false},
+		{"json", 200, frame, "error", false},
+		{"stream", 200, "data: " + frame + "\n\n", "stream", true},
+		{"event", 200, "event: error\ndata: " + masked + "\n\n", "stream", true},
+		{"invalidURL", 0, "http://bad%zz/privateBody?key=" + masked, "URL", false},
+		{"transport", 0, "invalid://host/privateBody?key=" + masked, "URL", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			url := tc.body
+			if tc.status != 0 {
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					w.WriteHeader(tc.status)
+					_, _ = w.Write([]byte(tc.body))
+				}))
+				defer srv.Close()
+				url = srv.URL
+			}
+			check := func(name string, err error, output string) {
+				t.Helper()
+				if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "check") {
+					t.Errorf("%s missing status or guidance: %v", name, err)
+				}
+				if err != nil {
+					output += err.Error()
+				}
+				for _, marker := range []string{"privateBody", "syntheticPrefix", "visibleTail"} {
+					if strings.Contains(output, marker) {
+						t.Errorf("%s leaked %s", name, marker)
+					}
+				}
+			}
+			if !tc.stream {
+				models, err := Models(context.Background(), ProviderCfg{}, url)
+				check("discovery", err, strings.Join(models, ""))
+			}
+			for _, p := range []Provider{NewOpenAI("oa", "openai", url, "fixture", "m", nil, nil), NewAnthropic("an", url, "fixture", "m", nil, nil)} {
+				var tokens string
+				var cb func(string)
+				if tc.stream {
+					cb = func(s string) { tokens += s }
+				}
+				resp, err := p.Complete(context.Background(), Request{}, cb)
+				check(p.Name(), err, tokens+resp.Content+resp.Err)
+			}
+		})
+	}
+}
+
 func TestRetryOn5xxThenSuccess(t *testing.T) {
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
