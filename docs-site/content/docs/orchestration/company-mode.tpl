@@ -73,7 +73,7 @@ open the interactive surface. An empty task prints usage and exits with status 2
 <tr>
 <td><code>--yes</code>, <code>-y</code></td>
 <td><code>false</code></td>
-<td>Approve permission <strong>asks</strong> without a sidebar; does not override explicit denies, protected paths or read-only guards.</td>
+<td>Approve ordinary permission <strong>asks</strong> without a sidebar; does not override explicit denies, protected paths or read-only guards.</td>
 </tr>
 </tbody>
 </table></div>
@@ -229,11 +229,12 @@ base mode, so use a documented read-only persona such as <code>supervisor</code>
 review and check the effective configuration rather than treating <code>--mode</code> as a
 universal override.</p>
 <ul class="list-disc pl-6 space-y-2 text-zinc-300 text-sm leading-7 marker:text-emerald-500">
-<li><strong>Interactive asks:</strong> the sidebar identifies agent, operation and target.
+<li>Every <code>bash</code>, plugin, MCP, <code>lsp</code>, <code>agent_add</code>, <code>skill_add</code> and <code>mcp_add</code> call requires fresh interactive consent, even in <code>auto</code> or <code>bypassPermissions</code>. Neither <code>-y</code> (<code>--yes</code>) nor “always” can approve these calls. Non-interactive runs deny them.</li>
+<li><strong>Ordinary interactive asks:</strong> the sidebar identifies agent, operation and target.
   Approve once, deny, or choose <strong>always</strong> for the exact operation/target pair
   across this run. “Always” is shared across nodes, not a permanent config rule.</li>
 <li><strong>Headless asks:</strong> without <code>--yes</code>/<code>-y</code>, asks immediately resolve to denial;
-  there is no stdin approval dialogue. With either flag, only asks are approved.
+  there is no stdin approval dialogue. With either flag, only ordinary asks are approved.
   Already-allowed operations do not need the flag; hard-denied operations never
   reach that callback. <code>--yes</code> is not <code>bypassPermissions</code>.</li>
 <li><strong>Denial escalation:</strong> a rejected ask can notify the employee's parent with
@@ -376,7 +377,7 @@ message is not a filesystem write-verification check.</p>
 </tr>
 <tr>
 <td><code>--yes</code> still cannot edit/run commands</td>
-<td>Inspect explicit denies, protected paths, effective mode and inherited/persona read-only settings. Do not loosen policy just to suppress an error.</td>
+<td>Mandatory consent is unavailable headlessly. Inspect explicit denies, protected paths, effective mode and inherited/persona read-only settings. Do not loosen policy just to suppress an error.</td>
 </tr>
 <tr>
 <td>No saved runs / ID not found</td>

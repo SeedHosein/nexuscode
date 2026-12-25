@@ -15,6 +15,7 @@ import (
 
 	"github.com/SeedHosein/nexuscode/internal/app"
 	"github.com/SeedHosein/nexuscode/internal/engine"
+	"github.com/SeedHosein/nexuscode/internal/permission"
 	"github.com/SeedHosein/nexuscode/internal/session"
 )
 
@@ -104,7 +105,7 @@ func (r *runFlags) engineOpts(events func(engine.Event)) app.EngineOpts {
 		MaxCost:       r.maxCost, MaxRequests: r.maxRequests,
 		ReadOnly: r.mode == "ask" || r.mode == "planner" || r.mode == "architect",
 		Ask: func(op, target string) bool {
-			return r.autoYes // non-interactive: -y allows, otherwise ask→deny (FR-8.2)
+			return r.autoYes && !permission.FreshConsent(op)
 		},
 		Events: events,
 	}

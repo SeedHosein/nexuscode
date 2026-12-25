@@ -5,7 +5,7 @@
 <tr><th>Field</th><th>Value</th></tr>
 <tr><td>Product</td><td><strong>nexuscode</strong> — portable, single-binary, plugin-extensible AI coding agent</td></tr>
 <tr><td>Module</td><td>the complete binary: <code>main.go</code>, <code>cmd_*.go</code> and 23 <code>internal/*</code> packages</td></tr>
-<tr><td>Covered version</td><td><strong>v1.8.14</strong> (<code>internal/app/app.go</code>, <code>const Version</code>)</td></tr>
+<tr><td>Covered version</td><td><strong>v1.8.15</strong> (<code>internal/app/app.go</code>, <code>const Version</code>)</td></tr>
 <tr><td>Status legend</td><td><span class="badge ok">Shipped v1.6.0</span> in this tree, tested where testable · <span class="badge">Partial (v1.6.0)</span> core path works, remainder specified · <span class="badge">Proposed (v1.7)</span> specified, not built</td></tr>
 <tr><td>Related docs</td><td><a href="docs/cli/commands.html">command guide</a> · <a href="docs/getting-started/install.html">setup</a> · <a href="docs/config/reference.html">configuration</a> · <a href="docs/getting-started/workspace.html">architecture</a> · <a href="coverage.html">testing</a> · <code>docs/reference-coverage.md</code></td></tr>
 </table></div>
@@ -93,7 +93,7 @@
 <div class="tw"><table>
 <tr><th>User class</th><th>Typical entry point</th><th>Expected competence</th></tr>
 <tr><td><strong>Interactive developer</strong></td><td><code>nexuscode</code> (classic REPL) or <code>nexuscode tui --fullscreen</code></td><td>terminal fluency; approves permission asks interactively</td></tr>
-<tr><td><strong>Headless author / CI</strong></td><td><code>nexuscode run --json -y "…"</code> in scripts and pipelines</td><td>shell scripting; pre-approves via <code>--permission</code> or rules</td></tr>
+<tr><td><strong>Headless author / CI</strong></td><td><code>nexuscode run --json -y "…"</code> in scripts and pipelines</td><td>shell scripting; pre-approves ordinary asks via <code>--permission</code> or rules</td></tr>
 <tr><td><strong>Integrator</strong></td><td><code>nexuscode serve</code> (HTTP/SSE) or <code>nexuscode acp</code> (editor bridge)</td><td>builds clients against the §4 contracts</td></tr>
 <tr><td><strong>Plugin / agent author</strong></td><td><code>nexuscode agent add</code>, <code>nexuscode skill add</code>, <code>nexuscode plugin install</code></td><td>markdown frontmatter; optional Go/shell for plugin tools</td></tr>
 <tr><td><strong>Operator</strong></td><td><code>install.sh</code>/<code>install.cmd</code>/<code>install.ps1</code>, then <code>nexuscode auth login</code>, <code>nexuscode config set</code></td><td>system administration; owns trust and telemetry choices</td></tr>
@@ -127,7 +127,7 @@
 <li><strong>A-2</strong> — <code>serve</code>/<code>web</code> run operator-local (loopback by default), not as a multi-tenant service.</li>
 <li><strong>A-3</strong> — a provider endpoint is reachable, or the offline <code>mock</code> provider is configured.</li>
 <li><strong>A-4</strong> — <code>git</code> may be absent: worktree and git-native features degrade with actionable errors.</li>
-<li><strong>A-5</strong> — permission asks are either answerable interactively or pre-approved via modes/rules/<code>-y</code>.</li>
+<li><strong>A-5</strong> — Every <code>bash</code>, plugin, MCP, <code>lsp</code>, <code>agent_add</code>, <code>skill_add</code> and <code>mcp_add</code> call requires fresh interactive consent, even in <code>auto</code> or <code>bypassPermissions</code>. Neither <code>-y</code> (<code>--yes</code>) nor “always” can approve these calls. Non-interactive runs deny them.</li>
 <li><strong>A-6</strong> — hubs and webhook URLs are operator-configured and therefore trusted by the operator.</li>
 </ol>
 <h2 id="s3">3 · Functional Requirements</h2>

@@ -55,13 +55,23 @@ func New(mode string) *Engine {
 	return &Engine{Mode: m}
 }
 
-// IsWriteOp reports whether the operation mutates the workspace or runs code.
-func IsWriteOp(op string) bool {
+// FreshConsent marks capabilities that cannot be granted by policy defaults,
+// remembered decisions or headless auto-approval.
+func FreshConsent(op string) bool {
 	switch op {
-	case "write", "edit", "bash", "apply_patch", "plugin":
+	case "bash", "plugin", "mcp", "lsp", "agent_add", "skill_add", "mcp_add":
 		return true
 	}
 	return false
+}
+
+// IsWriteOp reports whether the operation mutates the workspace or runs code.
+func IsWriteOp(op string) bool {
+	switch op {
+	case "write", "edit", "apply_patch":
+		return true
+	}
+	return FreshConsent(op)
 }
 
 // Check resolves the decision for op on target (path or shell command).
@@ -69,12 +79,15 @@ func (e *Engine) Check(op, target string) Decision {
 	if IsWriteOp(op) && len(e.Protect) > 0 && pathmatch.MatchAny(e.Protect, target) {
 		return Deny // FR-8.7: protected paths cannot be overridden
 	}
+	if IsWriteOp(op) && (e.ReadOnly || e.Mode == Plan) {
+		return Deny
+	}
 	d := e.rules(op, target)
+	if FreshConsent(op) && d != Deny {
+		return e.askOrDeny(op)
+	}
 	if d < 0 {
 		d = e.modeDefault(op)
-	}
-	if e.ReadOnly && d == Allow && IsWriteOp(op) {
-		return Deny // read-only guard applies to rules too
 	}
 	return d
 }

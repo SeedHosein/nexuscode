@@ -128,6 +128,7 @@ func TestCompanyPermissionDenyEscalatesToParent(t *testing.T) {
 	comp, _, root := companyHarness(t,
 		[]model.MockStep{
 			{Tool: "hire", Args: json.RawMessage(`{"name":"shell-worker","task":"run the command","agent":"build","provider":"mockwork","model":"fast"}`)},
+			{Text: "acknowledged denial"}, // the escalation consumes a provider turn
 			{Tool: "talk", Args: json.RawMessage(`{"id":"n1","message":"user denied bash — write the output into result.md instead"}`)},
 			{Text: "guided the employee"},
 		},
@@ -186,6 +187,8 @@ func TestCompanySlotsWaitingVsRunning(t *testing.T) {
 		},
 		func(o *CompanyOpts) { o.MaxParallel = 1; o.AutoApprove = true },
 	)
+	comp.opts.AutoApprove = false
+	comp.AskHook = func(_ *CompanyNode, op, target string) bool { return op == "bash" && target == "sleep 0.2" }
 	// observe slot usage from the limiter while the run progresses
 	stop := make(chan struct{})
 	go func() {

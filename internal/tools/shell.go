@@ -38,10 +38,19 @@ func (t bashTool) Exec(ctx context.Context, args map[string]any, _ func(string))
 	if runtime.GOOS == "windows" {
 		shell, shellArg = "cmd", "/C"
 	}
-	cmdArgs := append(sandboxPrefix(t.env.Sandbox), shell, shellArg, command)
+	prefix := sandboxPrefix(t.env.Sandbox)
+	if t.env.Sandbox.Enabled && len(prefix) == 0 {
+		return "", fmt.Errorf("requested sandbox is unavailable; refusing shell execution")
+	}
+	cmdArgs := append(prefix, shell, shellArg, command)
 	cmd := exec.CommandContext(cctx, cmdArgs[0], cmdArgs[1:]...)
 	cmd.Dir = t.env.Root
-	cmd.Env = os.Environ()
+	cmd.Env = []string{}
+	for _, key := range []string{"PATH", "HOME", "USER", "LANG", "LC_ALL", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "WINDIR", "USERPROFILE", "PATHEXT"} {
+		if v, ok := os.LookupEnv(key); ok {
+			cmd.Env = append(cmd.Env, key+"="+v)
+		}
+	}
 	// run the command in its own process group and kill the whole group on
 	// cancel — CommandContext alone only kills the direct child, so children
 	// like `sleep` survive and their inherited pipes keep Wait() blocked
@@ -55,7 +64,7 @@ func (t bashTool) Exec(ctx context.Context, args map[string]any, _ func(string))
 		}
 	}
 	cmd.WaitDelay = 2 * time.Second
-	var out bytes.Buffer
+	var out cappedOutput
 	cmd.Stdout = &out
 	cmd.Stderr = &out
 	runErr := cmd.Run()
@@ -74,6 +83,16 @@ func (t bashTool) Exec(ctx context.Context, args map[string]any, _ func(string))
 	}
 	return t.env.Redact(res), nil
 }
+
+// Drain both streams without retaining more than one byte past the limit.
+type cappedOutput struct{ buf bytes.Buffer }
+
+func (o *cappedOutput) Write(p []byte) (int, error) {
+	n := min(len(p), OutCap+1-o.buf.Len())
+	o.buf.Write(p[:n])
+	return len(p), nil
+}
+func (o *cappedOutput) String() string { return o.buf.String() }
 
 func exitCode(err error) (int, bool) {
 	if ee, ok := err.(*exec.ExitError); ok {
@@ -101,5 +120,5 @@ func sandboxPrefix(s SandboxCfg) []string {
 			}
 		}
 	}
-	return nil // fall back silently; doctor surfaces the warning
+	return nil
 }

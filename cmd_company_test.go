@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -70,12 +72,11 @@ func TestCompanyHeadlessPermissionPolicies(t *testing.T) {
 		name   string
 		flags  []string
 		config map[string]any
-		allow  bool
 	}{
-		{name: "long yes", flags: []string{"--yes"}, allow: true},
-		{name: "short yes", flags: []string{"-y"}, allow: true},
-		{name: "explicit auto", flags: []string{"--permission", "auto"}, allow: true},
-		{name: "configured auto", config: map[string]any{"permission": "auto"}, allow: true},
+		{name: "long yes", flags: []string{"--yes"}},
+		{name: "short yes", flags: []string{"-y"}},
+		{name: "explicit auto", flags: []string{"--permission", "auto"}},
+		{name: "configured auto", config: map[string]any{"permission": "auto"}},
 		{name: "plan survives yes", flags: []string{"--yes", "--permission", "plan"}},
 		{name: "ask mode survives yes", flags: []string{"--yes", "--mode", "ask"}},
 		{name: "deny rule survives yes", flags: []string{"--yes"}, config: map[string]any{"permission_rules": map[string]any{"deny": []string{"bash:*"}}}},
@@ -87,8 +88,8 @@ func TestCompanyHeadlessPermissionPolicies(t *testing.T) {
 				t.Fatalf("command did not complete: %v\n%s", err, out)
 			}
 			_, err = os.Stat(filepath.Join(root, "approval-proof.txt"))
-			if (err == nil) != tt.allow || (err != nil && !os.IsNotExist(err)) {
-				t.Fatalf("allow=%v; artifact stat=%v\n%s", tt.allow, err, out)
+			if !os.IsNotExist(err) {
+				t.Fatalf("expected headless shell denial; artifact stat=%v\n%s", err, out)
 			}
 		})
 	}
@@ -96,25 +97,31 @@ func TestCompanyHeadlessPermissionPolicies(t *testing.T) {
 
 func TestCompanyHeadlessInterrupt(t *testing.T) {
 	root, cmd := companyCommandFixture(t, []string{"--yes"}, nil)
-	// A real blocking tool makes cancellation observable without a live provider.
-	script := `[{"tool":"bash","args":{"command":"printf started > started.txt; sleep 30"}},{"text":"should not finish"}]`
+	// Block in a loopback fetch, not a shell requiring interactive consent.
+	started := make(chan struct{}, 1)
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		started <- struct{}{}
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer server.Close()
+	defer close(release)
+	script := `[{"tool":"fetch","args":{"url":"` + server.URL + `"}},{"text":"should not finish"}]`
 	if err := os.WriteFile(filepath.Join(root, "root.json"), []byte(script), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		if _, err := os.Stat(filepath.Join(root, "started.txt")); err == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
-			t.Fatal("tool did not start")
-		}
-		time.Sleep(10 * time.Millisecond)
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		t.Fatal("tool did not start")
 	}
 	if err := cmd.Process.Signal(os.Interrupt); err != nil {
 		t.Fatal(err)

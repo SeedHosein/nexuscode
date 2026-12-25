@@ -57,7 +57,7 @@ open the interactive surface. An empty task prints usage and exits with status 2
 | `--max-depth N` | `0` (unlimited) | Bound delegation depth. Root is depth 0; `1` allows direct employees but no grandchildren. Non-positive values are unlimited. |
 | `--allow-provider p1,p2` | empty (any) | Exact provider-name allowlist for employees at every depth, not the root. |
 | `--allow-model m1,m2` | empty (any) | Exact model-name allowlist for employees at every depth, not the root; no glob or provider/model pair matching. |
-| `--yes`, `-y` | `false` | Approve permission **asks** without a sidebar; does not override explicit denies, protected paths or read-only guards. |
+| `--yes`, `-y` | `false` | Approve ordinary permission **asks** without a sidebar; does not override explicit denies, protected paths or read-only guards. |
 
 Allowlist entries are comma-separated, trimmed and case-sensitive. Empty entries
 are ignored. Leaving filters empty does not install providers or credentials;
@@ -161,11 +161,12 @@ base mode, so use a documented read-only persona such as `supervisor` for a root
 review and check the effective configuration rather than treating `--mode` as a
 universal override.
 
-- **Interactive asks:** the sidebar identifies agent, operation and target.
+- Every `bash`, plugin, MCP, `lsp`, `agent_add`, `skill_add` and `mcp_add` call requires fresh interactive consent, even in `auto` or `bypassPermissions`. Neither `-y` (`--yes`) nor “always” can approve these calls. Non-interactive runs deny them.
+- **Ordinary interactive asks:** the sidebar identifies agent, operation and target.
   Approve once, deny, or choose **always** for the exact operation/target pair
   across this run. “Always” is shared across nodes, not a permanent config rule.
 - **Headless asks:** without `--yes`/`-y`, asks immediately resolve to denial;
-  there is no stdin approval dialogue. With either flag, only asks are approved.
+  there is no stdin approval dialogue. With either flag, only ordinary asks are approved.
   Already-allowed operations do not need the flag; hard-denied operations never
   reach that callback. `--yes` is not `bypassPermissions`.
 - **Denial escalation:** a rejected ask can notify the employee's parent with
@@ -258,7 +259,7 @@ message is not a filesystem write-verification check.
 | Depth/agent cap reached | Root counts toward total; finished/failed nodes are not removed. Ask the agent to finish inline or start a new run with deliberate caps. |
 | Wrong persona appears | Unknown names fall back to `build`; check persona availability and spelling. |
 | Work appears stuck | Press Ctrl+B to check for asks; permission waits hold capacity. Check provider connectivity, node errors and the possible 60-second denial-guidance wait. |
-| `--yes` still cannot edit/run commands | Inspect explicit denies, protected paths, effective mode and inherited/persona read-only settings. Do not loosen policy just to suppress an error. |
+| `--yes` still cannot edit/run commands | Mandatory consent is unavailable headlessly. Inspect explicit denies, protected paths, effective mode and inherited/persona read-only settings. Do not loosen policy just to suppress an error. |
 | No saved runs / ID not found | Use the same project root; check `.nexuscode/company/`, file permissions and JSON validity. Listing skips unreadable/invalid entries. |
 | “raw mode unavailable” | Run the interactive surface in a real TTY, or use `nexuscode company [flags] "task"` headlessly. |
 | JSON output or attachments/worktree missing | Shared flags are parsed but those command-handler behaviors are not implemented for company; see CLI compatibility note. |

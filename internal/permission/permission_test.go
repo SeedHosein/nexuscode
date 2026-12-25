@@ -17,10 +17,10 @@ func TestModeDefaults(t *testing.T) {
 		{"plan", "write", Deny},
 		{"plan", "bash", Deny},
 		{"auto", "write", Allow},
-		{"auto", "bash", Allow},
+		{"auto", "bash", Deny},
 		{"dontAsk", "write", Deny},
 		{"dontAsk", "read", Allow},
-		{"bypassPermissions", "bash", Allow},
+		{"bypassPermissions", "bash", Deny},
 		{"bogus", "read", Allow}, // invalid mode falls back to default
 		{"bogus", "write", Deny},
 	}
@@ -88,6 +88,32 @@ func TestReadOnlyGuard(t *testing.T) {
 	}
 	if e.Check("read", "x.txt") != Allow {
 		t.Error("reads stay allowed")
+	}
+}
+
+func TestFreshConsent(t *testing.T) {
+	for _, mode := range ValidModes {
+		e := New(mode)
+		e.AskFn = func(string, string) bool { return true }
+		e.Allow = []string{"*"}
+		for _, op := range []string{"bash", "mcp", "plugin", "lsp", "agent_add", "skill_add", "mcp_add"} {
+			want := Ask
+			if e.Mode == Plan || e.Mode == DontAsk {
+				want = Deny
+			}
+			if e.Check(op, "task") != want {
+				t.Errorf("%s %s", mode, op)
+			}
+			e.ReadOnly = true
+			if e.Check(op, "task") != Deny {
+				t.Fatal("expected read-only denial", op)
+			}
+			e.ReadOnly = false
+		}
+		e.Deny = []string{"bash:*"}
+		if e.Check("bash", "task") != Deny {
+			t.Fatal("deny must win")
+		}
 	}
 }
 

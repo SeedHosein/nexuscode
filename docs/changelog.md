@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.8.15 (2026-12-25)
+
+- Every `bash`, plugin, MCP, `lsp`, `agent_add`, `skill_add` and `mcp_add` call requires fresh interactive consent, even in `auto` or `bypassPermissions`. Neither `-y` (`--yes`) nor “always” can approve these calls. Non-interactive runs deny them.
+- Plan mode and read-only restrictions are hard limits: approval cannot enable writes or execution. `apply_patch` checks permissions for each file. Built-in file tools cannot write to project metadata: `.nexuscode`, `.nexuscode.hiden`, `.git` or `AGENTS.md`.
+- These checks are not an OS sandbox. Approved commands can affect the host, including files outside the workspace. Enable only trusted hooks and run NexusCode in a dedicated low-privilege container.
+- Shell commands inherit only selected environment variables. Output buffering is bounded. A requested but unavailable sandbox stops execution.
+- [Linux QA results](qa-1.8.15.md).
+
 ## v1.8.14 (2026-12-25)
 
 - Keep sessions running independently in background tabs. Use the keyboard or mouse to switch tabs and focus either pane in split view.

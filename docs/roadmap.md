@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current source: **v1.8.14**. Independent background session tabs, split-pane focus, keyboard and mouse navigation, Company subtree stop and reduced terminal flicker. See [verification scope](qa-1.8.14.md).
+Current source: **v1.8.15**. Per-call consent and protected project files. Published downloads remain pinned to v1.8.14. See [verification scope](qa-1.8.15.md).
 
 ## Shipped since v1.6
 

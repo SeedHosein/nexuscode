@@ -21,6 +21,7 @@ import (
 	"sync"
 
 	"github.com/SeedHosein/nexuscode/internal/model"
+	"github.com/SeedHosein/nexuscode/internal/permission"
 	"github.com/SeedHosein/nexuscode/internal/session"
 )
 
@@ -391,6 +392,9 @@ func (c *Company) DecidePerm(id, decision string) bool {
 	for i := range c.st.PermLog {
 		p := &c.st.PermLog[i]
 		if p.ID == id && p.Answer == "" {
+			if decision == "always" && permission.FreshConsent(p.Op) {
+				decision = "approved"
+			}
 			p.Answer = decision
 			nodeID = p.Node
 			if ch == nil {

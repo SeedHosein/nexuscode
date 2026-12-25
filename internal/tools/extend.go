@@ -159,7 +159,7 @@ func (t skillTool) Exec(_ context.Context, args map[string]any, _ func(string)) 
 type skillAddTool struct{ env *Env }
 
 func (t skillAddTool) Name() string { return "skill_add" }
-func (t skillAddTool) Op() string   { return "write" }
+func (t skillAddTool) Op() string   { return "skill_add" }
 func (t skillAddTool) Schema() string {
 	return `skill_add(name, [description]) — persist a new project skill (markdown at .nexuscode/skills/<name>.md)`
 }
@@ -191,7 +191,7 @@ func (t agentListTool) Exec(_ context.Context, args map[string]any, _ func(strin
 type agentAddTool struct{ env *Env }
 
 func (t agentAddTool) Name() string { return "agent_add" }
-func (t agentAddTool) Op() string   { return "write" }
+func (t agentAddTool) Op() string   { return "agent_add" }
 func (t agentAddTool) Schema() string {
 	return `agent_add(name, [description]) — scaffold a new project agent (markdown at .nexuscode/agents/<name>.md)`
 }
@@ -208,7 +208,7 @@ func (t agentAddTool) Exec(_ context.Context, args map[string]any, _ func(string
 type mcpAddTool struct{ env *Env }
 
 func (t mcpAddTool) Name() string { return "mcp_add" }
-func (t mcpAddTool) Op() string   { return "write" }
+func (t mcpAddTool) Op() string   { return "mcp_add" }
 func (t mcpAddTool) Schema() string {
 	return `mcp_add(name, [command], [args=[...]], [url]) — register an MCP server in the project config`
 }
@@ -291,7 +291,7 @@ func (t mcpCallTool) Exec(ctx context.Context, args map[string]any, _ func(strin
 type lspTool struct{ env *Env }
 
 func (t lspTool) Name() string { return "lsp" }
-func (t lspTool) Op() string   { return "read" }
+func (t lspTool) Op() string   { return "lsp" }
 func (t lspTool) Schema() string {
 	return `lsp(operation=definition|references|hover|document_symbols|workspace_symbols, path, [line], [col], [query]) — language-server queries`
 }

@@ -380,13 +380,13 @@ func (c *Company) askFor(node *CompanyNode) func(op, target string) bool {
 			c.mu.Unlock()
 			return false
 		}
-		if containsStr(c.st.AlwaysAllowed, key) {
+		if !permission.FreshConsent(op) && containsStr(c.st.AlwaysAllowed, key) {
 			c.mu.Unlock()
 			return true
 		}
 		if c.opts.AutoApprove {
 			c.mu.Unlock()
-			return true
+			return !permission.FreshConsent(op)
 		}
 		if c.AskHook != nil {
 			c.mu.Unlock()

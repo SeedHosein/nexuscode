@@ -19,7 +19,7 @@ import (
 )
 
 // builtinProtected hard-deny writes even without user configuration (NFR-5).
-var builtinProtected = []string{".env", ".env.*", "*.pem", "id_rsa*", "*.keystore", "credentials*"}
+var builtinProtected = []string{".nexuscode", ".nexuscode.hiden", ".git", "agents.md", ".env", ".env.*", "*.pem", "id_rsa*", "*.keystore", "credentials*"}
 
 func (e *Env) resolve(p string) (string, error) {
 	if p == "" {
@@ -41,8 +41,10 @@ func (e *Env) rel(p string) string {
 
 // guardWrite refuses sensitive paths regardless of permission mode.
 func guardWrite(rel string) error {
-	if pathmatch.MatchAny(builtinProtected, rel) || rel == ".git" || strings.HasPrefix(rel, ".git/") {
-		return fmt.Errorf("refusing to modify protected path %q (credentials and git internals are off-limits)", rel)
+	for _, part := range strings.Split(rel, "/") {
+		if pathmatch.MatchAny(builtinProtected, strings.ToLower(strings.TrimRight(part, " ."))) {
+			return fmt.Errorf("refusing to modify protected path %q", rel)
+		}
 	}
 	return nil
 }
@@ -106,20 +108,19 @@ func (t writeTool) Schema() string {
 	return `write(path, content) — create or overwrite a file (parent dirs auto-created); triggers a snapshot`
 }
 func (t writeTool) Exec(_ context.Context, args map[string]any, _ func(string)) (string, error) {
-	abs, err := t.env.resolve(ArgsString(args, "path"))
+	r, err := os.OpenRoot(t.env.Root)
 	if err != nil {
 		return "", err
 	}
-	rel := t.env.rel(abs)
-	if err := guardWrite(rel); err != nil {
+	defer r.Close()
+	rel, err := mutationPath(r, ArgsString(args, "path"))
+	if err != nil {
 		return "", err
 	}
+	abs := filepath.Join(t.env.Root, filepath.FromSlash(rel))
 	content := ArgsString(args, "content")
 	fin, capErr := t.env.Snap.Capture(t.env.Root, abs)
-	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(abs, []byte(content), 0o644); err != nil {
+	if err := replaceFile(r, rel, []byte(content)); err != nil {
 		return "", err
 	}
 	if capErr == nil && fin != nil {
@@ -141,20 +142,22 @@ func (t editTool) Schema() string {
 	return `edit(path, old_text, new_text, [replace_all]) — exact-match replace inside one file; fails when the text occurs 0 or >1 times unless replace_all`
 }
 func (t editTool) Exec(_ context.Context, args map[string]any, _ func(string)) (string, error) {
-	abs, err := t.env.resolve(ArgsString(args, "path"))
+	r, err := os.OpenRoot(t.env.Root)
 	if err != nil {
 		return "", err
 	}
-	rel := t.env.rel(abs)
-	if err := guardWrite(rel); err != nil {
+	defer r.Close()
+	rel, err := mutationPath(r, ArgsString(args, "path"))
+	if err != nil {
 		return "", err
 	}
+	abs := filepath.Join(t.env.Root, filepath.FromSlash(rel))
 	oldText := ArgsString(args, "old_text")
 	newText := ArgsString(args, "new_text")
 	if oldText == "" {
 		return "", errors.New("old_text is required (read the file first)")
 	}
-	data, err := os.ReadFile(abs)
+	data, err := r.ReadFile(rel)
 	if err != nil {
 		return "", err
 	}
@@ -173,7 +176,7 @@ func (t editTool) Exec(_ context.Context, args map[string]any, _ func(string)) (
 	} else {
 		out = strings.Replace(src, oldText, newText, 1)
 	}
-	if err := os.WriteFile(abs, []byte(out), 0o644); err != nil {
+	if err := replaceFile(r, rel, []byte(out)); err != nil {
 		return "", err
 	}
 	if capErr == nil && fin != nil {

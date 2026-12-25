@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/SeedHosein/nexuscode/internal/engine"
+	"github.com/SeedHosein/nexuscode/internal/permission"
 )
 
 // permAsk is one interactive approval request from a running agent. The web UI
@@ -72,7 +73,7 @@ func (b *permBroker) Ask(op, target string) bool {
 		b.mu.Unlock()
 		return false
 	}
-	if b.always[op+"\n"+target] {
+	if !permission.FreshConsent(op) && b.always[op+"\n"+target] {
 		b.mu.Unlock()
 		return true
 	}
@@ -111,7 +112,7 @@ func (b *permBroker) decide(id, decision string) bool {
 		return false
 	}
 	delete(b.asks, id)
-	if d == "always" {
+	if d == "always" && !permission.FreshConsent(a.op) {
 		b.always[a.op+"\n"+a.target] = true
 	}
 	emit := b.emit

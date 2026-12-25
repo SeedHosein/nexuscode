@@ -8,7 +8,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -73,10 +72,10 @@ func parsePatch(text string) ([]filePatch, error) {
 			p := cleanPath(strings.TrimPrefix(ln, "+++ "))
 			if p == "/dev/null" {
 				cur.isDel = true // deleted file: new side absent
-			} else {
-				if cur.path == "" {
-					cur.path = p
-				}
+			} else if cur.path == "" {
+				cur.path = p
+			} else if cur.path != p {
+				return nil, fmt.Errorf("patch renames are not supported: %q to %q", cur.path, p)
 			}
 		case strings.HasPrefix(ln, "@@"):
 			if cur == nil {
@@ -110,7 +109,7 @@ func cleanPath(p string) string {
 	p = strings.TrimSpace(p)
 	p = strings.TrimSuffix(p, "\t")
 	if strings.HasPrefix(p, "a/") {
-		p = strings.TrimPrefix(p, "a/")
+		return strings.TrimPrefix(p, "a/")
 	}
 	if strings.HasPrefix(p, "b/") {
 		p = strings.TrimPrefix(p, "b/")
@@ -160,19 +159,23 @@ func parseHunkHeader(ln string) (hunk, error) {
 }
 
 // applyToFile applies all hunks of one file; validates context strictly.
-func applyToFile(root, path string, fp filePatch) (string, error) {
-	abs := path
-	if !filepath.IsAbs(abs) {
-		abs = filepath.Join(root, filepath.FromSlash(path))
-	}
-	if err := guardWrite(path); err != nil {
+func applyToFile(r *os.Root, fp filePatch) (string, error) {
+	path := fp.path
+	info, err := checkTarget(r, path)
+	if err != nil {
 		return "", err
 	}
 	src := ""
-	if data, err := os.ReadFile(abs); err == nil {
+	if fp.isNew {
+		if info != nil {
+			return "", fmt.Errorf("new-file patch targets existing file %s", path)
+		}
+	} else {
+		data, err := r.ReadFile(path)
+		if err != nil {
+			return "", err
+		}
 		src = strings.TrimSuffix(string(data), "\n")
-	} else if !fp.isNew {
-		return "", fmt.Errorf("target %s does not exist (patch is not marked new file)", path)
 	}
 	oldLines := splitKeepEmpty(src)
 	out := make([]string, 0, len(oldLines)+64)
@@ -229,15 +232,12 @@ func applyToFile(root, path string, fp filePatch) (string, error) {
 		pos++
 	}
 	if fp.isDel {
-		if err := os.Remove(abs); err != nil {
+		if err := r.Remove(path); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("deleted %s", path), nil
 	}
-	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(abs, []byte(strings.Join(out, "\n")+"\n"), 0o644); err != nil {
+	if err := replaceFile(r, path, []byte(strings.Join(out, "\n")+"\n")); err != nil {
 		return "", err
 	}
 	plus, minus := 0, 0
@@ -271,36 +271,20 @@ func matchPrefix(oldLines []string, at int, hunkLines []string, ctx int) bool {
 }
 
 func (t patchTool) Exec(_ context.Context, args map[string]any, _ func(string)) (string, error) {
-	text := ArgsString(args, "patch")
-	if text == "" {
-		return "", fmt.Errorf("patch is required")
-	}
-	fps, err := parsePatch(text)
+	r, err := os.OpenRoot(t.env.Root)
 	if err != nil {
 		return "", err
 	}
-	if len(fps) == 0 {
-		return "", fmt.Errorf("no file diffs found in patch")
-	}
-	// snapshot everything first (atomic undo)
-	var paths []string
-	for _, fp := range fps {
-		paths = append(paths, fp.path)
+	defer r.Close()
+	fps, paths, err := checkedPatch(r, ArgsString(args, "patch"))
+	if err != nil {
+		return "", err
 	}
 	fin, capErr := t.env.Snap.Capture(t.env.Root, paths...)
-	// pre-validate: new files must not exist
-	for _, fp := range fps {
-		if fp.isNew {
-			abs := filepath.Join(t.env.Root, filepath.FromSlash(fp.path))
-			if _, err := os.Stat(abs); err == nil {
-				return "", fmt.Errorf("new-file patch targets existing file %s", fp.path)
-			}
-		}
-	}
 	var b strings.Builder
 	ok := 0
 	for _, fp := range fps {
-		res, err := applyToFile(t.env.Root, fp.path, fp)
+		res, err := applyToFile(r, fp)
 		if err != nil {
 			fmt.Fprintf(&b, "FAIL %s: %v\n", fp.path, err)
 		} else {
@@ -318,4 +302,31 @@ func (t patchTool) Exec(_ context.Context, args map[string]any, _ func(string)) 
 		t.env.PostSnapshot("apply_patch", paths...)
 	}
 	return b.String(), nil
+}
+
+func checkedPatch(r *os.Root, text string) ([]filePatch, []string, error) {
+	fps, err := parsePatch(text)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(fps) == 0 {
+		return nil, nil, fmt.Errorf("no file diffs found in patch")
+	}
+	paths := make([]string, len(fps))
+	for i, fp := range fps {
+		rel, err := mutationPath(r, fp.path)
+		if err != nil {
+			return nil, nil, err
+		}
+		if fp.isNew {
+			if _, err := r.Lstat(rel); err == nil {
+				return nil, nil, fmt.Errorf("new-file patch targets existing file %s", rel)
+			} else if !os.IsNotExist(err) {
+				return nil, nil, err
+			}
+		}
+		fps[i].path = rel
+		paths[i] = rel
+	}
+	return fps, paths, nil
 }

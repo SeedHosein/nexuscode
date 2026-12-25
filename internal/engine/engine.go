@@ -127,6 +127,8 @@ func New(opts Options) (*Engine, error) {
 	if opts.Perms == nil {
 		opts.Perms = permission.New("default")
 	}
+	policy := *opts.Perms
+	opts.Perms = &policy
 	if opts.ReadOnly {
 		opts.Perms.ReadOnly = true
 	}
@@ -515,35 +517,59 @@ func (e *Engine) executeTool(ctx context.Context, name string, args map[string]a
 func (e *Engine) gatedExec(ctx context.Context, tool tools.Tool, args map[string]any) (string, string) {
 	op := tool.Op()
 	target := targetFor(op, args)
-	// orchestration paths scope (FR-7.4)
-	if len(e.pathsScope) > 0 && permission.IsWriteOp(op) && !underAnyScope(e.pathsScope, target) {
-		return fmt.Sprintf("[tool] DENIED: %s targets %q outside this subtask's assigned paths (%s)", op, target, strings.Join(e.pathsScope, ", ")), "denied"
+	targets := []string{target}
+	switch tool.Name() {
+	case "write", "edit", "apply_patch":
+		if op == tool.Name() {
+			paths, err := tools.MutationPaths(e.opts.Env.Root, tool.Name(), args)
+			if err != nil || len(paths) == 0 {
+				return "[tool] DENIED: invalid or protected workspace target", "denied"
+			}
+			targets = paths
+			target = strings.Join(paths, ", ")
+		}
 	}
-	if permission.IsWriteOp(op) && e.opts.Perms.ReadOnly {
-		return "[tool] DENIED: this run is read-only", "denied"
+	if permission.FreshConsent(op) && op != "bash" {
+		data, err := json.Marshal(args)
+		if err != nil {
+			return "[tool] invalid request", "invalid_args"
+		}
+		target = tool.Name() + " " + string(data)
 	}
-	switch e.opts.Perms.Check(op, target) {
-	case permission.Deny:
-		return fmt.Sprintf("[tool] DENIED by permission engine (%s)", e.opts.Perms.Mode), "denied"
-	case permission.Ask:
-		_, blocked, _ := e.opts.Hooks.Fire(ctx, "on_approval", map[string]any{"tool": tool.Name(), "op": op, "target": target})
-		if blocked {
+	ask := false
+	for _, path := range targets {
+		if len(e.pathsScope) > 0 && permission.IsWriteOp(op) && (permission.FreshConsent(op) || !underAnyScope(e.pathsScope, path)) {
+			return "[tool] DENIED: outside this subtask's assigned paths", "denied"
+		}
+		switch e.opts.Perms.Check(op, path) {
+		case permission.Deny:
+			return fmt.Sprintf("[tool] DENIED by permission engine (%s)", e.opts.Perms.Mode), "denied"
+		case permission.Ask:
+			ask = true
+		}
+	}
+	if ask {
+		target = e.opts.Env.Redact(target)
+		if _, blocked, _ := e.opts.Hooks.Fire(ctx, "on_approval", map[string]any{"tool": tool.Name(), "op": op, "target": target}); blocked {
 			return "[tool] BLOCKED by on_approval hook", "blocked"
 		}
-		if !e.opts.Perms.Approve(op, target) {
-			return fmt.Sprintf("[tool] DENIED by permission engine (%s) — user declined", e.opts.Perms.Mode), "denied"
+		if ctx.Err() != nil || !e.opts.Perms.Approve(op, target) {
+			return "[tool] DENIED by permission engine — approval required or declined", "denied"
 		}
 	}
 	payload := map[string]any{"tool": tool.Name(), "op": op, "target": target, "args": args}
 	if _, blocked, _ := e.opts.Hooks.Fire(ctx, "pre_tool", payload); blocked {
 		return "[tool] BLOCKED by pre_tool hook", "blocked"
 	}
+	if ctx.Err() != nil {
+		return "[tool] cancelled before execution", "cancelled"
+	}
 	out, err := tool.Exec(ctx, args, func(chunk string) {
-		e.emit(Event{Type: "tool_token", Tool: tool.Name(), Content: chunk, Data: map[string]any{"source": "tool", "agent": tool.Name()}})
+		e.emit(Event{Type: "tool_token", Tool: tool.Name(), Content: e.opts.Env.Redact(chunk), Data: map[string]any{"source": "tool", "agent": tool.Name()}})
 	})
 	if err != nil && out == "" {
 		out = "[tool error] " + err.Error()
-		telemetry.Event(e.opts.Telemetry, "tool_error", map[string]any{"tool": tool.Name(), "error": err.Error()})
+		telemetry.Event(e.opts.Telemetry, "tool_error", map[string]any{"tool": tool.Name(), "error": e.opts.Env.Redact(err.Error())})
 	} else if err != nil {
 		out += "\n[tool error] " + err.Error()
 	}

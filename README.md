@@ -2,7 +2,7 @@
 
 **nexuscode** is a portable, single-binary, plugin-extensible AI coding agent that runs in the terminal and behind headless protocol surfaces. One static Go binary embeds the engine, tools, registries and TUI; all model inference, MCP servers, LSP servers, plugin tools and browsers are external processes or endpoints the binary orchestrates. The core is dependency-free and plugin-agnostic: any optional capability lives inside a plugin and disappears when the plugin is removed.
 
-Current source: **v1.8.14** — Independent background session tabs, split-pane focus, keyboard and mouse navigation, Company subtree stop and reduced terminal flicker. Published downloads: v1.8.14. See [changes](docs/changelog.md) and [verification scope](docs/qa-1.8.14.md).
+Current source: **v1.8.15** — Per-call consent and protected project files. Published downloads remain pinned to v1.8.14. See [changes](docs/changelog.md) and [verification scope](docs/qa-1.8.15.md).
 
 [Documentation](https://seedhosein.github.io/nexuscode/) · [Command reference](https://seedhosein.github.io/nexuscode/docs/cli/commands.html) · [Releases and downloads](https://github.com/SeedHosein/nexuscode/releases) · [MIT license](LICENSE)
 
@@ -59,6 +59,14 @@ nexuscode update --force    # reinstall the current version
 - **Surfaces** (FR-13/14/15): four UIs (below), full CLI, HTTP API with SSE + Basic auth/CORS + first-party dashboard + remote runner, ACP over ndjson stdio, headless `--json` / `--stream-json` / `--json-schema`.
 - **Ops** (FR-16–20): lifecycle hooks (8 points), layered config with typed `set` and hints, opt-in telemetry honoring `DO_NOT_TRACK` (flushed on every exit path), stats + cost analytics, doctor, first-run wizard, golden-session eval harness, 11-platform release pipeline.
 
+## Tool permissions and host safety
+
+Every `bash`, plugin, MCP, `lsp`, `agent_add`, `skill_add` and `mcp_add` call requires fresh interactive consent, even in `auto` or `bypassPermissions`. Neither `-y` (`--yes`) nor “always” can approve these calls. Non-interactive runs deny them.
+
+Plan mode and read-only restrictions are hard limits: approval cannot enable writes or execution. `apply_patch` checks permissions for each file. Built-in file tools cannot write to project metadata: `.nexuscode`, `.nexuscode.hiden`, `.git` or `AGENTS.md`.
+
+These checks are not an OS sandbox. Approved commands can affect the host, including files outside the workspace. Enable only trusted hooks and run NexusCode in a dedicated low-privilege container.
+
 ## Four UI surfaces
 
 Two are built-in defaults; two are optional surfaces that install and uninstall cleanly:
@@ -85,7 +93,7 @@ Company mode builds a recursive team rather than a single orchestrated wave: a d
 nexuscode company --max-parallel 4 --max-agents 16 --max-depth 3 "implement the project plan"
 ```
 
-In the interactive TUI, `/company "task"` opens the live org graph, per-agent chats and permission sidebar. While running, `i`/`m` sends a message to the selected employee and `b` broadcasts to active nodes; finished companies stay writable for follow-ups. `Ctrl+E` opens/closes the latest tool or subagent output in the fullscreen and company views (`/output` in the classic REPL). `/company list` lists saved runs and `/company open [id]` resumes a saved run. `/tui company` opens the newest run. In fullscreen, `Ctrl+G` cycles chat and Company views, `Ctrl+T` opens a session tab, `Ctrl+W` detaches it without stopping work, and `Ctrl+R` reopens it. Runs persist under `.nexuscode/company/`. Use `--allow-provider` and `--allow-model` to constrain employee routing; `--max-parallel` defaults to unlimited and the default total-agent cap is 64. **Headless permission asks fail closed by default**; `--yes`/`-y` approves asks only, not explicit denies or read-only restrictions. Deterministic command/engine regressions cover preservation of those restrictions; the live read-only mode checks observed voluntary refusals, not attempted writes denied by the engine. SIGINT stops the headless run, saves stopped state, prints the history ID and exits with status 130. See the [company guide](docs/company.md) for supervision, limits and the comparison with `orchestrate`.
+In the interactive TUI, `/company "task"` opens the live org graph, per-agent chats and permission sidebar. While running, `i`/`m` sends a message to the selected employee and `b` broadcasts to active nodes; finished companies stay writable for follow-ups. `Ctrl+E` opens/closes the latest tool or subagent output in the fullscreen and company views (`/output` in the classic REPL). `/company list` lists saved runs and `/company open [id]` resumes a saved run. `/tui company` opens the newest run. In fullscreen, `Ctrl+G` cycles chat and Company views, `Ctrl+T` opens a session tab, `Ctrl+W` detaches it without stopping work, and `Ctrl+R` reopens it. Runs persist under `.nexuscode/company/`. Use `--allow-provider` and `--allow-model` to constrain employee routing; `--max-parallel` defaults to unlimited and the default total-agent cap is 64. **Headless permission asks fail closed by default**; `--yes`/`-y` approves ordinary asks only, never mandatory consent or hard denials. SIGINT stops the headless run, saves stopped state, prints the history ID and exits with status 130. See the [company guide](docs/company.md) for supervision, limits and the comparison with `orchestrate`.
 
 ## Quickstart
 
@@ -163,7 +171,7 @@ runs, not exhaustive assurance: read-only modes voluntarily refused edits, and
 JSON-output/persona-mode fixes have deterministic regression coverage but await
 a post-fix live CLI rerun. All 11 v1.8.13 downloads matched SHA256SUMS; the downloaded Linux amd64 binary reports `1.8.13`. See the [v1.8.13 verification scope](docs/qa-1.8.13.md).
 
-The [v1.8.14 QA checklist](docs/qa-1.8.14.md) is pending. Earlier results apply only to the versions tested.
+See [v1.8.15 Linux QA results and verification scope](docs/qa-1.8.15.md).
 
 ## Development
 
