@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/SeedHosein/nexuscode/internal/engine"
+	"github.com/SeedHosein/nexuscode/internal/permission"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -13,15 +14,16 @@ import (
 // Only log/output and model discovery use locks. Workers send lifecycle
 // changes to the terminal loop; never consult the current tab for routing.
 type fsPermission struct {
-	offset   int
-	question string
-	reply    chan bool
+	canRemember, always bool
+	offset              int
+	question            string
+	reply               chan bool
 }
 
 func (s *fsState) ask(ctx context.Context, op, target string) bool {
 	s.askMu.Lock()
 	defer s.askMu.Unlock()
-	req := &fsPermission{question: fmt.Sprintf("Allow %s %q?", op, target), reply: make(chan bool, 1)}
+	req := &fsPermission{canRemember: permission.CanRemember(op, target), question: fmt.Sprintf("Allow %s %q?", op, target), reply: make(chan bool, 1)}
 	select {
 	case <-ctx.Done():
 		return false
@@ -35,7 +37,7 @@ func (s *fsState) ask(ctx context.Context, op, target string) bool {
 	case <-ctx.Done():
 		return false
 	case yes := <-req.reply:
-		return yes && ctx.Err() == nil
+		return yes && ctx.Err() == nil && (!req.always || permission.Remember(op, target))
 	}
 }
 func (s *fsState) answer(yes bool) {

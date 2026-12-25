@@ -132,7 +132,7 @@ func PrepareFiles(root, name string, args map[string]any) (*FileRequest, error) 
 		q.files = append(q.files, destination{abs, real, anchor, filepath.ToSlash(rel)})
 	}
 	if special {
-		warning := "one-time file access"
+		warning := "sensitive file access"
 		if write {
 			warning += "; no undo snapshot"
 		}

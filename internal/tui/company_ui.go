@@ -195,7 +195,11 @@ func (cv *companyView) keyByte(b byte) {
 				if b == 13 || b == 10 {
 					b = 'a'
 				}
-				cv.live.DecidePerm(cv.perms[cv.sideSel].ID, string(b))
+				req := cv.perms[cv.sideSel]
+				if b == 'l' && !req.CanRemember {
+					return
+				}
+				cv.live.DecidePerm(req.ID, string(b))
 				cv.perms = cv.live.PendingPerms()
 				cv.sideSel = maxInt(0, minInt(cv.sideSel, len(cv.perms)-1))
 			}

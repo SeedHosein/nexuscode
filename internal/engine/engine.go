@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
 	"strings"
 	"sync"
@@ -531,7 +532,7 @@ func (e *Engine) gatedExec(ctx context.Context, tool tools.Tool, args map[string
 			target = strings.Join(targets, ", ")
 			if req.Prompt != "" {
 				mode := e.opts.Perms.Mode
-				if mode == permission.DontAsk || (op != "read" && mode != permission.Bypass) || len(e.pathsScope) > 0 {
+				if (op != "read" && mode != permission.Bypass) || len(e.pathsScope) > 0 {
 					return "[tool] DENIED: file access outside allowed scope", "denied"
 				}
 				grant = req
@@ -540,32 +541,78 @@ func (e *Engine) gatedExec(ctx context.Context, tool tools.Tool, args map[string
 			}
 		}
 	}
-	if permission.FreshConsent(op) && op != "bash" {
+	policy := e.opts.Perms
+	root := e.opts.Env.Root
+	var review permission.Review
+	var shell permission.ShellContext
+	var identity any = targets
+	switch {
+	case op == "bash":
+		shell = permission.AnalyzeShell(root, target)
+		review.Shell(policy, root, target, shell)
+		identity = []any{target, shell, e.opts.Env.Sandbox}
+		target = fmt.Sprintf("%q — %s", target, shell.Detail)
+	case permission.FreshConsent(op) || op == "fetch" || op == "skill":
 		data, err := json.Marshal(args)
 		if err != nil {
 			return "[tool] invalid request", "invalid_args"
 		}
 		target = tool.Name() + " " + string(data)
+		identity = target
+		key := tool.Name()
+		switch op {
+		case "mcp":
+			key = tools.ArgsString(args, "server") + "/" + tools.ArgsString(args, "tool")
+		case "fetch":
+			key = tools.ArgsString(args, "url")
+			if key == "" {
+				key = tool.Name()
+			}
+		case "agent_add", "skill_add", "mcp_add", "skill":
+			key = tools.ArgsString(args, "name")
+		case "lsp":
+			key = tools.ArgsString(args, "path")
+		}
+		review.Target(policy, op, key, false)
+	default:
+		if op == "apply_patch" {
+			identity = args
+			target = "apply_patch: " + target
+		}
+		for _, path := range targets {
+			review.Target(policy, op, path, grant != nil)
+		}
 	}
-	ask := grant != nil
 	for _, path := range targets {
 		if len(e.pathsScope) > 0 && permission.IsWriteOp(op) && (permission.FreshConsent(op) || !underAnyScope(e.pathsScope, path)) {
 			return "[tool] DENIED: outside this subtask's assigned paths", "denied"
 		}
-		switch e.opts.Perms.Check(op, path) {
-		case permission.Deny:
-			return fmt.Sprintf("[tool] DENIED by permission engine (%s)", e.opts.Perms.Mode), "denied"
-		case permission.Ask:
-			ask = true
-		}
 	}
-	if ask {
-		target = e.opts.Env.Redact(target)
-		if _, blocked, _ := e.opts.Hooks.Fire(ctx, "on_approval", map[string]any{"tool": tool.Name(), "op": op, "target": target}); blocked {
-			return "[tool] BLOCKED by on_approval hook", "blocked"
+	if review.Blocked {
+		return "[tool] DENIED by permission engine", "denied"
+	}
+	if review.Needs || review.Forced {
+		scope, err := json.Marshal([]any{root, policy.Mode, op, tool.Name(), identity, target})
+		if err != nil {
+			return "[tool] invalid request", "invalid_args"
 		}
-		if ctx.Err() != nil || !e.opts.Perms.Approve(approvalOp, target) {
-			return "[tool] DENIED by permission engine — approval required or declined", "denied"
+		label := e.opts.Env.Redact(target)
+		eligible := !review.Forced && !review.Opaque && label == target && root != ""
+		if !eligible || !permission.Saved(string(scope)) {
+			if policy.Mode == permission.DontAsk || policy.AskFn == nil {
+				return fmt.Sprintf("[tool] DENIED by permission engine (%s)", policy.Mode), "denied"
+			}
+			target = label
+			if review.Forced && !permission.FreshConsent(approvalOp) {
+				target = approvalOp + ": " + target
+				approvalOp = "rule_ask"
+			}
+			if _, blocked, _ := e.opts.Hooks.Fire(ctx, "on_approval", map[string]any{"tool": tool.Name(), "op": op, "target": target}); blocked {
+				return "[tool] BLOCKED by on_approval hook", "blocked"
+			}
+			if ctx.Err() != nil || !policy.Prompt(approvalOp, target, string(scope), eligible) {
+				return "[tool] DENIED by permission engine — approval required or declined", "denied"
+			}
 		}
 	}
 	payload := map[string]any{"tool": tool.Name(), "op": op, "target": target, "args": args}
@@ -574,6 +621,9 @@ func (e *Engine) gatedExec(ctx context.Context, tool tools.Tool, args map[string
 	}
 	if ctx.Err() != nil {
 		return "[tool] cancelled before execution", "cancelled"
+	}
+	if op == "bash" && !reflect.DeepEqual(shell, permission.AnalyzeShell(root, tools.ArgsString(args, "command"))) {
+		return "[tool] DENIED: shell context changed", "denied"
 	}
 	var out string
 	var err error

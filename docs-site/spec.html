@@ -18,7 +18,7 @@
 <a class="skip-link" href="#main-content">Skip to content</a>
 <header class="docs-header">
 <div class="docs-header-inner">
-<a class="docs-brand" href="index.html"><img class="docs-logo" src="assets/logo.svg" width="32" height="32" alt="" aria-hidden="true"> nexuscode <span class="docs-version">v1.8.16</span></a>
+<a class="docs-brand" href="index.html"><img class="docs-logo" src="assets/logo.svg" width="32" height="32" alt="" aria-hidden="true"> nexuscode <span class="docs-version">v1.8.17</span></a>
 <details class="site-menu" open>
 <summary>Site navigation</summary>
 <nav aria-label="Main navigation"><a href="index.html">Home</a><a href="docs/index.html">Docs</a><a href="docs/orchestration/company-mode.html">Company</a><a href="spec.html" aria-current="page">Specification</a><a href="coverage.html">Testing</a><a href="https://github.com/SeedHosein/nexuscode">GitHub ↗</a></nav>
@@ -98,7 +98,7 @@
 <tr><th>Field</th><th>Value</th></tr>
 <tr><td>Product</td><td><strong>nexuscode</strong> — portable, single-binary, plugin-extensible AI coding agent</td></tr>
 <tr><td>Module</td><td>the complete binary: <code>main.go</code>, <code>cmd_*.go</code> and 23 <code>internal/*</code> packages</td></tr>
-<tr><td>Covered version</td><td><strong>v1.8.16</strong> (<code>internal/app/app.go</code>, <code>const Version</code>)</td></tr>
+<tr><td>Covered version</td><td><strong>v1.8.17</strong> (<code>internal/app/app.go</code>, <code>const Version</code>)</td></tr>
 <tr><td>Status legend</td><td><span class="badge ok">Shipped v1.6.0</span> in this tree, tested where testable · <span class="badge">Partial (v1.6.0)</span> core path works, remainder specified · <span class="badge">Proposed (v1.7)</span> specified, not built</td></tr>
 <tr><td>Related docs</td><td><a href="docs/cli/commands.html">command guide</a> · <a href="docs/getting-started/install.html">setup</a> · <a href="docs/config/reference.html">configuration</a> · <a href="docs/getting-started/workspace.html">architecture</a> · <a href="coverage.html">testing</a> · <code>docs/reference-coverage.md</code></td></tr>
 </table></div>
@@ -220,7 +220,7 @@
 <li><strong>A-2</strong> — <code>serve</code>/<code>web</code> run operator-local (loopback by default), not as a multi-tenant service.</li>
 <li><strong>A-3</strong> — a provider endpoint is reachable, or the offline <code>mock</code> provider is configured.</li>
 <li><strong>A-4</strong> — <code>git</code> may be absent: worktree and git-native features degrade with actionable errors.</li>
-<li><strong>A-5</strong> — Every <code>bash</code>, plugin, MCP, <code>lsp</code>, <code>agent_add</code>, <code>skill_add</code> and <code>mcp_add</code> call requires fresh interactive consent, even in <code>auto</code> or <code>bypassPermissions</code>. Neither <code>-y</code> (<code>--yes</code>) nor “always” can approve these calls. Non-interactive runs deny them.</li>
+<li><strong>A-5</strong> — In <code>auto</code> and <code>bypassPermissions</code>, recognized simple read-only local commands such as <code>pwd</code> can run without a prompt. External operations, Docker and unclassified commands prompt by default unless a scoped rule applies. Opaque commands require one-time approval.</li>
 <li><strong>A-6</strong> — hubs and webhook URLs are operator-configured and therefore trusted by the operator.</li>
 </ol>
 <h2 id="s3">3 · Functional Requirements</h2>
@@ -338,7 +338,9 @@
 <tr><td>FR-8.7</td><td><code>permissions.protect[]</code> globs SHALL hard-deny writes even under <code>auto</code>/<code>bypassPermissions</code>.</td><td><span class="badge ok">Shipped v1.6.0</span></td><td>Must</td></tr>
 </table></div>
 
-<p>Full access (<code>bypassPermissions</code>) asks once per request before <code>write</code>, <code>edit</code> or <code>apply_patch</code> can change protected project metadata (<code>.nexuscode</code>, <code>.nexuscode.hiden</code>, <code>.git</code>, <code>AGENTS.md</code>), follow an existing symlink or target a destination outside the workspace. Outside the workspace, <code>read</code>, <code>list</code>, <code>glob</code> and <code>grep</code> ask in every mode except <code>dontAsk</code>, which denies the request. These approvals cannot be remembered or supplied by <code>-y</code> (<code>--yes</code>). Explicit deny rules, configured <code>permissions.protect</code> paths and credential-file write blocks still apply.</p>
+<p>Use <code>permission_rules.allow</code>, <code>permission_rules.ask</code> and <code>permission_rules.deny</code> with operation and target pairs such as <code>read:src/**</code>, <code>write:src/**</code>, <code>bash:pwd</code>, <code>docker:docker ps</code>, <code>plugin:toolname</code> and <code>mcp:server/tool</code>. To allow a shell read outside the workspace, match the path with <code>read:/absolute/path/**</code>; a <code>bash:</code> rule alone is insufficient.</p>
+<p><strong>Always Allow</strong> saves a fingerprint of the exact operation and target for this project under <code>nexuscode/approvals</code> in the user configuration directory. It stores no raw commands and does not grant access to the whole tool. An explicit <code>ask</code> overrides a saved approval.</p>
+<p>Write exceptions require <code>bypassPermissions</code>, even with an allow rule. Full access asks before <code>write</code>, <code>edit</code> or <code>apply_patch</code> can change protected project metadata (<code>.nexuscode</code>, <code>.nexuscode.hiden</code>, <code>.git</code>, <code>AGENTS.md</code>), follow an existing symlink or target a destination outside the workspace. Outside the workspace, <code>read</code>, <code>list</code>, <code>glob</code> and <code>grep</code> prompt by default except in <code>dontAsk</code>, which denies the request. One-time prompts cannot be approved by <code>-y</code> (<code>--yes</code>). Explicit deny rules, configured <code>permissions.protect</code> paths and credential-file write blocks still apply.</p>
 <p>The shell sandbox is OFF by default: approved commands run directly on the host. If enabled but unavailable, execution fails rather than silently falling back to direct execution. Permission checks do not provide OS confinement.</p>
 
 <h3>3.9 Snapshots &amp; undo (FR-9)</h3>
@@ -632,7 +634,7 @@ curl -N -X POST localhost:8787/api/run -d '{"prompt":"hello"}'</code></pre>
 </main>
 </div>
 <footer class="docs-footer">
-<div><a href="index.html">nexuscode</a> <span>v1.8.16 · portable AI coding agent in Go</span></div>
+<div><a href="index.html">nexuscode</a> <span>v1.8.17 · portable AI coding agent in Go</span></div>
 <nav aria-label="Footer navigation"><a href="docs/index.html">Documentation</a><a href="spec.html">Specification</a><a href="coverage.html">Testing</a><a href="https://github.com/SeedHosein/nexuscode">Source ↗</a></nav>
 </footer>
 

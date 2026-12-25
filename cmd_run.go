@@ -3,20 +3,24 @@ package main
 // run / ask / orchestrate / team (FR-13.2/13.3, FR-7).
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/SeedHosein/nexuscode/internal/app"
 	"github.com/SeedHosein/nexuscode/internal/engine"
 	"github.com/SeedHosein/nexuscode/internal/permission"
 	"github.com/SeedHosein/nexuscode/internal/session"
+	"github.com/SeedHosein/nexuscode/internal/tui"
 )
 
 type runFlags struct {
@@ -95,7 +99,26 @@ func attachmentsBlock(paths []string) (string, error) {
 	return strings.TrimSpace(b.String()), nil
 }
 
+// Parallel agents share the terminal. Keep each question and answer together.
+var cliPromptMu sync.Mutex
+
+func (r *runFlags) permissionAsk(tty bool, in *bufio.Reader, out io.Writer) func(string, string) bool {
+	return func(op, target string) bool {
+		if r.autoYes {
+			return !permission.FreshConsent(op)
+		}
+		if !tty || r.jsonOut || r.streamJSON {
+			return false
+		}
+		cliPromptMu.Lock()
+		defer cliPromptMu.Unlock()
+		return tui.PromptPermission(in, out, op, target)
+	}
+}
+
 func (r *runFlags) engineOpts(events func(engine.Event)) app.EngineOpts {
+	stdin, err := os.Stdin.Stat()
+	tty := err == nil && stdin.Mode()&os.ModeCharDevice != 0
 	return app.EngineOpts{
 		Mode: r.mode, Agent: r.agent, Provider: r.provider, Model: r.model,
 		Permission: r.permission, MaxSteps: maxInt(r.maxSteps, r.maxTurns),
@@ -104,10 +127,8 @@ func (r *runFlags) engineOpts(events func(engine.Event)) app.EngineOpts {
 		JSONSchema:    schemaText(r.jsonSchema),
 		MaxCost:       r.maxCost, MaxRequests: r.maxRequests,
 		ReadOnly: r.mode == "ask" || r.mode == "planner" || r.mode == "architect",
-		Ask: func(op, target string) bool {
-			return r.autoYes && !permission.FreshConsent(op)
-		},
-		Events: events,
+		Ask:      r.permissionAsk(tty, bufio.NewReader(os.Stdin), os.Stderr),
+		Events:   events,
 	}
 }
 
@@ -459,8 +480,7 @@ func cmdCompany(args []string) int {
 		MaxAgents:        *maxAgents,
 		AutoApprove:      r.autoYes,
 	})
-	// Unlike the interactive company surface, headless runs have no permission
-	// sidebar. Resolve asks immediately with the same fail-closed callback as run.
+	// Company on the CLI uses the same prompt and headless policy as run.
 	ask := r.engineOpts(nil).Ask
 	comp.AskHook = func(_ *engine.CompanyNode, op, target string) bool {
 		return ask(op, target)

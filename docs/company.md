@@ -161,11 +161,10 @@ base mode, so use a documented read-only persona such as `supervisor` for a root
 review and check the effective configuration rather than treating `--mode` as a
 universal override.
 
-- Every `bash`, plugin, MCP, `lsp`, `agent_add`, `skill_add` and `mcp_add` call requires fresh interactive consent, even in `auto` or `bypassPermissions`. Neither `-y` (`--yes`) nor “always” can approve these calls. Non-interactive runs deny them.
-- Full access (`bypassPermissions`) asks once per request before `write`, `edit` or `apply_patch` can change protected project metadata (`.nexuscode`, `.nexuscode.hiden`, `.git`, `AGENTS.md`), follow an existing symlink or target a destination outside the workspace. Outside the workspace, `read`, `list`, `glob` and `grep` ask in every mode except `dontAsk`, which denies the request. These approvals cannot be remembered or supplied by `-y` (`--yes`). Explicit deny rules, configured `permissions.protect` paths and credential-file write blocks still apply.
+- In `auto` and `bypassPermissions`, recognized simple read-only local commands such as `pwd` can run without a prompt. External operations, Docker and unclassified commands prompt by default unless a scoped rule applies. Opaque commands require one-time approval.
+- Write exceptions require `bypassPermissions`, even with an allow rule. Full access asks before `write`, `edit` or `apply_patch` can change protected project metadata (`.nexuscode`, `.nexuscode.hiden`, `.git`, `AGENTS.md`), follow an existing symlink or target a destination outside the workspace. Outside the workspace, `read`, `list`, `glob` and `grep` prompt by default except in `dontAsk`, which denies the request. One-time prompts cannot be approved by `-y` (`--yes`). Explicit deny rules, configured `permissions.protect` paths and credential-file write blocks still apply.
 - **Ordinary interactive asks:** the sidebar identifies agent, operation and target.
-  Approve once, deny, or choose **always** for the exact operation/target pair
-  across this run. “Always” is shared across nodes, not a permanent config rule.
+  **Always Allow** saves a fingerprint of the exact operation and target for this project under `nexuscode/approvals` in the user configuration directory. It stores no raw commands and does not grant access to the whole tool. An explicit `ask` overrides a saved approval.
 - **Headless asks:** without `--yes`/`-y`, asks immediately resolve to denial;
   there is no stdin approval dialogue. With either flag, only ordinary asks are approved.
   Already-allowed operations do not need the flag; hard-denied operations never
@@ -197,7 +196,7 @@ a working node or continue a finished chat. The `talk` tool is for parent agents
 | Ctrl+F / Tab | Switch panes when split, otherwise cycle tabs. From the sidebar, return to the previous pane. |
 | `i` / `m`, `b` | Message the selected node or broadcast to active nodes. Press Enter to send; confirm a broadcast with `y`. |
 | Ctrl+B / Ctrl+P | Focus the permission sidebar or hide it if focused. |
-| Enter / `a`, `l`, `d` | In the sidebar, approve once, always allow for this run, or deny. |
+| Enter / `a`, `l`, `d` | In the sidebar, approve once, save an eligible approval, or deny. |
 | Ctrl+E | Toggle the output viewer. Up / Down selects entries; PgUp / PgDn or Ctrl+U / Ctrl+D scroll the text. |
 | Esc | Save a draft, close the viewer or return from the sidebar. In normal navigation, merge split panes or hide the sidebar. |
 | Mouse | Click tabs, nodes or permission rows; use the wheel to scroll. |
@@ -212,7 +211,7 @@ The web/GUI dashboard can start, follow and steer company runs, continue a finis
 company with follow-ups to the CEO/root or any employee, and toggle the latest
 tool/subagent output with **Ctrl+O**. Saved company runs reopen as live,
 continuable runs when followed from the workspace. Interactive permission asks
-appear in a browser modal (Allow once, Always for this run, Deny) for ordinary
+appear in a browser modal (Allow once, Always Allow when available, Deny) for ordinary
 runs and Company employees; the modal posts to the guarded approval endpoint.
 The Company view draws the run as a node-and-edge tree: director, team,
 sub-team and further pod levels are laid out in depth columns with SVG connectors and child

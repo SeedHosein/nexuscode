@@ -44,7 +44,7 @@ func TestCompanyUIQuit(t *testing.T) {
 }
 func TestCompanyUIActions(t *testing.T) {
 	cv := companyFixture()
-	cv.perms = []engine.PermRequest{{ID: "p", Node: "b", Agent: "Sub-team", Op: "write", Target: "test"}}
+	cv.perms = []engine.PermRequest{{ID: "p", Node: "b", Agent: "Sub-team", Op: "write", Target: "test", CanRemember: true}}
 	cv.tabs = append(cv.tabs, "b")
 	cv.pal.on = true
 	for _, view := range []string{cv.tabBar(110), strings.Join(cv.graphLines(100, 15), " ")} {
@@ -57,7 +57,7 @@ func TestCompanyUIActions(t *testing.T) {
 	cv.pal.on = false
 	cv.key([]byte("\x13\x06\x02"))
 	frame := captureFrame(t, cv.render)
-	for _, v := range []string{"A: Director", "B: Sub-team", "approve", "deny", "always"} {
+	for _, v := range []string{"A: Director", "B: Sub-team", "approve", "deny", "Always Allow"} {
 		if strings.Count(frame, v) != 1 {
 			t.Errorf("missing/duplicate %s", v)
 		}

@@ -80,12 +80,13 @@ func (n *CompanyNode) running() bool { return n.Status == nodeWorking }
 
 // PermRequest is one pending permission ask shown in the right sidebar.
 type PermRequest struct {
-	ID     string `json:"id"`
-	Node   string `json:"node"`
-	Agent  string `json:"agent"`
-	Op     string `json:"op"`
-	Target string `json:"target"`
-	Answer string `json:"answer,omitempty"` // approved | always | denied (once resolved)
+	ID          string `json:"id"`
+	Node        string `json:"node"`
+	Agent       string `json:"agent"`
+	Op          string `json:"op"`
+	Target      string `json:"target"`
+	CanRemember bool   `json:"can_remember"`
+	Answer      string `json:"answer,omitempty"` // approved | always | denied (once resolved)
 }
 
 // CompanyState is the persisted company: graph, chats, routing, history.
@@ -105,7 +106,7 @@ type CompanyState struct {
 	Done             bool                    `json:"done"`
 	Final            string                  `json:"final,omitempty"`
 	PermLog          []PermRequest           `json:"perm_log,omitempty"`
-	AlwaysAllowed    []string                `json:"always_allowed,omitempty"` // "op\ntarget" pairs
+	AlwaysAllowed    []string                `json:"always_allowed,omitempty"` // Legacy snapshots only; never grants permission.
 }
 
 // Company runs the hierarchy. Build one per run via NewCompany.
@@ -388,24 +389,19 @@ func (c *Company) DecidePerm(id, decision string) bool {
 	}
 	c.mu.Lock()
 	var ch chan string
-	var nodeID string
 	for i := range c.st.PermLog {
 		p := &c.st.PermLog[i]
 		if p.ID == id && p.Answer == "" {
-			if decision == "always" && permission.FreshConsent(p.Op) {
-				decision = "approved"
+			ch = c.permChan(id)
+			if ch == nil {
+				break
+			}
+			if decision == "always" && !permission.Remember(p.Op, p.Target) {
+				decision = "denied"
 			}
 			p.Answer = decision
-			nodeID = p.Node
-			if ch == nil {
-				ch = c.permChan(id)
-			}
-		}
-	}
-	if decision == "always" && nodeID != "" {
-		key := c.alwaysKeyLocked(id)
-		if key != "" && !containsStr(c.st.AlwaysAllowed, key) {
-			c.st.AlwaysAllowed = append(c.st.AlwaysAllowed, key)
+			p.CanRemember = false
+			break
 		}
 	}
 	c.mu.Unlock()
@@ -426,15 +422,6 @@ func (c *Company) permChan(id string) chan string {
 	ch := c.pending[id]
 	delete(c.pending, id)
 	return ch
-}
-
-func (c *Company) alwaysKeyLocked(id string) string {
-	for _, p := range c.st.PermLog {
-		if p.ID == id {
-			return p.Op + "\n" + p.Target
-		}
-	}
-	return ""
 }
 
 func containsStr(list []string, s string) bool {

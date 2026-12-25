@@ -56,7 +56,12 @@ func (cv *companyView) actions() []companyButton {
 	if cv.focus == 2 {
 		a := []companyButton{{"Ctrl+B hide", 2}, {"Esc return", 27}}
 		if len(cv.perms) > 0 {
-			a = append([]companyButton{{"a approve", 'a'}, {"l always", 'l'}, {"d deny", 'd'}, {"Ctrl+C stop", 3}}, a...)
+			choices := []companyButton{{"a approve", 'a'}}
+			if cv.sideSel < len(cv.perms) && cv.perms[cv.sideSel].CanRemember {
+				choices = append(choices, companyButton{"l Always Allow", 'l'})
+			}
+			choices = append(choices, companyButton{"d deny", 'd'}, companyButton{"Ctrl+C stop", 3})
+			a = append(choices, a...)
 		}
 		return a
 	}

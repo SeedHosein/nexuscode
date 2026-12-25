@@ -71,7 +71,8 @@ func TestWorkspacePermissionModalRoutesRunAndCompanyApprovals(t *testing.T) {
 	workspaceJS(t, `
 let calls=[];
 respond=async(url,opts)=>{ if(url==='/api/permission'||url==='/api/company/permission'){calls.push({url,body:JSON.parse(opts.body)}); return {ok:true,json:async()=>({ok:true})};} return {ok:true,json:async()=>({})}; };
-enqueuePermission({id:'p1',op:'write',target:'notes/a.txt',agent:'director',source:'company',ref:'run-9'});
+syncCompanyPermissions({perms:[{id:'p1',op:'write',target:'notes/a.txt',agent:'director',can_remember:true}]},{id:'run-9'});
+assert.equal(el('permission-always').hidden,false);
 assert.equal(el('permission-modal').hidden,false);
 assert.match(el('permission-detail').textContent,/notes\/a\.txt/);
 el('permission-always').listeners.click();
@@ -81,6 +82,9 @@ assert.equal(calls[0].url,'/api/company/permission');
 assert.deepEqual(calls[0].body,{company:'run-9',id:'p1',decision:'always'});
 assert.equal(el('permission-modal').hidden,true);
 enqueuePermission({id:'r1',op:'bash',target:'ls',run:'run-1'});
+assert.equal(el('permission-always').hidden,true);
+await answerPermission('always');
+assert.equal(calls.length,1);
 assert.equal(el('permission-modal').hidden,false);
 el('permission-allow').listeners.click();
 await tick(); await tick();

@@ -448,7 +448,7 @@ func (s *fsState) render() {
 	input := string(s.input)
 	if s.dialog() != "" {
 		input = ""
-		prompt = "[Y]es [N]o"
+		prompt = s.dialogPrompt()
 	}
 	for visibleLen(input) > usable-visibleLen(prompt)-1 {
 		_, n := utf8.DecodeRuneInString(input)
@@ -1069,6 +1069,11 @@ func (s *fsState) keyByte(b byte) {
 			switch b {
 			case 'y', 'Y':
 				s.answer(true)
+			case 'a', 'A':
+				if s.pending.canRemember {
+					s.pending.always = true
+					s.answer(true)
+				}
 			case 'n', 'N', 27:
 				s.answer(false)
 			case 15, 2, 9:

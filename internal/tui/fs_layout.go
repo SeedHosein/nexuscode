@@ -172,13 +172,33 @@ func fsMenuWindow(rows, sel int) (start, count, top int) {
 	top = max(0, (rows-count-2)/2)
 	return
 }
+func (s *fsState) dialogPrompt() string {
+	const base = "[Y]es [N]o"
+	if s.ws.confirm || s.pending == nil || !s.pending.canRemember {
+		return base
+	}
+	if s.width > len(base+" [A] Always Allow") {
+		return base + " [A] Always Allow"
+	}
+	if s.width > len(base+" [A]") {
+		return base + " [A]"
+	}
+	return "Y/N/A"
+}
 func (s *fsState) workspaceClick(col, row int) bool {
 	w := s.ws
 	if row == s.height-1 && s.dialog() != "" {
-		if col <= 5 {
+		prompt := s.dialogPrompt()
+		if prompt == "Y/N/A" {
+			if col == 1 || col == 3 || col == 5 {
+				s.keyByte(prompt[col-1])
+			}
+		} else if col <= 5 {
 			s.keyByte('y')
 		} else if col >= 7 && col <= 10 {
 			s.keyByte('n')
+		} else if col >= 12 && col <= len(prompt) {
+			s.keyByte('a')
 		}
 		return true
 	}

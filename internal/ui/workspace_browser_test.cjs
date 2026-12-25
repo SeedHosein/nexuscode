@@ -136,6 +136,16 @@ const fs=require('node:fs');
  await page.keyboard.press('Escape'); await page.waitForTimeout(50); assert.equal(await page.locator('#sidebar').isVisible(),false);
  await page.setViewportSize({width:1280,height:800}); await page.waitForTimeout(100);
 
+ await page.evaluate(()=>syncCompanyPermissions({perms:[{id:'p1',op:'write',target:'file',can_remember:true}]},{id:'run-1'}));
+ assert.ok(await page.locator('#permission-always').isVisible());
+ await page.locator('#permission-always').click();
+ await page.locator('#permission-modal').waitFor({state:'hidden',timeout:3000});
+ assert.deepEqual(JSON.parse(calls.find(c=>c.path==='/api/company/permission').body),{id:'p1',company:'run-1',decision:'always'});
+ await page.evaluate(()=>enqueuePermission({id:'r1',op:'file_once',target:'file',can_remember:false}));
+ assert.equal(await page.locator('#permission-always').isVisible(),false);
+ await page.locator('#permission-allow').click();
+ await page.locator('#permission-modal').waitFor({state:'hidden',timeout:3000});
+ assert.deepEqual(JSON.parse(calls.find(c=>c.path==='/api/permission').body),{id:'r1',decision:'allow'});
  assert.deepEqual(errors,[]); console.log('REAL_BROWSER_OK', {calls:calls.map(c=>c.method+' '+c.path), dialog:promptText});
  await browser.close();
 })().catch(e=>{console.error(e);process.exit(1)});

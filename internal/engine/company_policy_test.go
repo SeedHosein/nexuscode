@@ -20,6 +20,33 @@ func TestOptionsCopyPreservesPersonaReadOnly(t *testing.T) {
 	}
 }
 
+func TestCompanyAlwaysRequiresLiveGrant(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	node := &CompanyNode{ID: "root"}
+	c := NewCompany(Options{Root: t.TempDir()}, CompanyOpts{})
+	c.st = &CompanyState{ID: "test", Nodes: map[string]*CompanyNode{"root": node}, AlwaysAllowed: []string{"write\nfile"}}
+	perms := permission.New("default")
+	perms.AskFn = c.askFor(node)
+	for _, test := range []struct {
+		decision                 string
+		eligible, allowed, saved bool
+	}{
+		{"always", false, false, false},
+		{"allow", true, true, false},
+		{"always", true, true, true},
+	} {
+		c.base.Events = func(Event) {
+			pending := c.PendingPerms()
+			if len(pending) != 1 || pending[0].CanRemember != test.eligible || !c.DecidePerm(pending[0].ID, test.decision) {
+				t.Fatal("missing pending request")
+			}
+		}
+		if got := perms.Prompt("write", "file", "company-file", test.eligible); got != test.allowed || permission.Saved("company-file") != test.saved {
+			t.Fatalf("%+v: allowed=%v saved=%v", test, got, permission.Saved("company-file"))
+		}
+	}
+}
+
 func TestCompanyNodePreservesPermissionPolicy(t *testing.T) {
 	comp, _, _ := companyHarness(t, nil, nil, nil)
 	comp.base.Perms.Allow = []string{"write:allowed.txt"}

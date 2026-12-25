@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/SeedHosein/nexuscode/internal/app"
 	"github.com/SeedHosein/nexuscode/internal/engine"
+	"github.com/SeedHosein/nexuscode/internal/permission"
 	"github.com/SeedHosein/nexuscode/internal/session"
 )
 
@@ -370,13 +372,32 @@ func (u *UI) pauseClassicSteering() {
 	}
 }
 
-// ask is the interactive permission approval (FR-8.2 y/N).
 func (u *UI) ask(op, target string) bool {
 	u.pauseClassicSteering()
-	fmt.Printf("\n%s[permission]%s allow %s %s? [y/N] ", u.paint(""), "", op, target)
-	line, _ := u.reader.ReadString('\n')
-	ans := strings.ToLower(strings.TrimSpace(line))
-	return ans == "y" || ans == "yes"
+	return PromptPermission(u.reader, os.Stdout, op, target)
+}
+
+// PromptPermission handles line-oriented approvals in classic and CLI sessions.
+func PromptPermission(in *bufio.Reader, out io.Writer, op, target string) bool {
+	choices := "[y/N]"
+	eligible := permission.CanRemember(op, target)
+	if eligible {
+		choices = "[y] Once / [a] Always Allow / [N] Deny"
+	}
+	if _, err := fmt.Fprintf(out, "\n[permission] allow %s %q? %s ", op, target, choices); err != nil {
+		return false
+	}
+	line, err := in.ReadString('\n')
+	if err != nil {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(line)) {
+	case "y", "yes":
+		return true
+	case "a", "always", "always allow":
+		return eligible && permission.Remember(op, target)
+	}
+	return false
 }
 
 // renderClassic streams engine events to the classic REPL (FR-1.6).

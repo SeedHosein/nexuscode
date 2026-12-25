@@ -29,11 +29,11 @@ internal/
                               streaming, gemini, offline mock; key resolution,
                               retry/backoff, live model discovery (FR-4)
   tools/                      tool registry with draft-07-subset JSON-Schema
-                              validation (FR-3.2): fs tools, bash (per-call consent),
+                              validation (FR-3.2): fs tools, bash (context-aware checks),
                               fetch, web_search, apply_patch, todo_write,
                               session/skill/agent/mcp/memory bridges
-  permission/                 six-mode engine, op-scoped glob rules with
-                              last-match-wins, protected paths (FR-8)
+  permission/                 six-mode engine, op-scoped glob rules and
+                              project approvals, protected paths (FR-8)
   session/                    durable JSON sessions + index.json, fork/tag/pin/
                               search/export/import, JSONL history journal (FR-6)
   undo/                       portable before/after snapshot store, undo/redo (FR-9.1)

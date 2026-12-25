@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.8.17 (unreleased)
+
+- In `auto` and `bypassPermissions`, recognized simple read-only local commands such as `pwd` can run without a prompt. External operations, Docker and unclassified commands prompt by default unless a scoped rule applies. Opaque commands require one-time approval.
+- Use `permission_rules.allow`, `permission_rules.ask` and `permission_rules.deny` with operation and target pairs such as `read:src/**`, `write:src/**`, `bash:pwd`, `docker:docker ps`, `plugin:toolname` and `mcp:server/tool`. To allow a shell read outside the workspace, match the path with `read:/absolute/path/**`; a `bash:` rule alone is insufficient.
+- **Always Allow** saves a fingerprint of the exact operation and target for this project under `nexuscode/approvals` in the user configuration directory. It stores no raw commands and does not grant access to the whole tool. An explicit `ask` overrides a saved approval.
+- Write exceptions require `bypassPermissions`, even with an allow rule. Configured `permissions.protect` paths remain blocked.
+
 ## v1.8.16 (unreleased)
 
 - Doctor now checks the same sandbox profiles and binaries as the shell executor and reports blocked execution instead of a direct fallback.

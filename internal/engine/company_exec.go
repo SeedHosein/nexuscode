@@ -367,7 +367,6 @@ func (c *Company) appendMessage(n *CompanyNode, m model.Message) {
 // into the sidebar and block; headless runs auto-approve.
 func (c *Company) askFor(node *CompanyNode) func(op, target string) bool {
 	return func(op, target string) bool {
-		key := op + "\n" + target
 		c.mu.Lock()
 		waitCtx := node.ctx
 		if waitCtx == nil {
@@ -379,10 +378,6 @@ func (c *Company) askFor(node *CompanyNode) func(op, target string) bool {
 		if waitCtx.Err() != nil {
 			c.mu.Unlock()
 			return false
-		}
-		if !permission.FreshConsent(op) && containsStr(c.st.AlwaysAllowed, key) {
-			c.mu.Unlock()
-			return true
 		}
 		if c.opts.AutoApprove {
 			c.mu.Unlock()
@@ -402,7 +397,7 @@ func (c *Company) askFor(node *CompanyNode) func(op, target string) bool {
 			c.askSeq++
 			id = fmt.Sprintf("p%d", c.askSeq)
 		}
-		req := PermRequest{ID: id, Node: node.ID, Agent: node.Name, Op: op, Target: target}
+		req := PermRequest{ID: id, Node: node.ID, Agent: node.Name, Op: op, Target: target, CanRemember: permission.CanRemember(op, target)}
 		c.st.PermLog = append(c.st.PermLog, req)
 		ch := make(chan string, 1)
 		if c.pending == nil {

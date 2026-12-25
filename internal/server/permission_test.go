@@ -13,6 +13,7 @@ import (
 
 	"github.com/SeedHosein/nexuscode/internal/engine"
 	"github.com/SeedHosein/nexuscode/internal/model"
+	"github.com/SeedHosein/nexuscode/internal/permission"
 )
 
 func postPermission(t *testing.T, s *Server, path, body string) int {
@@ -31,14 +32,16 @@ func TestPermissionBrokerAllowAlwaysAndDeny(t *testing.T) {
 
 	// First ask surfaces as an SSE permission event and blocks.
 	answer := make(chan bool, 1)
-	go func() { answer <- b.Ask("write", "out.txt") }()
+	perms := permission.New("default")
+	perms.AskFn = b.Ask
+	go func() { answer <- perms.Prompt("write", "out.txt", "web-file", true) }()
 	var ev engine.Event
 	select {
 	case ev = <-events:
 	case <-time.After(2 * time.Second):
 		t.Fatal("no permission event emitted")
 	}
-	if ev.Type != "permission" || ev.Data["permission_id"] == "" || ev.Data["op"] != "write" || ev.Data["target"] != "out.txt" {
+	if ev.Type != "permission" || ev.Data["permission_id"] == "" || ev.Data["op"] != "write" || !strings.HasPrefix(ev.Data["target"].(string), "out.txt") || ev.Data["can_remember"] != true {
 		t.Fatalf("unexpected permission event: %#v", ev)
 	}
 	id := ev.Data["permission_id"].(string)
@@ -53,21 +56,19 @@ func TestPermissionBrokerAllowAlwaysAndDeny(t *testing.T) {
 		t.Fatalf("missing resolution event: %#v", resolved)
 	}
 
-	// "Always" remembers the exact op/target for the rest of the run.
-	quick := make(chan bool, 1)
-	go func() { quick <- b.Ask("write", "out.txt") }()
-	select {
-	case ok := <-quick:
-		if !ok {
-			t.Fatal("remembered permission denied")
-		}
-	case <-time.After(300 * time.Millisecond):
-		t.Fatal("always-allow did not bypass the second ask")
+	if !permission.Saved("web-file") {
+		t.Fatal("explicit Always did not save the grant")
 	}
+	// A new prompt without a grant cannot reuse the previous answer.
+	go func() { answer <- b.Ask("write", ev.Data["target"].(string)) }()
 	select {
-	case extra := <-events:
-		t.Fatalf("remembered permission emitted an event: %#v", extra)
-	default:
+	case <-answer:
+		t.Fatal("broker bypassed the prompt")
+	case next := <-events:
+		if next.Data["can_remember"] != false || !b.decide(next.Data["permission_id"].(string), "always") || <-answer {
+			t.Fatal("ineligible Always must deny")
+		}
+		<-events
 	}
 
 	// A different target asks again and can be denied.

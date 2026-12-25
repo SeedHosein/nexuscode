@@ -55,11 +55,10 @@ func New(mode string) *Engine {
 	return &Engine{Mode: m}
 }
 
-// FreshConsent marks capabilities that cannot be granted by policy defaults,
-// remembered decisions or headless auto-approval.
+// FreshConsent marks prompts that must never be answered by headless -y.
 func FreshConsent(op string) bool {
 	switch op {
-	case "file_once", "bash", "plugin", "mcp", "lsp", "agent_add", "skill_add", "mcp_add":
+	case "rule_ask", "file_once", "bash", "plugin", "mcp", "lsp", "agent_add", "skill_add", "mcp_add":
 		return true
 	}
 	return false

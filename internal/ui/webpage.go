@@ -135,6 +135,7 @@ function showNextPermission() {
   if (permissionState.current || !permissionState.queue.length) return;
   const req = permissionState.queue.shift();
   permissionState.current = req;
+  el('permission-always').hidden = req.can_remember !== true;
   el('permission-meta').textContent = (req.source === 'company' ? 'Company agent' : 'Agent') + (req.agent ? ' · ' + req.agent : '') + ' requests approval for one tool action.';
   el('permission-detail').textContent = (req.op || 'tool') + (req.target ? '  ' + req.target : '');
   el('permission-modal').hidden = false;
@@ -143,7 +144,7 @@ function showNextPermission() {
 }
 async function answerPermission(decision) {
   const req = permissionState.current;
-  if (!req || permissionState.busy) return;
+  if (!req || permissionState.busy || (decision === 'always' && req.can_remember !== true)) return;
   permissionState.busy = true;
   el('permission-allow').disabled = true; el('permission-always').disabled = true; el('permission-deny').disabled = true;
   try {
@@ -169,7 +170,7 @@ function syncCompanyPermissions(snap, live) {
   if (!snap || !Array.isArray(snap.perms)) return;
   for (const p of snap.perms) {
     if (p.answer) { resolvePermissionEvent(p.id); continue; }
-    enqueuePermission({id:p.id, op:p.op, target:p.target, agent:p.agent, source:'company', ref:(live.id || live.ref || '')});
+    enqueuePermission({id:p.id, op:p.op, target:p.target, can_remember:p.can_remember, agent:p.agent, source:'company', ref:(live.id || live.ref || '')});
   }
 }
 async function responseError(response) {
@@ -1188,7 +1189,7 @@ async function run() {
     const agent = meta.agent || meta.parent_agent || '';
     follow(() => {
       if (ev.type === 'permission') {
-        enqueuePermission({id: meta.permission_id || '', op: meta.op || '', target: meta.target || '', source: 'run', ref: meta.run || ''});
+        enqueuePermission({id: meta.permission_id || '', op: meta.op || '', target: meta.target || '', can_remember: meta.can_remember, source: 'run', ref: meta.run || ''});
         return;
       } else if (ev.type === 'permission_resolved') {
         resolvePermissionEvent(meta.permission_id || '');

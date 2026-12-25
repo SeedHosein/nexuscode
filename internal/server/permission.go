@@ -26,7 +26,6 @@ type permAsk struct {
 type permBroker struct {
 	mu     sync.Mutex
 	asks   map[string]*permAsk
-	always map[string]bool
 	seq    int
 	run    string
 	emit   func(engine.Event)
@@ -34,7 +33,7 @@ type permBroker struct {
 }
 
 func newPermBroker(run string, emit func(engine.Event)) *permBroker {
-	return &permBroker{asks: map[string]*permAsk{}, always: map[string]bool{}, run: run, emit: emit}
+	return &permBroker{asks: map[string]*permAsk{}, run: run, emit: emit}
 }
 
 func (s *Server) addPermBroker(b *permBroker) {
@@ -73,10 +72,6 @@ func (b *permBroker) Ask(op, target string) bool {
 		b.mu.Unlock()
 		return false
 	}
-	if !permission.FreshConsent(op) && b.always[op+"\n"+target] {
-		b.mu.Unlock()
-		return true
-	}
 	b.seq++
 	id := b.run + "-perm-" + itoa(b.seq)
 	ch := make(chan string, 1)
@@ -86,13 +81,14 @@ func (b *permBroker) Ask(op, target string) bool {
 	if emit != nil {
 		emit(engine.Event{Type: "permission", Content: op + " " + target, Data: map[string]any{
 			"permission_id": id, "op": op, "target": target, "run": b.run, "status": "pending",
+			"can_remember": permission.CanRemember(op, target),
 		}})
 	}
 	timer := time.NewTimer(10 * time.Minute)
 	defer timer.Stop()
 	select {
 	case decision := <-ch:
-		return decision == "allow" || decision == "always" || decision == "approved"
+		return decision == "allow"
 	case <-timer.C:
 		b.forget(id)
 		return false
@@ -102,7 +98,7 @@ func (b *permBroker) Ask(op, target string) bool {
 func (b *permBroker) decide(id, decision string) bool {
 	d := strings.ToLower(strings.TrimSpace(decision))
 	normalized := "deny"
-	if d == "allow" || d == "always" || d == "approved" || d == "approve" || d == "a" {
+	if d == "allow" || d == "approved" || d == "approve" || d == "a" {
 		normalized = "allow"
 	}
 	b.mu.Lock()
@@ -112,8 +108,8 @@ func (b *permBroker) decide(id, decision string) bool {
 		return false
 	}
 	delete(b.asks, id)
-	if d == "always" && !permission.FreshConsent(a.op) {
-		b.always[a.op+"\n"+a.target] = true
+	if d == "always" && permission.Remember(a.op, a.target) {
+		normalized = "allow"
 	}
 	emit := b.emit
 	b.mu.Unlock()

@@ -2,7 +2,7 @@
 
 **nexuscode** is a portable, single-binary, plugin-extensible AI coding agent that runs in the terminal and behind headless protocol surfaces. One static Go binary embeds the engine, tools, registries and TUI; all model inference, MCP servers, LSP servers, plugin tools and browsers are external processes or endpoints the binary orchestrates. The core is dependency-free and plugin-agnostic: any optional capability lives inside a plugin and disappears when the plugin is removed.
 
-Current source: **v1.8.16** — One-time approval for sensitive file operations. Published downloads remain pinned to v1.8.14. See [changes](docs/changelog.md) and [verification scope](docs/qa-1.8.16.md).
+Current source: **v1.8.17** — Context-aware Bash and project approvals. Published downloads remain pinned to v1.8.14. See [changes](docs/changelog.md) and [verification scope](docs/qa-1.8.17.md).
 
 [Documentation](https://seedhosein.github.io/nexuscode/) · [Command reference](https://seedhosein.github.io/nexuscode/docs/cli/commands.html) · [Releases and downloads](https://github.com/SeedHosein/nexuscode/releases) · [MIT license](LICENSE)
 
@@ -53,7 +53,7 @@ nexuscode update --force    # reinstall the current version
 - **Context management** (FR-5): auto-compaction with token-aware sizing against the model context window, hierarchical era digests, durable MEMORY.md, history capped at 60 messages, full transcript always on disk.
 - **Sessions** (FR-6): durable JSON store with index.json, fork/tag/pin/search/export/import/reindex, per-session JSONL journal, `/rewind`.
 - **Orchestration** (FR-7): plan → 1–8 parallel subagents (isolated tool environments, per-subtask provider/model, path-scoped writes) → mandatory reviewer verdict gate → fix loop; fixed `team` runs; dynamic replan; shared scratchpad.
-- **Safety** (FR-8): six permission modes, last-match-wins glob rules, protected paths, OS sandbox profiles (Seatbelt/Bubblewrap), secret redaction, deny-by-ask in non-interactive runs.
+- **Safety** (FR-8): six permission modes, operation-scoped glob rules, protected paths, OS sandbox profiles (Seatbelt/Bubblewrap), secret redaction, deny-by-ask in non-interactive runs.
 - **Snapshots** (FR-9): portable before/after snapshots powering undo/redo, and git-native snapshots — real blob/tree/commit objects written with stdlib zlib+sha1 under `refs/nexuscode/auto`.
 - **Extensions** (FR-11/12): MCP client (stdio + remote HTTP/SSE, OAuth 2.0 incl. PKCE + refresh grants, allowlists, spawn hardening), plugin hubs with sha256-verified manifests, ed25519 signing/pinning, executable plugin tools over JSON-stdio, self-contained lifecycle (install/remove hooks leave no trace); the official store lives in this repository's `plugins/` dir and is fetched over the network by standalone binaries, so `plugin install agent-browser` works everywhere and drops a real browser into the agent (open → snapshot with refs → click/type/fill → screenshot).
 - **Surfaces** (FR-13/14/15): four UIs (below), full CLI, HTTP API with SSE + Basic auth/CORS + first-party dashboard + remote runner, ACP over ndjson stdio, headless `--json` / `--stream-json` / `--json-schema`.
@@ -61,11 +61,15 @@ nexuscode update --force    # reinstall the current version
 
 ## Tool permissions and host safety
 
-Every `bash`, plugin, MCP, `lsp`, `agent_add`, `skill_add` and `mcp_add` call requires fresh interactive consent, even in `auto` or `bypassPermissions`. Neither `-y` (`--yes`) nor “always” can approve these calls. Non-interactive runs deny them.
+In `auto` and `bypassPermissions`, recognized simple read-only local commands such as `pwd` can run without a prompt. External operations, Docker and unclassified commands prompt by default unless a scoped rule applies. Opaque commands require one-time approval.
 
-Full access (`bypassPermissions`) asks once per request before `write`, `edit` or `apply_patch` can change protected project metadata (`.nexuscode`, `.nexuscode.hiden`, `.git`, `AGENTS.md`), follow an existing symlink or target a destination outside the workspace.
+Use `permission_rules.allow`, `permission_rules.ask` and `permission_rules.deny` with operation and target pairs such as `read:src/**`, `write:src/**`, `bash:pwd`, `docker:docker ps`, `plugin:toolname` and `mcp:server/tool`. To allow a shell read outside the workspace, match the path with `read:/absolute/path/**`; a `bash:` rule alone is insufficient.
 
-Outside the workspace, `read`, `list`, `glob` and `grep` ask in every mode except `dontAsk`, which denies the request. These approvals cannot be remembered or supplied by `-y` (`--yes`). Explicit deny rules, configured `permissions.protect` paths and credential-file write blocks still apply.
+**Always Allow** saves a fingerprint of the exact operation and target for this project under `nexuscode/approvals` in the user configuration directory. It stores no raw commands and does not grant access to the whole tool. An explicit `ask` overrides a saved approval.
+
+Write exceptions require `bypassPermissions`, even with an allow rule. Full access asks before `write`, `edit` or `apply_patch` can change protected project metadata (`.nexuscode`, `.nexuscode.hiden`, `.git`, `AGENTS.md`), follow an existing symlink or target a destination outside the workspace.
+
+Outside the workspace, `read`, `list`, `glob` and `grep` prompt by default except in `dontAsk`, which denies the request. One-time prompts cannot be approved by `-y` (`--yes`). Explicit deny rules, configured `permissions.protect` paths and credential-file write blocks still apply.
 
 Plan mode and read-only restrictions are hard limits: approval cannot enable writes or execution. `apply_patch` checks permissions for each file.
 
@@ -175,7 +179,7 @@ runs, not exhaustive assurance: read-only modes voluntarily refused edits, and
 JSON-output/persona-mode fixes have deterministic regression coverage but await
 a post-fix live CLI rerun. All 11 v1.8.13 downloads matched SHA256SUMS; the downloaded Linux amd64 binary reports `1.8.13`. See the [v1.8.13 verification scope](docs/qa-1.8.13.md).
 
-See [v1.8.16 verification scope](docs/qa-1.8.16.md).
+See [v1.8.17 verification scope](docs/qa-1.8.17.md).
 
 ## Development
 
