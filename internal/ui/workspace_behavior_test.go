@@ -133,6 +133,30 @@ assert.equal(layout.stageH,298);
 `)
 }
 
+func TestWorkspaceCompanyGraphSupportsDeepTrees(t *testing.T) {
+	workspaceJS(t, `
+const saved={root:'root',order:['root','team','sub','leaf-a','leaf-b','audit'],nodes:{
+ root:{id:'root'},
+ team:{id:'team',parent:'root'},
+ sub:{id:'sub',parent:'team'},
+ 'leaf-a':{id:'leaf-a',parent:'sub'},
+ 'leaf-b':{id:'leaf-b',parent:'sub'},
+ audit:{id:'audit',parent:'root'}
+}};
+const ordered=companyOrder(saved), byId=Object.fromEntries(ordered.map(x=>[x.id,x.level]));
+assert.deepEqual([byId.root,byId.team,byId.sub,byId['leaf-a'],byId['leaf-b'],byId.audit],[1,2,3,4,4,2]);
+assert.deepEqual([1,2,3,4,5].map(companyLevelName),['Director','Team','Sub-team','Pod 4','Pod 5']);
+const layout=companyGraphLayout(saved,ordered);
+assert.equal(layout.pos.get('root').col,0);
+assert.equal(layout.pos.get('team').col,1);
+assert.equal(layout.pos.get('sub').col,2);
+assert.equal(layout.pos.get('leaf-a').col,3);
+assert.equal(layout.pos.get('audit').col,1);
+assert.equal(layout.stageW,1186);
+assert.equal(layout.stageH,298);
+`)
+}
+
 func TestWorkspaceCompanyHistoryFailuresAndStaleResponses(t *testing.T) {
 	workspaceJS(t, `
 selectSession('saved','Keep title'); showConversations();

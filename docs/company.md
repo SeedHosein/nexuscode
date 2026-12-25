@@ -96,7 +96,8 @@ A possible organisation (illustration, not fixed output) is:
 ```text
 director (root, depth 0)
 ├─ manager: implementation (depth 1)
-│  ├─ build: API change (depth 2)
+│  ├─ lead-api: API change (depth 2)
+│  │  └─ build: endpoint + handler (depth 3)
 │  └─ test: verification (depth 2)
 └─ supervisor: read-only audit (depth 1)
 ```
@@ -105,6 +106,11 @@ director (root, depth 0)
   result. **manager** splits a scoped objective into workstreams and reports
   upward. **supervisor** is an `ask`-mode, read-only observer that audits results.
   Other available personas, including project-defined ones, can be hired.
+- Delegation is recursive and open-ended: every node, including employees
+  several levels deep, may hire zero or more employees of its own; a node with
+  no employees does the work directly with its tools. There is no built-in
+  one-layer limit. `--max-depth` and `--max-agents` are optional caps, and the
+  root can also do the work alone.
 - `hire` is an **agent tool**, not a slash command. It requires non-empty
   `name`, `task`, `agent`, `provider` and `model`. Each brief should name the
   goal, paths, expected artefact and verification. Missing provider/model is
@@ -206,8 +212,8 @@ tool/subagent output with **Ctrl+O**. Saved company runs reopen as live,
 continuable runs when followed from the workspace. Interactive permission asks
 appear in a browser modal (Allow once, Always for this run, Deny) for ordinary
 runs and Company employees; the modal posts to the guarded approval endpoint.
-The Company view draws the run as a node-and-edge tree: director, team and
-sub-team levels are laid out in depth columns with SVG connectors and child
+The Company view draws the run as a node-and-edge tree: director, team,
+sub-team and further pod levels are laid out in depth columns with SVG connectors and child
 ports, each card shows its status icon, role, tokens and model, and the header
 counts nodes and statuses with a colour legend. Selecting a card highlights the
 path to the director and opens that node's chat; arrow keys, Home and End move

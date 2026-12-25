@@ -145,7 +145,8 @@ persona/mode/permission settings instead.</p>
 <p class="text-zinc-300 text-sm leading-7">A possible organisation (illustration, not fixed output) is:</p>
 <pre class="rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-[13px] overflow-x-auto" dir="ltr"><code class="language-text">director (root, depth 0)
 ├─ manager: implementation (depth 1)
-│  ├─ build: API change (depth 2)
+│  ├─ lead-api: API change (depth 2)
+│  │  └─ build: endpoint + handler (depth 3)
 │  └─ test: verification (depth 2)
 └─ supervisor: read-only audit (depth 1)
 </code></pre>
@@ -154,6 +155,11 @@ persona/mode/permission settings instead.</p>
   result. <strong>manager</strong> splits a scoped objective into workstreams and reports
   upward. <strong>supervisor</strong> is an <code>ask</code>-mode, read-only observer that audits results.
   Other available personas, including project-defined ones, can be hired.</li>
+<li>Delegation is recursive and open-ended: every node, including employees
+  several levels deep, may hire zero or more employees of its own; a node with
+  no employees does the work directly with its tools. There is no built-in
+  one-layer limit. <code>--max-depth</code> and <code>--max-agents</code> are optional caps, and the
+  root can also do the work alone.</li>
 <li><code>hire</code> is an <strong>agent tool</strong>, not a slash command. It requires non-empty
   <code>name</code>, <code>task</code>, <code>agent</code>, <code>provider</code> and <code>model</code>. Each brief should name the
   goal, paths, expected artefact and verification. Missing provider/model is
@@ -314,7 +320,8 @@ agent, not typed into a chat pane.</p>
 <p class="text-zinc-300 text-sm leading-7">From fullscreen, <code>/company "task"</code> leaves fullscreen for this separate surface.
 Fullscreen itself loads the newest saved company automatically; <strong>Ctrl+T</strong> cycles
 main chat, company graph and agent chats there. The web/GUI workspace can start and follow live company runs, poll graph and per-node chats, steer one node or active nodes, and reopen saved runs as live continuable companies through <code>GET /api/company/live</code>, <code>GET /api/company/live/{id}</code> and <code>POST /api/company/steer</code>. The stored-history routes <code>GET /api/company/runs</code> and <code>GET /api/company/runs/{id}</code> remain read-only snapshots with graph and transcript data. Browser permission asks appear in a modal (Allow once / Always / Deny) and post to <code>POST /api/permission</code> or <code>POST /api/company/permission</code>; headless permission asks remain denied by default.</p>
-<p class="text-zinc-300 text-sm leading-7">The Company view draws the run as a node-and-edge tree: director, team and sub-team levels are laid out in depth columns with SVG connectors and child ports, each card shows its status icon, role, tokens and model, and the header counts nodes and statuses with a colour legend. Selecting a card highlights the path to the director and opens that node's chat; arrow keys, Home and End move between nodes. The stage is centred when it fits and scrolls inside its frame when it does not, and the session header shows the company run id.</p>
+<p class="text-zinc-300 text-sm leading-7">The Company view draws the run as a node-and-edge tree: director, team,
+sub-team and further pod levels are laid out in depth columns with SVG connectors and child ports, each card shows its status icon, role, tokens and model, and the header counts nodes and statuses with a colour legend. Selecting a card highlights the path to the director and opens that node's chat; arrow keys, Home and End move between nodes. The stage is centred when it fits and scrolls inside its frame when it does not, and the session header shows the company run id.</p>
 <h2 class="text-xl font-bold tracking-tight mt-6">Persistence, history and interruption</h2>
 <p class="text-zinc-300 text-sm leading-7">Runs are saved under the project root at <code>.nexuscode/company/&lt;id&gt;.json</code> as state
 changes and at termination. Saved state includes the task, root, parallel setting,
