@@ -101,15 +101,18 @@ func exitCode(err error) (int, bool) {
 	return 0, false
 }
 
-// sandboxPrefix wraps the command in an OS sandbox profile when configured.
-// Unconfigured platforms run unsandboxed (the doctor reports this).
+// SandboxAvailable shares the executor's profile and binary checks with doctor.
+func SandboxAvailable(profile string) bool {
+	return len(sandboxPrefix(SandboxCfg{Enabled: true, Profile: profile})) != 0
+}
+
 func sandboxPrefix(s SandboxCfg) []string {
 	if !s.Enabled {
 		return nil
 	}
 	switch s.Profile {
 	case "seatbelt", "sandbox-exec":
-		if runtime.GOOS == "darwin" {
+		if _, err := exec.LookPath("sandbox-exec"); err == nil && runtime.GOOS == "darwin" {
 			return []string{"sandbox-exec", "-p",
 				`(version 1) (allow default) (deny file-write* (subpath (string-append (param "DARWIN_USER_DIR") "")))`}
 		}

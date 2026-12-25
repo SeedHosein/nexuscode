@@ -19,7 +19,8 @@ import (
 )
 
 // builtinProtected hard-deny writes even without user configuration (NFR-5).
-var builtinProtected = []string{".nexuscode", ".nexuscode.hiden", ".git", "agents.md", ".env", ".env.*", "*.pem", "id_rsa*", "*.keystore", "credentials*"}
+var metadataNames = []string{".nexuscode", ".nexuscode.hiden", ".git", "agents.md"}
+var credentialNames = []string{".env", ".env.*", "*.pem", "id_rsa*", "*.keystore", "credentials*"}
 
 func (e *Env) resolve(p string) (string, error) {
 	if p == "" {
@@ -40,7 +41,8 @@ func (e *Env) rel(p string) string {
 }
 
 // guardWrite refuses sensitive paths regardless of permission mode.
-func guardWrite(rel string) error {
+func guardWrite(rel string) error { return guardNames(rel, append(metadataNames, credentialNames...)) }
+func guardNames(rel string, builtinProtected []string) error {
 	for _, part := range strings.Split(rel, "/") {
 		if pathmatch.MatchAny(builtinProtected, strings.ToLower(strings.TrimRight(part, " ."))) {
 			return fmt.Errorf("refusing to modify protected path %q", rel)
@@ -152,31 +154,9 @@ func (t editTool) Exec(_ context.Context, args map[string]any, _ func(string)) (
 		return "", err
 	}
 	abs := filepath.Join(t.env.Root, filepath.FromSlash(rel))
-	oldText := ArgsString(args, "old_text")
-	newText := ArgsString(args, "new_text")
-	if oldText == "" {
-		return "", errors.New("old_text is required (read the file first)")
-	}
-	data, err := r.ReadFile(rel)
-	if err != nil {
-		return "", err
-	}
-	src := string(data)
-	count := strings.Count(src, oldText)
-	if count == 0 {
-		return "", errors.New("old_text not found in " + rel + "; read the file and copy the exact text")
-	}
-	if count > 1 && !ArgsBool(args, "replace_all") {
-		return "", fmt.Errorf("old_text occurs %d times in %s; pass replace_all=true or provide more context", count, rel)
-	}
 	fin, capErr := t.env.Snap.Capture(t.env.Root, abs)
-	var out string
-	if ArgsBool(args, "replace_all") {
-		out = strings.ReplaceAll(src, oldText, newText)
-	} else {
-		out = strings.Replace(src, oldText, newText, 1)
-	}
-	if err := replaceFile(r, rel, []byte(out)); err != nil {
+	replaced, err := editFile(r, rel, args)
+	if err != nil {
 		return "", err
 	}
 	if capErr == nil && fin != nil {
@@ -184,10 +164,6 @@ func (t editTool) Exec(_ context.Context, args map[string]any, _ func(string)) (
 	}
 	if t.env.PostSnapshot != nil {
 		t.env.PostSnapshot("edit", abs)
-	}
-	replaced := 1
-	if ArgsBool(args, "replace_all") {
-		replaced = count
 	}
 	return fmt.Sprintf("edited %s (%d replacement(s))", rel, replaced), nil
 }
@@ -305,7 +281,7 @@ func (t grepTool) Exec(_ context.Context, args map[string]any, _ func(string)) (
 	var b strings.Builder
 	total := 0
 	_ = filepath.WalkDir(base, func(path string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil || d.IsDir() || d.Type()&os.ModeSymlink != 0 {
 			return nil
 		}
 		rel, _ := filepath.Rel(t.env.Root, path)
@@ -427,4 +403,37 @@ func (t listTool) Exec(_ context.Context, args map[string]any, _ func(string)) (
 		return nil
 	})
 	return b.String(), nil
+}
+func editFile(r *os.Root, rel string, args map[string]any) (int, error) {
+	oldText := ArgsString(args, "old_text")
+	newText := ArgsString(args, "new_text")
+	if oldText == "" {
+		return 0, errors.New("old_text is required (read the file first)")
+	}
+	data, err := r.ReadFile(rel)
+	if err != nil {
+		return 0, err
+	}
+	src := string(data)
+	count := strings.Count(src, oldText)
+	if count == 0 {
+		return 0, errors.New("old_text not found in " + rel + "; read the file and copy the exact text")
+	}
+	if count > 1 && !ArgsBool(args, "replace_all") {
+		return 0, fmt.Errorf("old_text occurs %d times in %s; pass replace_all=true or provide more context", count, rel)
+	}
+
+	var out string
+	if ArgsBool(args, "replace_all") {
+		out = strings.ReplaceAll(src, oldText, newText)
+	} else {
+		out = strings.Replace(src, oldText, newText, 1)
+	}
+	if err := replaceFile(r, rel, []byte(out)); err != nil {
+		return 0, err
+	}
+	if !ArgsBool(args, "replace_all") {
+		count = 1
+	}
+	return count, nil
 }

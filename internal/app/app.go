@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -30,7 +29,7 @@ import (
 )
 
 // Version is the shipped+proposed unified spec version.
-const Version = "1.8.15"
+const Version = "1.8.16"
 
 // App is the wired runtime.
 type App struct {
@@ -416,7 +415,7 @@ func (a *App) Doctor() string {
 		fmt.Fprintf(&b, "proxy: none detected\n")
 	}
 	if a.Cfg.Sandbox.Enabled && !sandboxAvailable(a.Cfg.Sandbox.Profile) {
-		fmt.Fprintf(&b, "  ⚠ sandbox profile %q unavailable on this platform — bash runs unsandboxed\n", a.Cfg.Sandbox.Profile)
+		fmt.Fprintf(&b, "  ⚠ sandbox profile %q unavailable on this platform — bash blocked; no unsandboxed fallback\n", a.Cfg.Sandbox.Profile)
 	}
 	plugins := a.Plugins.Installed()
 	if len(plugins) == 0 {
@@ -443,14 +442,7 @@ func (a *App) Doctor() string {
 }
 
 func sandboxAvailable(profile string) bool {
-	switch profile {
-	case "seatbelt", "sandbox-exec":
-		return runtime.GOOS == "darwin"
-	case "bubblewrap", "bwrap":
-		_, err := exec.LookPath("bwrap")
-		return err == nil && runtime.GOOS == "linux"
-	}
-	return true
+	return tools.SandboxAvailable(profile)
 }
 
 func orNone(items []string) string {

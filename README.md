@@ -2,7 +2,7 @@
 
 **nexuscode** is a portable, single-binary, plugin-extensible AI coding agent that runs in the terminal and behind headless protocol surfaces. One static Go binary embeds the engine, tools, registries and TUI; all model inference, MCP servers, LSP servers, plugin tools and browsers are external processes or endpoints the binary orchestrates. The core is dependency-free and plugin-agnostic: any optional capability lives inside a plugin and disappears when the plugin is removed.
 
-Current source: **v1.8.15** — Per-call consent and protected project files. Published downloads remain pinned to v1.8.14. See [changes](docs/changelog.md) and [verification scope](docs/qa-1.8.15.md).
+Current source: **v1.8.16** — One-time approval for sensitive file operations. Published downloads remain pinned to v1.8.14. See [changes](docs/changelog.md) and [verification scope](docs/qa-1.8.16.md).
 
 [Documentation](https://seedhosein.github.io/nexuscode/) · [Command reference](https://seedhosein.github.io/nexuscode/docs/cli/commands.html) · [Releases and downloads](https://github.com/SeedHosein/nexuscode/releases) · [MIT license](LICENSE)
 
@@ -63,9 +63,13 @@ nexuscode update --force    # reinstall the current version
 
 Every `bash`, plugin, MCP, `lsp`, `agent_add`, `skill_add` and `mcp_add` call requires fresh interactive consent, even in `auto` or `bypassPermissions`. Neither `-y` (`--yes`) nor “always” can approve these calls. Non-interactive runs deny them.
 
-Plan mode and read-only restrictions are hard limits: approval cannot enable writes or execution. `apply_patch` checks permissions for each file. Built-in file tools cannot write to project metadata: `.nexuscode`, `.nexuscode.hiden`, `.git` or `AGENTS.md`.
+Full access (`bypassPermissions`) asks once per request before `write`, `edit` or `apply_patch` can change protected project metadata (`.nexuscode`, `.nexuscode.hiden`, `.git`, `AGENTS.md`), follow an existing symlink or target a destination outside the workspace.
 
-These checks are not an OS sandbox. Approved commands can affect the host, including files outside the workspace. Enable only trusted hooks and run NexusCode in a dedicated low-privilege container.
+Outside the workspace, `read`, `list`, `glob` and `grep` ask in every mode except `dontAsk`, which denies the request. These approvals cannot be remembered or supplied by `-y` (`--yes`). Explicit deny rules, configured `permissions.protect` paths and credential-file write blocks still apply.
+
+Plan mode and read-only restrictions are hard limits: approval cannot enable writes or execution. `apply_patch` checks permissions for each file.
+
+The shell sandbox is OFF by default: approved commands run directly on the host. If enabled but unavailable, execution fails rather than silently falling back to direct execution. Permission checks do not provide OS confinement. Do not rely on undo for external or sensitive changes. Enable only trusted hooks and use a dedicated low-privilege container.
 
 ## Four UI surfaces
 
@@ -171,7 +175,7 @@ runs, not exhaustive assurance: read-only modes voluntarily refused edits, and
 JSON-output/persona-mode fixes have deterministic regression coverage but await
 a post-fix live CLI rerun. All 11 v1.8.13 downloads matched SHA256SUMS; the downloaded Linux amd64 binary reports `1.8.13`. See the [v1.8.13 verification scope](docs/qa-1.8.13.md).
 
-See [v1.8.15 Linux QA results and verification scope](docs/qa-1.8.15.md).
+See [v1.8.16 verification scope](docs/qa-1.8.16.md).
 
 ## Development
 

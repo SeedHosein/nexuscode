@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.8.16 (unreleased)
+
+- Doctor now checks the same sandbox profiles and binaries as the shell executor and reports blocked execution instead of a direct fallback.
+
+- Full access (`bypassPermissions`) asks once per request before `write`, `edit` or `apply_patch` can change protected project metadata (`.nexuscode`, `.nexuscode.hiden`, `.git`, `AGENTS.md`), follow an existing symlink or target a destination outside the workspace.
+- Outside the workspace, `read`, `list`, `glob` and `grep` ask in every mode except `dontAsk`, which denies the request.
+- These approvals cannot be remembered or supplied by `-y` (`--yes`). Explicit deny rules, configured `permissions.protect` paths and credential-file write blocks still apply.
+- Unchanged from v1.8.15: every `bash`, plugin, MCP, `lsp`, `agent_add`, `skill_add` and `mcp_add` call requires fresh interactive consent, even in `auto` or `bypassPermissions`. Neither `-y` (`--yes`) nor “always” can approve these calls. Non-interactive runs deny them.
+- The shell sandbox is OFF by default: approved commands run directly on the host. If enabled but unavailable, execution fails rather than silently falling back to direct execution. Permission checks do not provide OS confinement. Do not rely on undo for external or sensitive changes.
+- [Verification scope](qa-1.8.16.md).
+
 ## v1.8.15 (2026-12-25)
 
 - Every `bash`, plugin, MCP, `lsp`, `agent_add`, `skill_add` and `mcp_add` call requires fresh interactive consent, even in `auto` or `bypassPermissions`. Neither `-y` (`--yes`) nor “always” can approve these calls. Non-interactive runs deny them.

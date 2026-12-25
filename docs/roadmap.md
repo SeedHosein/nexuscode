@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current source: **v1.8.15**. Per-call consent and protected project files. Published downloads remain pinned to v1.8.14. See [verification scope](qa-1.8.15.md).
+Current source: **v1.8.16**. One-time approval for sensitive file operations. Published downloads remain pinned to v1.8.14. See [verification scope](qa-1.8.16.md).
 
 ## Shipped since v1.6
 

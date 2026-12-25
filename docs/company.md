@@ -162,6 +162,7 @@ review and check the effective configuration rather than treating `--mode` as a
 universal override.
 
 - Every `bash`, plugin, MCP, `lsp`, `agent_add`, `skill_add` and `mcp_add` call requires fresh interactive consent, even in `auto` or `bypassPermissions`. Neither `-y` (`--yes`) nor “always” can approve these calls. Non-interactive runs deny them.
+- Full access (`bypassPermissions`) asks once per request before `write`, `edit` or `apply_patch` can change protected project metadata (`.nexuscode`, `.nexuscode.hiden`, `.git`, `AGENTS.md`), follow an existing symlink or target a destination outside the workspace. Outside the workspace, `read`, `list`, `glob` and `grep` ask in every mode except `dontAsk`, which denies the request. These approvals cannot be remembered or supplied by `-y` (`--yes`). Explicit deny rules, configured `permissions.protect` paths and credential-file write blocks still apply.
 - **Ordinary interactive asks:** the sidebar identifies agent, operation and target.
   Approve once, deny, or choose **always** for the exact operation/target pair
   across this run. “Always” is shared across nodes, not a permanent config rule.

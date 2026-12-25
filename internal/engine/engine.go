@@ -518,15 +518,26 @@ func (e *Engine) gatedExec(ctx context.Context, tool tools.Tool, args map[string
 	op := tool.Op()
 	target := targetFor(op, args)
 	targets := []string{target}
+	var grant *tools.FileRequest
+	approvalOp := op
 	switch tool.Name() {
-	case "write", "edit", "apply_patch":
-		if op == tool.Name() {
-			paths, err := tools.MutationPaths(e.opts.Env.Root, tool.Name(), args)
-			if err != nil || len(paths) == 0 {
-				return "[tool] DENIED: invalid or protected workspace target", "denied"
+	case "write", "edit", "apply_patch", "read", "list", "glob", "grep":
+		if op == "read" || op == tool.Name() {
+			req, err := tools.PrepareFiles(e.opts.Env.Root, tool.Name(), args)
+			if err != nil {
+				return "[tool] DENIED: invalid or restricted file target", "denied"
 			}
-			targets = paths
-			target = strings.Join(paths, ", ")
+			targets = req.Paths
+			target = strings.Join(targets, ", ")
+			if req.Prompt != "" {
+				mode := e.opts.Perms.Mode
+				if mode == permission.DontAsk || (op != "read" && mode != permission.Bypass) || len(e.pathsScope) > 0 {
+					return "[tool] DENIED: file access outside allowed scope", "denied"
+				}
+				grant = req
+				target = req.Prompt
+				approvalOp = "file_once"
+			}
 		}
 	}
 	if permission.FreshConsent(op) && op != "bash" {
@@ -536,7 +547,7 @@ func (e *Engine) gatedExec(ctx context.Context, tool tools.Tool, args map[string
 		}
 		target = tool.Name() + " " + string(data)
 	}
-	ask := false
+	ask := grant != nil
 	for _, path := range targets {
 		if len(e.pathsScope) > 0 && permission.IsWriteOp(op) && (permission.FreshConsent(op) || !underAnyScope(e.pathsScope, path)) {
 			return "[tool] DENIED: outside this subtask's assigned paths", "denied"
@@ -553,7 +564,7 @@ func (e *Engine) gatedExec(ctx context.Context, tool tools.Tool, args map[string
 		if _, blocked, _ := e.opts.Hooks.Fire(ctx, "on_approval", map[string]any{"tool": tool.Name(), "op": op, "target": target}); blocked {
 			return "[tool] BLOCKED by on_approval hook", "blocked"
 		}
-		if ctx.Err() != nil || !e.opts.Perms.Approve(op, target) {
+		if ctx.Err() != nil || !e.opts.Perms.Approve(approvalOp, target) {
 			return "[tool] DENIED by permission engine — approval required or declined", "denied"
 		}
 	}
@@ -564,9 +575,15 @@ func (e *Engine) gatedExec(ctx context.Context, tool tools.Tool, args map[string
 	if ctx.Err() != nil {
 		return "[tool] cancelled before execution", "cancelled"
 	}
-	out, err := tool.Exec(ctx, args, func(chunk string) {
-		e.emit(Event{Type: "tool_token", Tool: tool.Name(), Content: e.opts.Env.Redact(chunk), Data: map[string]any{"source": "tool", "agent": tool.Name()}})
-	})
+	var out string
+	var err error
+	if grant != nil {
+		out, err = grant.ExecApproved(ctx, tool)
+	} else {
+		out, err = tool.Exec(ctx, args, func(chunk string) {
+			e.emit(Event{Type: "tool_token", Tool: tool.Name(), Content: e.opts.Env.Redact(chunk), Data: map[string]any{"source": "tool", "agent": tool.Name()}})
+		})
+	}
 	if err != nil && out == "" {
 		out = "[tool error] " + err.Error()
 		telemetry.Event(e.opts.Telemetry, "tool_error", map[string]any{"tool": tool.Name(), "error": e.opts.Env.Redact(err.Error())})

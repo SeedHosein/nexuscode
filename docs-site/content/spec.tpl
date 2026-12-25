@@ -5,7 +5,7 @@
 <tr><th>Field</th><th>Value</th></tr>
 <tr><td>Product</td><td><strong>nexuscode</strong> — portable, single-binary, plugin-extensible AI coding agent</td></tr>
 <tr><td>Module</td><td>the complete binary: <code>main.go</code>, <code>cmd_*.go</code> and 23 <code>internal/*</code> packages</td></tr>
-<tr><td>Covered version</td><td><strong>v1.8.15</strong> (<code>internal/app/app.go</code>, <code>const Version</code>)</td></tr>
+<tr><td>Covered version</td><td><strong>v1.8.16</strong> (<code>internal/app/app.go</code>, <code>const Version</code>)</td></tr>
 <tr><td>Status legend</td><td><span class="badge ok">Shipped v1.6.0</span> in this tree, tested where testable · <span class="badge">Partial (v1.6.0)</span> core path works, remainder specified · <span class="badge">Proposed (v1.7)</span> specified, not built</td></tr>
 <tr><td>Related docs</td><td><a href="docs/cli/commands.html">command guide</a> · <a href="docs/getting-started/install.html">setup</a> · <a href="docs/config/reference.html">configuration</a> · <a href="docs/getting-started/workspace.html">architecture</a> · <a href="coverage.html">testing</a> · <code>docs/reference-coverage.md</code></td></tr>
 </table></div>
@@ -245,10 +245,14 @@
 <tr><td>FR-8.7</td><td><code>permissions.protect[]</code> globs SHALL hard-deny writes even under <code>auto</code>/<code>bypassPermissions</code>.</td><td><span class="badge ok">Shipped v1.6.0</span></td><td>Must</td></tr>
 </table></div>
 
+<p>Full access (<code>bypassPermissions</code>) asks once per request before <code>write</code>, <code>edit</code> or <code>apply_patch</code> can change protected project metadata (<code>.nexuscode</code>, <code>.nexuscode.hiden</code>, <code>.git</code>, <code>AGENTS.md</code>), follow an existing symlink or target a destination outside the workspace. Outside the workspace, <code>read</code>, <code>list</code>, <code>glob</code> and <code>grep</code> ask in every mode except <code>dontAsk</code>, which denies the request. These approvals cannot be remembered or supplied by <code>-y</code> (<code>--yes</code>). Explicit deny rules, configured <code>permissions.protect</code> paths and credential-file write blocks still apply.</p>
+<p>The shell sandbox is OFF by default: approved commands run directly on the host. If enabled but unavailable, execution fails rather than silently falling back to direct execution. Permission checks do not provide OS confinement.</p>
+
 <h3>3.9 Snapshots &amp; undo (FR-9)</h3>
+<p>Do not rely on undo for external or sensitive changes.</p>
 <div class="tw"><table>
 <tr><th>ID</th><th>Requirement</th><th>Status</th><th>Priority</th></tr>
-<tr><td>FR-9.1</td><td>Write/edit executions SHALL capture portable before/after snapshots restorable via <code>undo [id|list]</code> and <code>redo</code>.</td><td><span class="badge ok">Shipped v1.6.0</span></td><td>Must</td></tr>
+<tr><td>FR-9.1</td><td>Eligible workspace writes and edits SHALL capture portable before/after snapshots restorable via <code>undo [id|list]</code> and <code>redo</code>.</td><td><span class="badge ok">Shipped v1.6.0</span></td><td>Must</td></tr>
 <tr><td>FR-9.2</td><td>When <code>git_snapshots</code> is enabled, snapshots SHALL additionally be git-native commits under <code>refs/nexuscode/auto</code>, valid per <code>git fsck --strict</code>.</td><td><span class="badge ok">Shipped v1.6.0</span></td><td>Should</td></tr>
 <tr><td>FR-9.3</td><td>Runs SHALL isolate into linked worktrees via <code>--worktree name</code> and <code>worktree add|list|remove</code>.</td><td><span class="badge ok">Shipped v1.6.0</span></td><td>Could</td></tr>
 <tr><td>FR-9.4</td><td><code>snapshot timeline</code> SHALL list portable and git-native history, including point-in-time undo by snapshot id.</td><td><span class="badge ok">Shipped v1.6.0</span></td><td>Should</td></tr>

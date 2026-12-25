@@ -75,8 +75,8 @@ prompt ─▶ hooks(user_prompt) ─▶ engine loop (≤ max_steps):
   5. per call: JSON-Schema validate → permission engine (mode/rules/protect)
      → hooks(pre_tool) → tool.Exec → hooks(post_tool, injectable context)
      → 24 KB-capped TOOL RESULTS message
-  6. write/edit/apply_patch also fire: undo capture (before/after) and
-     gitsnap commit under refs/nexuscode/auto
+  6. Eligible workspace writes/edits/patches also trigger: undo capture (before/after) and
+     gitsnap commit under refs/nexuscode/auto. Do not rely on undo for external or sensitive changes.
   7. token usage accrues on the session; session JSON saved atomically each step
 final answer ─▶ optional --json-schema validation with bounded retry
              ─▶ session_end hook ─▶ telemetry run_finished

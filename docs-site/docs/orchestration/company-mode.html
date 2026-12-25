@@ -18,7 +18,7 @@
 <a class="skip-link" href="#main-content">Skip to content</a>
 <header class="docs-header">
 <div class="docs-header-inner">
-<a class="docs-brand" href="../../index.html"><img class="docs-logo" src="../../assets/logo.svg" width="32" height="32" alt="" aria-hidden="true"> nexuscode <span class="docs-version">v1.8.15</span></a>
+<a class="docs-brand" href="../../index.html"><img class="docs-logo" src="../../assets/logo.svg" width="32" height="32" alt="" aria-hidden="true"> nexuscode <span class="docs-version">v1.8.16</span></a>
 <details class="site-menu" open>
 <summary>Site navigation</summary>
 <nav aria-label="Main navigation"><a href="../../index.html">Home</a><a href="../index.html" aria-current="page">Docs</a><a href="company-mode.html" aria-current="page">Company</a><a href="../../spec.html">Specification</a><a href="../../coverage.html">Testing</a><a href="https://github.com/SeedHosein/nexuscode">GitHub ↗</a></nav>
@@ -323,6 +323,7 @@ review and check the effective configuration rather than treating <code>--mode</
 universal override.</p>
 <ul class="list-disc pl-6 space-y-2 text-zinc-300 text-sm leading-7 marker:text-emerald-500">
 <li>Every <code>bash</code>, plugin, MCP, <code>lsp</code>, <code>agent_add</code>, <code>skill_add</code> and <code>mcp_add</code> call requires fresh interactive consent, even in <code>auto</code> or <code>bypassPermissions</code>. Neither <code>-y</code> (<code>--yes</code>) nor “always” can approve these calls. Non-interactive runs deny them.</li>
+<li>Full access (<code>bypassPermissions</code>) asks once per request before <code>write</code>, <code>edit</code> or <code>apply_patch</code> can change protected project metadata (<code>.nexuscode</code>, <code>.nexuscode.hiden</code>, <code>.git</code>, <code>AGENTS.md</code>), follow an existing symlink or target a destination outside the workspace. Outside the workspace, <code>read</code>, <code>list</code>, <code>glob</code> and <code>grep</code> ask in every mode except <code>dontAsk</code>, which denies the request. These approvals cannot be remembered or supplied by <code>-y</code> (<code>--yes</code>). Explicit deny rules, configured <code>permissions.protect</code> paths and credential-file write blocks still apply.</li>
 <li><strong>Ordinary interactive asks:</strong> the sidebar identifies agent, operation and target.
   Approve once, deny, or choose <strong>always</strong> for the exact operation/target pair
   across this run. “Always” is shared across nodes, not a permanent config rule.</li>
@@ -547,7 +548,7 @@ controls; a shared parser accepting a flag does not establish end-to-end support
 </main>
 </div>
 <footer class="docs-footer">
-<div><a href="../../index.html">nexuscode</a> <span>v1.8.15 · portable AI coding agent in Go</span></div>
+<div><a href="../../index.html">nexuscode</a> <span>v1.8.16 · portable AI coding agent in Go</span></div>
 <nav aria-label="Footer navigation"><a href="../../docs/index.html">Documentation</a><a href="../../spec.html">Specification</a><a href="../../coverage.html">Testing</a><a href="https://github.com/SeedHosein/nexuscode">Source ↗</a></nav>
 </footer>
 

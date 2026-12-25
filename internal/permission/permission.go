@@ -59,7 +59,7 @@ func New(mode string) *Engine {
 // remembered decisions or headless auto-approval.
 func FreshConsent(op string) bool {
 	switch op {
-	case "bash", "plugin", "mcp", "lsp", "agent_add", "skill_add", "mcp_add":
+	case "file_once", "bash", "plugin", "mcp", "lsp", "agent_add", "skill_add", "mcp_add":
 		return true
 	}
 	return false
