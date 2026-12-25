@@ -84,6 +84,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/company/permission", s.guard(s.handleCompanyPermission))
 	s.mux.HandleFunc("POST /api/permission", s.guard(s.handlePermission))
 	s.mux.HandleFunc("GET /api/workspace", s.guard(s.handleWorkspace))
+	s.mux.HandleFunc("GET /api/config/sources", s.guard(s.handleConfigSources))
 	s.mux.HandleFunc("GET /api/health", s.guard(s.handleHealth))
 	s.mux.HandleFunc("GET /api/sessions", s.guard(s.handleSessions))
 	s.mux.HandleFunc("GET /api/sessions/{id}", s.guard(s.handleSession))

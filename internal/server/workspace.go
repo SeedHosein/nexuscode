@@ -5,6 +5,13 @@ import (
 	"sort"
 )
 
+func (s *Server) handleConfigSources(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write([]byte(s.app.Cfg.Sources()))
+}
+
 type workspaceProvider struct {
 	Name  string `json:"name"`
 	Model string `json:"model"`

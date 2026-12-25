@@ -61,10 +61,13 @@ func TestFullscreenDetailShortcutAndSteerEvents(t *testing.T) {
 	u.render(engine.Event{Type: "user_steer", Content: "steer me", Data: map[string]any{"source": "user"}})
 	u.render(engine.Event{Type: "parent_guidance", Content: "guidance", Data: map[string]any{"source": "parent", "parent_agent": "boss"}})
 	joined := strings.Join(s.log, "\n")
-	for _, want := range []string{"[tool] grep", "[you · steering] steer me", "[parent · boss] guidance", "Ctrl+E output"} {
+	for _, want := range []string{"[tool] grep", "[you · steering] steer me", "[parent · boss] guidance"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("fullscreen log missing %q:\n%s", want, joined)
 		}
+	}
+	if strings.Contains(joined, "Ctrl+E output") {
+		t.Fatal("tool rows must not repeat the footer shortcut")
 	}
 	s.keyByte(5)
 	if !s.detailOpen {

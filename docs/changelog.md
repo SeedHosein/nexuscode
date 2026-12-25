@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.8.11 (2026-12-25)
+
+- Scroll through all command and argument matches with ↑/↓. Tab accepts the selection. Classic shows four rows and fullscreen shows seven. Use terminal width for descriptions.
+- With suggestions closed, Tab focuses the visible sidebar. Ctrl+B toggles it. Use ←/→ for panels, ↑/↓ for items, Enter for the displayed action and Esc to return to input. Show contextual hints once.
+- Inspect file and environment origins with `nexuscode config sources` or `/config sources` in all four UIs.
+
 ## v1.8.10 (2026-12-25 — rebuilt Company graph for web and GUI)
 
 - Rebuild the Company graph in the shared web/GUI workspace as a real node-and-edge tree, taking the TUI Company view as the design reference: Director, Team, Sub-team and Pod columns, an SVG connector layer with child port dots, node cards carrying status icon, role, tokens and model, a distinct root card, and a header with node/status counts.

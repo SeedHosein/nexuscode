@@ -526,6 +526,10 @@ func (cv *companyView) sendInput() {
 	text := strings.TrimSpace(string(cv.input))
 	target := cv.typingTo
 	cv.typing, cv.input = false, nil
+	if text == "/config sources" {
+		cv.picker.show([]outputEntry{{Label: "Config sources", Body: cv.ui.a.Cfg.Sources()}})
+		return
+	}
 	if text == "" || cv.live == nil {
 		return
 	}

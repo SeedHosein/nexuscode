@@ -6,6 +6,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -132,6 +133,9 @@ type TelemetryCfg struct {
 
 // Config is the merged configuration document.
 type Config struct {
+	sourceFiles []string
+	origins     map[string]string
+
 	Provider        string                  `json:"provider,omitempty"`
 	Providers       map[string]ProviderCfg  `json:"providers,omitempty"`
 	Model           string                  `json:"model,omitempty"`
@@ -193,6 +197,7 @@ func DataDir() string {
 // Load merges the whole hierarchy and reports the contributing files.
 func Load(root string) (*Config, []string, error) {
 	cfg := Default()
+	cfg.origins = make(map[string]string)
 	var files []string
 	apply := func(path string, label string) error {
 		if path == "" {
@@ -206,9 +211,11 @@ func Load(root string) (*Config, []string, error) {
 			return fmt.Errorf("%s: %w", label, err)
 		}
 		files = append(files, path)
+		cfg.sourceFiles = append(cfg.sourceFiles, label+": "+path)
 		if err := json.Unmarshal(b, cfg); err != nil {
 			return fmt.Errorf("%s: malformed JSON (%v); see examples/config.json for the object shape — providers/mcp/hooks are objects keyed by name, not arrays", label, err)
 		}
+		cfg.recordFile(path, b)
 		return nil
 	}
 	if err := apply(filepath.Join(GlobalDir(), "config.json"), "global config"); err != nil {
@@ -227,20 +234,25 @@ func Load(root string) (*Config, []string, error) {
 func applyEnv(c *Config) {
 	if v := os.Getenv("NEXUSCODE_PROVIDER"); v != "" {
 		c.Provider = v
+		c.origins["provider"] = "env NEXUSCODE_PROVIDER"
 	}
 	if v := os.Getenv("NEXUSCODE_MODEL"); v != "" {
 		c.Model = v
+		c.origins["model"] = "env NEXUSCODE_MODEL"
 	}
 	if v := os.Getenv("NEXUSCODE_PERMISSION"); v != "" {
 		c.Permission = v
+		c.origins["permission"] = "env NEXUSCODE_PERMISSION"
 	}
 	if v := os.Getenv("NEXUSCODE_MAX_STEPS"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
 			c.MaxSteps = n
+			c.origins["max_steps"] = "env NEXUSCODE_MAX_STEPS"
 		}
 	}
 	if os.Getenv("NEXUSCODE_DISABLE_AUTOCOMPACT") == "1" {
 		c.Compaction.Enabled = false
+		c.origins["compaction.enabled"] = "env NEXUSCODE_DISABLE_AUTOCOMPACT"
 	}
 }
 
@@ -269,6 +281,20 @@ func ValidKeys() []string {
 
 // SetKey sets a dotted key with type validation and enumeration hints (FR-13.5).
 func (c *Config) SetKey(key, value string) error {
+	if err := c.setKey(key, value); err != nil {
+		return err
+	}
+	// Config copies must not share mutable provenance.
+	if c.origins == nil {
+		c.origins = make(map[string]string)
+	} else {
+		c.origins = maps.Clone(c.origins)
+	}
+	c.origins[key] = "SetKey"
+	return nil
+}
+
+func (c *Config) setKey(key, value string) error {
 	kind, ok := validKeys[key]
 	if !ok {
 		return fmt.Errorf("unknown config key %q; valid keys include: %s", key, strings.Join(ValidKeys(), ", "))

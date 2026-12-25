@@ -103,6 +103,12 @@ func analyzeLine(raw []rune) compQuery {
 	return compQuery{kind: compNone}
 }
 
+// Keep the absolute cursor independent of the visible window.
+func suggestionWindow(items []slashCmd, selected, size int) ([]slashCmd, int) {
+	start := max(0, selected+1-size)
+	return items[start:min(len(items), start+size)], selected - start
+}
+
 // filterCandidates ranks prefix matches before substring matches.
 func filterCandidates(all []slashCmd, word string) []slashCmd {
 	q := strings.ToLower(strings.TrimPrefix(word, "/"))
@@ -213,9 +219,13 @@ func (u *UI) argCandidates(cmd string) []slashCmd {
 		return u.sessionIdCandidates()
 	case "memory":
 		return []slashCmd{{"add", "remember a fact: /memory add <fact>"}}
+	case "config":
+		return []slashCmd{{"sources", "show loaded files and source of each setting"}}
 	case "set":
 		var out []slashCmd
-		for _, k := range config.ValidKeys() {
+		keys := config.ValidKeys()
+		sort.Strings(keys)
+		for _, k := range keys {
 			out = append(out, slashCmd{k + "=", "persist " + k + " to .nexuscode/config.json"})
 		}
 		return out

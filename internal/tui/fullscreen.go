@@ -30,32 +30,33 @@ import (
 )
 
 type fsState struct {
-	ui         *UI
-	log        []string
-	input      []rune
-	history    []string
-	histIdx    int
-	sidebar    bool
-	panel      int
-	sel        int
-	focus      int // 0 = input, 1 = sidebar
-	menuOpen   bool
-	menuSel    int
-	running    bool
-	streaming  bool               // last log line is being streamed into
-	pend       []byte             // partial UTF-8 rune waiting for the rest
-	turnCancel context.CancelFunc // active agent turn (Ctrl+C stops it)
-	exitArmed  bool               // two-stage Ctrl+C exit window
-	pal        palette            // detected color capability (truecolor/ANSI-16/off)
-	mu         sync.Mutex
-	panels     []string
-	models     []string // async-loaded model list
-	sugg       []slashCmd
-	sugOpen    bool
-	sugSel     int
-	q          compQuery // what the input is completing right now
-	chatOff    int       // mouse-wheel scrollback: 0 = pinned to the bottom
-	lastSideW  int       // rendered sidebar width (wheel hit-testing)
+	ui                          *UI
+	log                         []string
+	input                       []rune
+	history                     []string
+	histIdx                     int
+	sidebar                     bool
+	panel                       int
+	sel                         int
+	focus                       int // 0 = input, 1 = sidebar
+	menuOpen                    bool
+	menuSel                     int
+	running                     bool
+	streaming                   bool               // last log line is being streamed into
+	pend                        []byte             // partial UTF-8 rune waiting for the rest
+	turnCancel                  context.CancelFunc // active agent turn (Ctrl+C stops it)
+	exitArmed                   bool               // two-stage Ctrl+C exit window
+	pal                         palette            // detected color capability (truecolor/ANSI-16/off)
+	mu                          sync.Mutex
+	panels                      []string
+	models                      []string // async-loaded model list
+	sugg                        []slashCmd
+	sugOpen                     bool
+	sugSel                      int
+	q                           compQuery // what the input is completing right now
+	chatOff                     int       // mouse-wheel scrollback: 0 = pinned to the bottom
+	itemRow, itemTop, itemCount int       // first rendered row (1-based), list offset and visible count
+	lastSideW                   int       // rendered sidebar width (wheel hit-testing)
 	// company tabs (FR-21.6): main chat + graph + one tab per agent chat
 	coLive     *engine.Company
 	coState    *engine.CompanyState
@@ -83,7 +84,7 @@ const (
 
 var panelNames = []string{"SESSIONS", "PROVIDERS", "MODELS", "AGENTS", "SKILLS", "PLUGINS", "FILES"}
 
-var menuCategories = []string{"sessions", "providers", "models", "agents", "skills", "config", "plugins", "stats"}
+var menuCategories = []string{"sessions", "providers", "models", "agents", "skills", "config", "plugins", "stats", "files"}
 
 // fullscreen runs the alternate-screen UI; degrades to classic when raw mode
 // is unavailable (unsupported platform / piped stdin).
@@ -105,7 +106,7 @@ func (u *UI) fullscreen() error {
 	fmt.Print("\x1b[?1000h\x1b[?1006h") // mouse wheel tracking (SGR mode)
 	defer fmt.Print("\x1b[?1006l\x1b[?1000l")
 	defer fmt.Print("\x1b[?25h\x1b[?1049l")
-	s.logf("nexuscode %s fullscreen — Ctrl+B sidebar · Ctrl+O menu · Tab focus · Tab/Enter completes /commands", appVersion())
+	s.logf("nexuscode %s fullscreen", appVersion())
 	s.logf("session %s (%s)", u.sess.ID, u.sess.Name)
 	s.loadTranscript()
 	s.companyInit()
@@ -314,6 +315,12 @@ func (s *fsState) render() {
 	// A quiet identity row, an open transcript, and a dedicated composer.
 	headL := " n  nexuscode  /  " + orDash(s.ui.sess.Name)
 	headR := "Ctrl+B sidebar · Ctrl+O menu "
+	if s.menuOpen || s.picker.open {
+		headR = ""
+	}
+	if headR != "" && usable > visibleLen(headR)+4 {
+		headL = truncVisible(headL, usable-visibleLen(headR)-1)
+	}
 	b.WriteString2(p.bar(fitLeftRight(headL, headR, usable)), "\r\n")
 	// Short terminals retain transcript, status and editing; drop decorative
 	// rows before taking space from the body. Input stays on rows-1.
@@ -329,6 +336,10 @@ func (s *fsState) render() {
 	if s.sidebar && usable >= 79 {
 		sideW = minInt(sideMaxW, usable/3)
 	}
+	drawer := sideW == 0 && s.focus == focusSidebar && !s.menuOpen && !s.picker.open
+	if drawer {
+		sideW = usable
+	}
 	chatW := usable - sideW
 	s.lastSideW = sideW
 	title := " Conversation"
@@ -337,17 +348,23 @@ func (s *fsState) render() {
 	} else {
 		title += " · latest"
 	}
+	workspace := " Workspace · " + panelNames[s.panel]
 	if s.focus == focusSidebar {
-		title += " · sidebar focused"
+		workspace = " › " + panelNames[s.panel]
 	}
 	if showSection {
 		if sideW > 0 {
-			b.WriteString2(p.dim(fitLeftRight(" Workspace", "", sideW)), p.accent(truncVisible(title, chatW)), "\x1b[K\r\n")
-		} else {
-			b.WriteString2(p.accent(truncVisible(title, usable)), "\x1b[K\r\n")
+			b.WriteString2(p.accent(fitLeftRight(workspace, "", sideW)))
 		}
+		if !drawer {
+			b.WriteString2(p.accent(truncVisible(title, chatW)))
+		}
+		b.WriteString2("\x1b[K\r\n")
 	}
-	chat := s.chatLines(chatW-3, bodyRows)
+	var chat []string
+	if !drawer {
+		chat = s.chatLines(chatW-3, bodyRows)
+	}
 	var side []string
 	if sideW > 0 {
 		side = s.sidebarStyled(sideW-2, bodyRows)
@@ -356,12 +373,15 @@ func (s *fsState) render() {
 		if sideW > 0 {
 			b.WriteString2(" ", sideCell(side, r, sideW-2), p.dim("│"))
 		}
-		b.WriteString2("  ", chatCellStyled(chat, r, chatW-3, p), " ", "\x1b[K\r\n")
+		if !drawer {
+			b.WriteString2("  ", chatCellStyled(chat, r, chatW-3, p), " ")
+		}
+		b.WriteString2("\x1b[K\r\n")
 	}
 	status := orDash(s.ui.model) + " · " + orDash(mode)
 	state := "ready"
 	if s.turnCancel != nil {
-		state = "running · Enter steers · Ctrl+C stop"
+		state = "running · Ctrl+C stop"
 	}
 	b.WriteString2(p.dim(fitLeftRight(" "+status, state+" ", usable)), "\x1b[K\r\n")
 	if showRule {
@@ -378,21 +398,44 @@ func (s *fsState) render() {
 		input = input[n:]
 	}
 	b.WriteString2(p.strong(prompt), input, "\x1b[K\r\n")
-	hints := "Enter send · ↑/↓ history · Ctrl+E output"
-	if usable >= 64 {
-		hints += " · / commands · @ files · Tab focus"
+	hints := "Enter send"
+	if s.turnCancel != nil {
+		hints = "Enter steer"
 	}
-	if usable >= 110 {
-		hints += " · Ctrl+T company tabs"
+	if s.companyHasTabs() && s.coTab > 0 {
+		if s.coTabs[s.coTab] == "graph" {
+			hints = "↑/↓ pick · Enter open chat"
+		} else {
+			hints += " · ↑/↓ scroll"
+		}
+	} else {
+		hints += " · ↑/↓ history"
+	}
+	if s.sidebar {
+		hints += " · Tab sidebar"
+	}
+	if s.companyHasTabs() {
+		hints += " · Ctrl+T tabs"
+	}
+	hints += " · Ctrl+E output · / commands · @ files"
+	if s.focus == focusSidebar {
+		action := []string{"resume", "select", "select", "select", "insert", "toggle", "insert"}[s.panel]
+		hints = "←/→ panel · ↑/↓ item · Enter " + action + " · Esc input"
 	}
 	if s.sugOpen {
 		hints = "↑/↓ choose · Tab/Enter accept · Esc dismiss"
 	}
 	if s.menuOpen {
-		hints = "↑/↓ choose · Enter open · Ctrl+O close"
+		hints = "↑/↓ choose"
+	}
+	if s.picker.open {
+		hints = "Esc back · Ctrl+U/D scroll"
+	}
+	for visibleLen(hints) >= usable && strings.Contains(hints, " · ") {
+		hints = hints[:strings.LastIndex(hints, " · ")]
 	}
 	b.WriteString2(p.dim(truncVisible(" "+hints, usable)), "\x1b[K")
-	if s.focus == focusInput && !s.menuOpen {
+	if s.focus == focusInput && !s.menuOpen && !s.picker.open {
 		b.WriteString2(fmt.Sprintf("\x1b[%d;%dH\x1b[?25h", rows-1, visibleLen(prompt+input)+1))
 	} else {
 		b.WriteString2("\x1b[?25l")
@@ -458,29 +501,28 @@ func (w *writer) WriteString2(parts ...string) {
 	}
 }
 
+func showPanelList(rows int) bool { return rows >= len(panelNames)+4 }
+
 // sidebarStyled renders the sidebar rows with color: panel titles accent-bold,
 // inactive panels dim, the separator line dim, panel items highlighted when
 // the sidebar holds focus. All content is measured plain first.
 func (s *fsState) sidebarStyled(w, rows int) []string {
 	p := s.pal
 	lines := make([]string, 0, rows)
-	head := " PANELS"
-	if s.focus == focusSidebar {
-		head = " PANELS " + glyphs.dot + "focused"
-	}
-	lines = append(lines, p.accent(p.bold(head)))
-	for i, name := range panelNames {
-		marker := "  "
-		if i == s.panel {
-			marker = glyphs.mark
+	if showPanelList(rows) {
+		for i, name := range panelNames {
+			if i == s.panel {
+				lines = append(lines, p.strong(glyphs.mark+name))
+			} else {
+				lines = append(lines, p.dim("  "+name))
+			}
 		}
-		if i == s.panel {
-			lines = append(lines, p.accent(p.bold(marker+name)))
-		} else {
-			lines = append(lines, p.dim(marker+name))
-		}
+		lines = append(lines, p.dim(strings.Repeat("┈", w)))
 	}
-	lines = append(lines, p.dim(strings.Repeat("┈", maxInt(0, minInt(w-1, 24)))))
+	s.itemRow = 2 + len(lines)
+	if s.height >= 6 {
+		s.itemRow++
+	}
 	body := s.panelBodyLines(s.panel, rows-len(lines))
 	for _, it := range body {
 		if s.focus == focusSidebar && strings.HasPrefix(it, "> ") {
@@ -489,28 +531,13 @@ func (s *fsState) sidebarStyled(w, rows int) []string {
 			lines = append(lines, it)
 		}
 	}
-	out := make([]string, 0, rows)
-	for _, l := range lines {
-		if len(out) >= rows {
-			break
-		}
-		r := []rune(l)
-		if len(r) > w {
-			l = truncVisible(l, w)
-			r = []rune(l)
-		}
-		if len(r) < w {
-			l += strings.Repeat(" ", w-len(r))
-		}
-		out = append(out, l)
-	}
-	return out
+	return lines
 }
 
 // panelBodyLines renders the active panel's items as plain lines. The marker
 // is applied before the viewport window so a selection moved by ↑/↓ or the
 // mouse wheel stays visible in long lists.
-func (s *fsState) panelBodyLines(panel, max int) []string {
+func (s *fsState) panelItems(panel int) []string {
 	var items []string
 	switch panelNames[panel] {
 	case "SESSIONS":
@@ -541,6 +568,12 @@ func (s *fsState) panelBodyLines(panel, max int) []string {
 	case "FILES":
 		items = workspaceFiles(s.ui.a.Root, 512)
 	}
+	return items
+}
+func (s *fsState) panelBodyLines(panel, max int) []string {
+	items := s.panelItems(panel)
+	s.itemTop, s.itemCount = 0, minInt(max, len(items))
+	s.sel = minInt(s.sel, maxInt(0, len(items)-1))
 	if len(items) == 0 {
 		return []string{"(empty)"}
 	}
@@ -565,6 +598,7 @@ func (s *fsState) panelBodyLines(panel, max int) []string {
 		if top < 0 {
 			top = 0
 		}
+		s.itemTop = top
 		marked = marked[top : top+max]
 	}
 	return marked
@@ -583,6 +617,9 @@ func (s *fsState) chatLines(w, rows int) []string {
 	}
 	if s.companyHasTabs() && s.coTab > 0 {
 		strip := s.companyStrip(w)
+		if s.menuOpen {
+			return overlayMenu(nil, w, rows, s.menuSel)
+		}
 		content := s.companyLines(w, rows-1)
 		return append([]string{strip}, content...)
 	}
@@ -609,9 +646,9 @@ func (s *fsState) chatLines(w, rows int) []string {
 	}
 	// autocomplete popup just above the input row
 	if s.sugOpen && !s.menuOpen {
-		popup := s.popupLines(w)
+		popup := s.popupLines(w, rows)
 		if len(popup) > rows {
-			popup = popup[:rows]
+			popup = popup[len(popup)-rows:]
 		}
 		keep := rows - len(popup)
 		if len(lines) > keep {
@@ -626,22 +663,20 @@ func (s *fsState) chatLines(w, rows int) []string {
 }
 
 // popupLines renders the suggestion rows (highlight = inverse) as plain text.
-func (s *fsState) popupLines(w int) []string {
-	rows := s.sugg
-	if len(rows) > popupMaxRows {
-		rows = rows[:popupMaxRows]
-	}
-	if s.sugSel >= len(rows) {
-		s.sugSel = len(rows) - 1
-	}
+func (s *fsState) popupLines(w, height int) []string {
+	rows, selected := suggestionWindow(s.sugg, s.sugSel, min(popupMaxRows, max(1, height-1)))
 	out := make([]string, 0, len(rows)+1)
 	out = append(out, strings.Repeat("─", minInt(w-1, 40)))
+	prefix := ""
+	if s.q.kind == compSlashCmd || s.q.kind == compNone {
+		prefix = "/"
+	}
 	for i, c := range rows {
 		mark := "  "
-		if i == s.sugSel {
+		if i == selected {
 			mark = "> "
 		}
-		out = append(out, mark+"/"+c.name+" — "+c.desc)
+		out = append(out, mark+prefix+c.name+" — "+c.desc)
 	}
 	return out
 }
@@ -722,7 +757,12 @@ func (s *fsState) key(k []byte) {
 					if k[end] == 'M' {
 						params := strings.Split(string(k[i+3:end]), ";")
 						if len(params) == 3 {
-							s.wheel(params[0] == "64", atoiFS(params[1]))
+							switch params[0] {
+							case "64", "65":
+								s.wheel(params[0] == "64", atoiFS(params[1]))
+							case "0":
+								s.mouseClick(atoiFS(params[1]), atoiFS(params[2]))
+							}
 						}
 					}
 					i = end + 1
@@ -804,7 +844,8 @@ func (s *fsState) wheel(up bool, col int) {
 		}
 		return
 	}
-	if s.sidebar && s.lastSideW > 0 && col <= s.lastSideW {
+	if s.sidebar && !s.sugOpen && s.lastSideW > 0 && col <= s.lastSideW {
+		s.focus = focusSidebar
 		max := s.panelMaxSel()
 		if up {
 			s.sel -= wheelStep
@@ -935,7 +976,7 @@ func (s *fsState) keyByte(b byte) {
 	case 3: // Ctrl+C: stop the running agent turn; two-stage exit otherwise
 		if s.turnCancel != nil {
 			s.turnCancel()
-			s.logf("%sCtrl+C — stopping the current agent turn…", glyphs.bullet)
+			s.logf("%sstopping the current agent turn…", glyphs.bullet)
 			return
 		}
 		s.mu.Lock()
@@ -948,14 +989,17 @@ func (s *fsState) keyByte(b byte) {
 		s.mu.Lock()
 		s.exitArmed = true
 		s.mu.Unlock()
-		s.logf("%spress Ctrl+C again within %s to quit (or Ctrl+C during a run only stops the agent)", glyphs.bullet, exitWindow)
+		s.logf("%spress Ctrl+C again within %s to quit", glyphs.bullet, exitWindow)
 		time.AfterFunc(exitWindow, func() {
 			s.mu.Lock()
 			s.exitArmed = false
 			s.mu.Unlock()
 		})
 	case 2: // Ctrl+B sidebar
-		s.sidebar = !s.sidebar
+		if s.menuOpen || s.sugOpen {
+			return
+		}
+		s.sidebar = !s.sidebar || (s.width < 80 && s.focus == focusInput)
 		if s.sidebar {
 			s.focus = focusSidebar
 			s.sel = 0
@@ -975,7 +1019,7 @@ func (s *fsState) keyByte(b byte) {
 			s.acceptSuggestion()
 			return
 		}
-		if s.sidebar {
+		if s.sidebar && !s.menuOpen {
 			if s.focus == focusInput {
 				s.focus = focusSidebar
 			} else {
@@ -983,7 +1027,7 @@ func (s *fsState) keyByte(b byte) {
 			}
 		}
 	case 13, 10: // Enter
-		if s.companyHasTabs() && s.coTab > 0 && s.coTabs[s.coTab] == "graph" {
+		if !s.menuOpen && s.focus == focusInput && s.companyHasTabs() && s.coTab > 0 && s.coTabs[s.coTab] == "graph" {
 			if s.coGraphSel < len(s.coGraphIDs) {
 				id := s.coGraphIDs[s.coGraphSel]
 				for i, t := range s.coTabs {
@@ -1008,6 +1052,8 @@ func (s *fsState) keyByte(b byte) {
 			s.sugOpen = false
 		} else if s.menuOpen {
 			s.menuOpen = false
+		} else {
+			s.focus = focusInput
 		}
 	default:
 		if b >= 32 {
@@ -1041,7 +1087,7 @@ func (s *fsState) escape(seq string) {
 	}
 	switch seq {
 	case "A", "OA": // up
-		if s.companyHasTabs() && s.coTab > 0 {
+		if !s.menuOpen && s.focus == focusInput && s.companyHasTabs() && s.coTab > 0 {
 			if s.coTabs[s.coTab] == "graph" {
 				if s.coGraphSel > 0 {
 					s.coGraphSel--
@@ -1080,7 +1126,7 @@ func (s *fsState) escape(seq string) {
 			s.recomputeSuggestions(false)
 		}
 	case "B", "OB": // down
-		if s.companyHasTabs() && s.coTab > 0 {
+		if !s.menuOpen && s.focus == focusInput && s.companyHasTabs() && s.coTab > 0 {
 			if s.coTabs[s.coTab] == "graph" {
 				if s.coGraphSel < len(s.coGraphIDs)-1 {
 					s.coGraphSel++
@@ -1129,7 +1175,7 @@ func (s *fsState) escape(seq string) {
 			}
 			return
 		}
-		if s.sidebar && s.panel < len(panelNames)-1 {
+		if s.focus == focusSidebar && s.panel < len(panelNames)-1 {
 			s.panel++
 			s.sel = 0
 		}
@@ -1140,7 +1186,7 @@ func (s *fsState) escape(seq string) {
 			}
 			return
 		}
-		if s.sidebar && s.panel > 0 {
+		if s.focus == focusSidebar && s.panel > 0 {
 			s.panel--
 			s.sel = 0
 		}
@@ -1151,7 +1197,7 @@ func (s *fsState) escape(seq string) {
 func (s *fsState) panelMaxSel() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	n := len(s.panelBodyLines(s.panel, 512))
+	n := len(s.panelItems(s.panel))
 	if n <= 1 {
 		return 0
 	}
@@ -1221,6 +1267,10 @@ func (s *fsState) enter() {
 	s.chatOff = 0 // submitting jumps back to the newest transcript lines
 	s.history = append(s.history, text)
 	s.histIdx = len(s.history)
+	if text == "/config sources" {
+		s.picker.show([]outputEntry{{Label: "Config sources", Body: s.ui.a.Cfg.Sources()}})
+		return
+	}
 	s.mu.Lock()
 	eng := s.turnEng
 	s.mu.Unlock()
@@ -1385,7 +1435,7 @@ func (s *fsState) bindRender() {
 			s.mu.Unlock()
 			u.lastOutput = out
 			u.lastOutTitle = "tool " + ev.Tool
-			s.logLine("← [tool] " + ev.Tool + " [" + fmt.Sprint(ev.Data["status"]) + "] · Ctrl+E output")
+			s.logLine("← [tool] " + ev.Tool + " [" + fmt.Sprint(ev.Data["status"]) + "]")
 		case "tool_token":
 			// streamed tool output is kept for the expandable view; the chat
 			// log only shows the compact tool rows
@@ -1505,14 +1555,16 @@ func (s *fsState) panelSelect() {
 			}
 		}
 	case "FILES":
-		files := workspaceFiles(s.ui.a.Root, 64)
+		files := workspaceFiles(s.ui.a.Root, 512)
 		if sel < len(files) {
 			s.input = append(s.input, []rune("@"+files[sel])...)
+			s.focus = focusInput
 		}
 	case "SKILLS":
 		names := s.ui.a.Skills.Names()
 		if sel < len(names) {
 			s.input = append(s.input, []rune("use the "+names[sel]+" skill: ")...)
+			s.focus = focusInput
 		}
 	}
 }
@@ -1526,10 +1578,7 @@ func (s *fsState) menuActivate() {
 	case "config":
 		s.logLine("provider=" + s.ui.a.Cfg.Provider + " model=" + s.ui.a.Cfg.Model + " permission=" + s.ui.a.Cfg.Permission)
 		s.logLine("config files: " + strings.Join(s.ui.a.Files, ", "))
-	case "plugins":
-		s.panel, s.sidebar, s.menuOpen, s.focus = 5, true, false, focusSidebar
-		return
-	case "sessions", "providers", "models", "agents", "skills":
+	case "sessions", "providers", "models", "agents", "skills", "plugins", "files":
 		for i, p := range panelNames {
 			if strings.EqualFold(p, cat) {
 				s.panel, s.sidebar, s.menuOpen, s.focus, s.sel = i, true, false, focusSidebar, 0
@@ -1771,7 +1820,7 @@ func (s *fsState) companyLines(w, rows int) []string {
 		}
 		walk(s.coState.Root, 0)
 		s.coGraphIDs = ids
-		lines = append(lines, "", p.dim(glyphs.bullet+"↑/↓ pick · Enter opens the agent chat · Ctrl+T tabs"))
+
 		if len(lines) > rows {
 			lines = lines[len(lines)-rows:]
 		}
@@ -1832,7 +1881,22 @@ func (s *fsState) companyChildren(id string) []string {
 // mouseClick routes a mouse press: the company tab strip (first chat-panel
 // row) selects tabs; elsewhere it is ignored (wheel already scrolls).
 func (s *fsState) mouseClick(col, row int) {
-	if !s.companyHasTabs() || s.picker.open {
+	if s.picker.open || s.menuOpen || s.sugOpen {
+		return
+	}
+	if row == s.height-1 {
+		s.focus = focusInput
+		return
+	}
+	if col <= s.lastSideW && s.sidebar {
+		if row >= 3 && row < 3+len(panelNames) && showPanelList(s.height-6) {
+			s.panel, s.sel, s.focus = row-3, 0, focusSidebar
+		} else if i := row - s.itemRow; i >= 0 && i < s.itemCount {
+			s.sel, s.focus = s.itemTop+i, focusSidebar
+		}
+		return
+	}
+	if !s.companyHasTabs() {
 		return
 	}
 	// chat panel: header row 1, top border row 2, strip row 3 (1-based)

@@ -126,7 +126,7 @@ Usage:
   nexuscode market list|install
   nexuscode session list|show|continue|fork|rename|tag|pin|delete|export|search|import|reindex
   nexuscode snapshot <files…> | snapshot timeline | undo [id|list] | redo
-  nexuscode serve | acp | stats | worktree add|list|remove | config show|path|set|init
+  nexuscode serve | acp | stats | worktree add|list|remove | config show|sources|path|set|init
   nexuscode provider list|test|models [name] | model list | auth login|list|logout
   nexuscode update [--check] [--yes] [--force] [--binary-only]
   nexuscode init [--template name] | doctor | eval run <fixture> | version | help | ?

@@ -311,6 +311,9 @@ func cmdConfig(args []string) int {
 		return fail(err)
 	}
 	switch args[0] {
+	case "sources":
+		fmt.Print(a.Cfg.Sources())
+		return 0
 	case "show":
 		b, _ := json.MarshalIndent(a.Cfg, "", "  ")
 		fmt.Println(string(b))

@@ -37,6 +37,36 @@ const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
 	}
 }
 
+func TestWorkspaceConfigSourcesLocal(t *testing.T) {
+	workspaceJS(t, `
+requests=[];
+const report='Config sources\n<em>project</em>';
+respond=async()=>({ok:true,text:async()=>report});
+el('mode').value='company';
+el('prompt').value='  /config sources  ';
+await sendPrompt(); await tick();
+assert.deepEqual(requests.map(r=>r.url),['/api/config/sources']);
+assert.equal(el('prompt').value,'');
+assert.equal(el('output-view').hidden,false);
+assert.equal(el('output-content').textContent,report);
+setOutputOpen(false);
+activeRun={runId:'running'};
+el('prompt').value='/config sources';
+respond=async()=>({ok:false,text:async()=>'private error'});
+await sendPrompt(); await tick();
+assert.match(el('output-content').textContent,/Unable to load config sources/);
+assert.equal(activeRun.runId,'running');
+el('prompt').value='draft';
+await el('config-sources').listeners.click();
+assert.equal(el('prompt').value,'draft');
+el('company-prompt').value='/config sources';
+await sendCompanyMessage(); await tick();
+assert.equal(el('company-prompt').value,'');
+assert.equal(requests.length,4);
+assert.ok(requests.every(r=>r.url==='/api/config/sources' && (!r.opts || !r.opts.method || r.opts.method==='GET')));
+`)
+}
+
 func TestWorkspacePermissionModalRoutesRunAndCompanyApprovals(t *testing.T) {
 	workspaceJS(t, `
 let calls=[];

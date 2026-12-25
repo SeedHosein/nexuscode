@@ -38,6 +38,7 @@ var builtinSlash = []slashCmd{
 	{"mode", "list or switch the work mode"},
 	{"provider", "list or switch providers"},
 	{"model", "show or switch the model"},
+	{"config", "sources — show configuration origins"},
 	{"set", "persist a config key (key=value)"},
 	{"doctor", "diagnostics report"},
 	{"memory", "list facts, or /memory add <fact>"},

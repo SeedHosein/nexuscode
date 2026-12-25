@@ -394,18 +394,16 @@ func (e *editor) repaint() {
 			// leftover text so the first row never glues onto "❯ /"
 			fmt.Print("\r\x1b[2K")
 		}
+		rows, selected := suggestionWindow(e.sugg, e.sugSel, 4)
+		if cols, ok := termCols(); ok {
+			e.cols = cols
+		}
 		maxName := 0
-		for _, c := range e.sugg {
-			if l := len(c.name) + 1; l > maxName {
-				maxName = l
-			}
+		for _, c := range rows {
+			maxName = max(maxName, visibleLen(c.name))
 		}
-		rows := e.sugg
-		if e.cols > 0 && len(rows) > e.cols/8 && e.cols/8 > 3 {
-			rows = rows[:e.cols/8] // keep the popup inside the terminal
-		}
-		if e.sugSel >= len(rows) {
-			e.sugSel = len(rows) - 1
+		if e.q.kind == compSlashCmd {
+			maxName++
 		}
 		for i, c := range rows {
 			name := c.name
@@ -413,7 +411,7 @@ func (e *editor) repaint() {
 				name = "/" + c.name
 			}
 			line := fmt.Sprintf("  %-*s  %s", maxName, name, c.desc)
-			if i == e.sugSel {
+			if i == selected {
 				fmt.Print("\x1b[7m" + truncVisible(line, e.cols-1) + "\x1b[0m\r\n")
 			} else {
 				fmt.Print(truncVisible(line, e.cols-1) + "\r\n")

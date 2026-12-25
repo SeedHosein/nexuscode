@@ -1,2 +1,2 @@
-<h1>Command guide moved</h1>
+<h1>Command guide moved</h1><p class="text-sm text-zinc-300 mb-4">Run <code>nexuscode config sources</code> or enter <code>/config sources</code> in classic, fullscreen, web or GUI. The report lists loaded files in precedence order and maps settings to defaults, file paths or environment variable names, without values. Named map entries are reported as units. Restart after editing files to inspect the new load.</p>
 <p>This guide has moved. <a href="docs/cli/commands.html">Continue to the current guide →</a></p>

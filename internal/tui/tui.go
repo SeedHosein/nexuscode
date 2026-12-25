@@ -295,6 +295,10 @@ func (u *UI) startClassicSteering(eng *engine.Engine) func() {
 						if line == "" {
 							continue
 						}
+						if line == "/config sources" {
+							fmt.Print(u.a.Cfg.Sources())
+							continue
+						}
 						if !eng.Steer(line) {
 							fmt.Print("\n" + glyphs.bullet + "steering was not accepted right now — wait for the next step\n")
 						}
@@ -471,6 +475,12 @@ func (u *UI) slash(rest string) int {
 			fmt.Println("model:", args)
 		} else {
 			fmt.Println("current model:", u.model)
+		}
+	case "config":
+		if args == "sources" {
+			fmt.Print(u.a.Cfg.Sources())
+		} else {
+			fmt.Println("usage: /config sources")
 		}
 	case "set":
 		kv := strings.SplitN(args, "=", 2)
@@ -832,6 +842,7 @@ SESSIONS & HISTORY
   /stats                30-day usage report
 
 CONFIG & DIAGNOSTICS
+  /config sources       show configuration origins without values
   /set key=value        persist a config key (Tab lists keys)
   /provider             list providers (config plugin_hubs feed the plugin hub)
   /doctor               diagnostics: providers, permission, sandbox, plugins

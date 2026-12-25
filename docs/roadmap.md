@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current release: **v1.8.10** (published). The shared web/GUI Company view is a real node-and-edge graph with depth columns, SVG connectors, selection path highlighting, a status legend and keyboard navigation, while the TUI Company graph remains its design reference. See [changelog](changelog.md) and [verification scope](qa-1.8.10.md).
+Current source: **v1.8.11**. Terminal navigation and configuration provenance. See [verification](qa-1.8.11.md).
 
 ## Shipped since v1.6
 

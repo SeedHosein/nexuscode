@@ -19,7 +19,7 @@ const WebIndex = `<!doctype html>
 .tool-event{margin:10px 0;padding:9px 12px;border:1px solid var(--line);border-radius:6px;font:11px/1.7 monospace}.tool-event summary{cursor:pointer;color:var(--dim)}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;font:11px/1.7 monospace}#runout{color:var(--dim)}.composer-wrap{padding:12px max(var(--space),calc((100% - 780px)/2)) 16px}.composer{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:12px}.composer:focus-within{border-color:var(--accent)}.composer label{font-size:10px;letter-spacing:.09em;text-transform:uppercase}.composer textarea{resize:vertical;min-height:72px;max-height:220px;border:0;padding:4px 0;background:transparent;line-height:1.6}.composer textarea:focus{outline:none}.actions{display:flex;align-items:center;gap:8px;margin-top:8px}.actions .hint{flex:1;font-size:10px;color:var(--dim)}#submit{background:var(--accent);color:var(--ink);border-color:var(--accent);font-weight:600}.status-line{display:flex;gap:8px;align-items:center;padding-top:8px;min-height:28px}#run-status{font-size:11px;color:var(--dim)}[data-state="error"]{color:var(--danger)!important}[data-state="running"],[data-state="complete"]{color:var(--accent)!important}
 .inspector{grid-area:inspector;background:var(--side);border-left:1px solid var(--line);min-height:0;overflow:auto;padding:16px}.inspector-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}.config-grid{display:grid;grid-template-columns:minmax(0, 1fr) minmax(0, 1fr);gap:12px}.wide{grid-column:1/-1}.note{font-size:11px;color:var(--dim);margin:12px 0 20px}.tabs{display:flex;border-bottom:1px solid var(--line);gap:2px;margin:20px 0 12px}.tabs button{font-size:11px;padding:7px;border-radius:0;border:0;border-bottom:2px solid transparent}.tabs button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}[hidden]{display:none!important}.badge{font-size:10px;color:var(--dim)}.badge:before{content:"• ";color:var(--accent)}details>summary{cursor:pointer;color:var(--dim);font-size:12px}.appearance{border-top:1px solid var(--line);padding-top:14px;margin-top:24px}.appearance .config-grid{margin-top:12px}.shell-sidebar-hidden{grid-template-columns:0 minmax(0, 1fr) 298px}.shell-sidebar-hidden .sidebar{visibility:hidden;padding:0;border:0}.shell-inspector-hidden{grid-template-columns:246px minmax(0, 1fr) 0}.shell-inspector-hidden .inspector{visibility:hidden;padding:0;border:0}.shell-sidebar-hidden.shell-inspector-hidden{grid-template-columns:0 minmax(0, 1fr) 0}kbd{font:10px monospace}
 @media(max-width:1150px){.workspace{grid-template-columns:220px minmax(0, 1fr) 0}.inspector{display:none}.workspace.inspector-open .inspector{display:block;visibility:visible;position:fixed;right:0;top:65px;bottom:0;width:298px;z-index:5;box-shadow:-20px 0 40px #0003}.shell-sidebar-hidden{grid-template-columns:0 minmax(0, 1fr) 0}}
-@media(max-width:700px){.workspace{grid-template-columns:0 minmax(0, 1fr) 0}.sidebar{visibility:hidden}.workspace.mobile-sidebar .sidebar{visibility:visible;position:fixed;inset:65px auto 0 0;width:260px;z-index:6;box-shadow:20px 0 40px #0005;padding:18px 14px;background:var(--side)}.toolbar{padding:0 12px}.transcript{padding:16px}.composer-wrap{padding:10px 12px}.actions .hint{font-size:9px}button{min-height:44px}.welcome{padding:25px 0}.inspector-header button{min-height:36px}}
+@media(max-width:700px){.workspace{grid-template-columns:0 minmax(0, 1fr) 0}.sidebar{visibility:hidden}.workspace.mobile-sidebar .sidebar{visibility:visible;position:fixed;inset:65px auto 0 0;width:260px;z-index:6;box-shadow:20px 0 40px #0005;padding:18px 14px;background:var(--side)}.toolbar{padding:0 12px}.transcript{padding:16px}.composer-wrap{padding:10px 12px}.composer .actions{flex-wrap:wrap;justify-content:flex-end}.actions .hint{font-size:9px;flex-basis:100%}button{min-height:44px}.welcome{padding:25px 0}.inspector-header button{min-height:36px}}
 @media(prefers-reduced-motion:no-preference){button{transition:background .12s ease}}
 /* Compact, single-column inspector overrides: long model IDs stay readable. */
 .config-grid>div{grid-column:1/-1}.inspector{padding:16px;--space:16px}.inspector-header{margin-bottom:12px}.session-actions{padding-bottom:16px;margin-bottom:16px;border-bottom:1px solid var(--line)}.session-actions button{margin-top:8px}#delete-session{color:var(--danger)}
@@ -97,7 +97,7 @@ const WebIndex = `<!doctype html>
  <div id="transcript" class="transcript" role="log" aria-label="Conversation transcript" tabindex="0"><div id="welcome" class="welcome"><p class="eyebrow">Workspace / conversation</p><h2 id="run-title">A clear path from intent to code.</h2><p>Describe the change, ask about your code, or pick up a saved conversation. Your agent's responses and tool activity appear here.</p><p class="note">Runs use the current project. Review permissions in the inspector before sending.</p></div><div id="runout" aria-label="Run diagnostics"></div></div>
  <section id="company-view" class="transcript" aria-label="Company workspace" hidden><p class="eyebrow" id="company-eyebrow">Company workspace · Continuable</p><p class="note" id="company-note">Saved runs reopen as live companies: every node chat can be continued and approvals are answered here.</p><button id="back-conversations" type="button">Back to conversations</button><h2 id="company-heading" tabindex="-1">Select a company run</h2><p id="company-state" role="status" aria-live="polite">Choose a run from Company history.</p><section class="company-graph-shell" aria-labelledby="company-graph-title"><div class="company-graph-head"><div><h3 id="company-graph-title">Company graph</h3><p class="company-graph-meta" id="company-graph-meta">No nodes yet</p></div><div class="company-legend" id="company-legend" aria-label="Node status legend"></div></div><div class="company-graph-scroll" id="company-graph-scroll" tabindex="0" aria-label="Company hierarchy graph, scrollable"><div class="company-graph-stage" id="company-graph-stage"><svg id="company-graph-edges" aria-hidden="true"></svg><div class="graph-levels" id="company-graph-levels" aria-hidden="true"></div><ul id="company-nodes" role="tree" aria-label="Agent tree"></ul></div></div><p class="graph-empty" id="company-graph-empty" hidden>No company nodes yet.</p></section><section aria-labelledby="company-node-title"><h2 id="company-node-title">Node details</h2><pre id="company-node-info"></pre><div id="company-messages"></div></section><div id="company-composer" class="company-composer" hidden><form id="company-form"><label for="company-prompt">Continue a company chat</label><select id="company-node" aria-label="Company node destination"><option value="all">All active nodes</option></select><textarea id="company-prompt" placeholder="Send steering or a follow-up to the selected node, or broadcast to active nodes…" aria-describedby="company-state" required></textarea><div class="actions"><span class="hint">Live steering / continuation · Enter send · Shift Enter newline · approvals open here when an agent asks</span><button id="company-send" type="submit">Steer ↑</button></div></form></div><h2>Final report</h2><pre id="company-final"></pre></section>
  <section id="output-view" class="output-view" role="region" aria-labelledby="output-title" hidden><div class="output-header"><h2 id="output-title">Expanded output</h2><button id="close-output" type="button">Close output</button></div><p id="output-meta" class="note"></p><pre id="output-content" tabindex="0"></pre></section>
- <div class="composer-wrap" id="conversation-composer"><form id="run-form" class="composer"><label for="prompt">Message your agent</label><textarea id="prompt" placeholder="Ask a question or describe a change…" aria-describedby="run-status" required></textarea><div class="actions"><span class="hint"><kbd>Enter</kbd> send · <kbd>Shift Enter</kbd> newline</span><button id="cancel" type="button" disabled>Stop</button><button id="submit" type="submit">Send ↑</button></div></form><div class="status-line"><p id="run-status" role="status" aria-live="polite">Ready when you are.</p></div></div>
+ <div class="composer-wrap" id="conversation-composer"><form id="run-form" class="composer"><label for="prompt">Message your agent</label><textarea id="prompt" placeholder="Ask a question or describe a change…" aria-describedby="run-status" required></textarea><div class="actions"><span class="hint"><kbd>Enter</kbd> send · <kbd>Shift Enter</kbd> newline</span><button id="config-sources" type="button" aria-controls="output-view" title="Show config sources (/config sources)">Config sources</button><button id="cancel" type="button" disabled>Stop</button><button id="submit" type="submit">Send ↑</button></div></form><div class="status-line"><p id="run-status" role="status" aria-live="polite">Ready when you are.</p></div></div>
 </main>
 <aside class="inspector" id="inspector" aria-label="Run configuration and resources">
  <div class="inspector-header"><h2>Run inspector</h2><button id="close-inspector" type="button" aria-label="Close inspector">Close</button></div>
@@ -800,6 +800,7 @@ function kickLivePoll() {
 }
 async function sendCompanyMessage(event) {
   if (event) event.preventDefault();
+  if (configSourcesCommand(el('company-prompt'))) return;
   const live = liveCompany;
   if (!live || !live.ref) { el('company-state').textContent = 'Company is still starting. Wait for the first live snapshot.'; return; }
   const text = el('company-prompt').value;
@@ -1069,7 +1070,32 @@ async function steer() {
     setStatus('Steering not delivered: ' + error.message, 'error');
   }
 }
+async function showConfigSources() {
+  const button = el('config-sources');
+  if (button.disabled) return;
+  const display = text => registerOutput('config-sources', 'Config sources', text, {source:'workspace'});
+  selectOutput(display('Loading config sources…'));
+  setOutputOpen(true);
+  button.disabled = true;
+  try {
+    const response = await fetch('/api/config/sources');
+    if (!response.ok) throw new Error();
+    display(await response.text());
+  } catch {
+    display('Unable to load config sources. Try again.');
+  } finally {
+    button.disabled = false;
+  }
+}
+el('config-sources').addEventListener('click', showConfigSources);
+function configSourcesCommand(input) {
+  if (input.value.trim() !== '/config sources') return false;
+  input.value = '';
+  showConfigSources();
+  return true;
+}
 function sendPrompt() {
+  if (configSourcesCommand(el('prompt'))) return;
   if (activeRun) { steer(); return; }
   run();
 }

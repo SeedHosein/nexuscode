@@ -71,7 +71,7 @@ func stdinFD() int {
 
 // termCols returns the terminal width for popup layouts.
 func termCols() (cols int, ok bool) {
-	c, _, err := termSize(stdinFD())
+	_, c, err := termSize(stdinFD())
 	return c, err == nil && c > 0
 }
 
