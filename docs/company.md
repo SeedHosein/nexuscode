@@ -181,31 +181,31 @@ custom tools/MCP integrations and keep secrets out of the project/task material.
 
 The dedicated company surface opens on the permanent graph tab, with the root
 chat available. Nodes show status, provider/model routing and token counts.
-Statuses include pending, working, waiting, done, failed and stopped. Agent chats
-are inspection views, not a user message composer; `talk` is used by the parent
-agent, not typed into a chat pane.
+Statuses include pending, working, waiting, done, failed and stopped. You can steer
+a working node or continue a finished chat. The `talk` tool is for parent agents.
 
 | Control | Action in the dedicated company surface |
 | --- | --- |
-| Up / Down | Select graph nodes, scroll chats, or select permission rows when the sidebar has focus. |
-| Enter / graph click | Open the selected agent chat; Enter approves the selected ask when the permission sidebar has focus. |
-| `g` | Return to graph. |
-| Tab | Cycle tabs; in split view switch pane focus. |
-| Left / Right | Switch tabs. |
-| `1`–`9` | Select an existing tab by position (graph is first). |
-| Backspace | Close active chat tab; graph stays open. |
-| `v` | Toggle side-by-side panes. |
-| Esc | Leave split view first, otherwise hide the permission sidebar; does not close a chat. |
-| Ctrl+P | Toggle/focus permission sidebar. |
-| `a`, `l`, `d` | With pending asks and sidebar open: approve once, always for this run, deny. |
-| Mouse | Click tabs/nodes/permission rows; wheel scrolls. |
-| Ctrl+C | Stop an active run and retain the surface; another Ctrl+C exits once stopped. |
-| `q`, Ctrl+D | Leave the surface, cancelling an active run. |
+| Up / Down | Select graph nodes, scroll chats or select permission rows in the focused sidebar. |
+| Enter / graph click | Open the selected node’s chat. |
+| `g` | Return to the graph. |
+| Left / Right, `1`–`9` | Switch tabs or select one by position (graph first). |
+| Ctrl+W / Backspace | Close the focused chat tab without stopping work. The graph stays open. |
+| Ctrl+S / `v` | Split or merge panes. Narrow terminals show only the focused pane. |
+| Ctrl+F / Tab | Switch panes when split, otherwise cycle tabs. From the sidebar, return to the previous pane. |
+| `i` / `m`, `b` | Message the selected node or broadcast to active nodes. Press Enter to send; confirm a broadcast with `y`. |
+| Ctrl+B / Ctrl+P | Focus the permission sidebar or hide it if focused. |
+| Enter / `a`, `l`, `d` | In the sidebar, approve once, always allow for this run, or deny. |
+| Ctrl+E | Toggle the output viewer. Up / Down selects entries; PgUp / PgDn or Ctrl+U / Ctrl+D scroll the text. |
+| Esc | Save a draft, close the viewer or return from the sidebar. In normal navigation, merge split panes or hide the sidebar. |
+| Mouse | Click tabs, nodes or permission rows; use the wheel to scroll. |
+| Ctrl+C | Stop the selected node and its descendants, not siblings. While composing, save the draft instead; in the viewer, close it. |
+| Ctrl+Q / `q` | Confirm with `y` to quit and stop the whole company. Use Ctrl+Q while composing. |
 
-From fullscreen, `/company "task"` leaves fullscreen for this separate surface.
-Fullscreen itself loads the newest saved company automatically; **Ctrl+T** cycles
-main chat, company graph and agent chats there. Fullscreen tool/user summaries
-remain abbreviated; its controls are distinct from the dedicated surface above.
+Stop all fullscreen tasks, including detached ones, before using `/company "task"`
+to enter the dedicated surface. Fullscreen loads the newest saved company when
+no live run is available. Ctrl+G cycles main chat, graph and agent chats within
+the session. Ctrl+T opens a new session tab.
 The web/GUI dashboard can start, follow and steer company runs, continue a finished
 company with follow-ups to the CEO/root or any employee, and toggle the latest
 tool/subagent output with **Ctrl+O**. Saved company runs reopen as live,
@@ -239,6 +239,8 @@ automatically replay interrupted work. The surface renders saved user/assistant
 messages while hiding system prompts and raw tool spans; inspect JSON for the
 underlying stored transcript.
 
+To stop one branch of a live Company run, select the node and use the subtree stop action. This requests cancellation for that node and its descendants, not its siblings. Use whole-run cancellation to stop all branches.
+
 In headless mode, SIGINT cancels the run, prints the tree and
 `company interrupted — history saved: <id>`, and exits **130**. Cancelled nodes
 are marked stopped where cancellation is processed; partial reports/history
@@ -255,7 +257,7 @@ message is not a filesystem write-verification check.
 | “provider/model required” or “not allowed” | Supply explicit employee routing in the brief; check exact configured names and the CLI allowlists. Filters do not establish credentials. |
 | Depth/agent cap reached | Root counts toward total; finished/failed nodes are not removed. Ask the agent to finish inline or start a new run with deliberate caps. |
 | Wrong persona appears | Unknown names fall back to `build`; check persona availability and spelling. |
-| Work appears stuck | Open Ctrl+P for asks; permission waits hold capacity. Check provider connectivity, node errors and the possible 60-second denial-guidance wait. |
+| Work appears stuck | Press Ctrl+B to check for asks; permission waits hold capacity. Check provider connectivity, node errors and the possible 60-second denial-guidance wait. |
 | `--yes` still cannot edit/run commands | Inspect explicit denies, protected paths, effective mode and inherited/persona read-only settings. Do not loosen policy just to suppress an error. |
 | No saved runs / ID not found | Use the same project root; check `.nexuscode/company/`, file permissions and JSON validity. Listing skips unreadable/invalid entries. |
 | “raw mode unavailable” | Run the interactive surface in a real TTY, or use `nexuscode company [flags] "task"` headlessly. |

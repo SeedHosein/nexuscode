@@ -1,6 +1,6 @@
 # Documentation maintenance
 
-Current documentation target: **v1.8.13**, matching the application version. Historical changelog and requirement-introduction versions must remain historical.
+Current documentation target: **v1.8.14**, matching the application version. Historical changelog and requirement-introduction versions must remain historical.
 
 ## Sources and generated output
 
@@ -39,7 +39,7 @@ A second sync must report **0 generated pages updated**. Validation checks all H
 
 ## Release preflight
 
-Run `bash scripts/check-release.sh v1.8.13` with the supported Go toolchain on PATH. This is also the release workflow gate: it checks formatting, tag/application/docs agreement, current body sources, QA-report presence, generated drift, links, build, vet and internal tests. Run `go test -count=1 ./...` separately for full command regressions. Use a new version-bearing commit and new tag for corrected releases; never force-move failed historical tags.
+Run `bash scripts/check-release.sh v1.8.14` with the supported Go toolchain on PATH. This is also the release workflow gate: it checks formatting, tag/application/docs agreement, current body sources, QA-report presence, generated drift, links, build, vet and internal tests. Run `go test -count=1 ./...` separately for full command regressions. Use a new version-bearing commit and new tag for corrected releases; never force-move failed historical tags.
 
 ## Shared logo
 

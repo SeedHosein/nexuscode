@@ -316,6 +316,7 @@ func (e *Engine) runSubtask(ctx context.Context, task string, st subtaskPlan, oo
 		opts:       e.opts,
 		agent:      ag,
 		pathsScope: st.Paths,
+		joinTools:  e.joinTools,
 		steerCh:    make(chan steerSignal, 8),
 		ops:        map[string]string{},
 	}

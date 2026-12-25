@@ -39,7 +39,9 @@ func (u *UI) companyOpen(id string) error {
 		fmt.Println("company:", err)
 		return nil
 	}
-	eng, err := u.a.NewEngine(engineOptsFor(u), u.sess)
+	opts := engineOptsFor(u)
+	opts.Events = nil // Company owns the screen; nodeEvents feeds the graph and chats.
+	eng, err := u.a.NewEngine(opts, u.sess)
 	if err != nil {
 		fmt.Println("engine:", err)
 		return nil
@@ -57,6 +59,7 @@ func (u *UI) companyOpen(id string) error {
 	serr := u.companySurface(comp, comp.State())
 	u.companyLive = nil
 	u.companyCancel = nil
+	comp.Shutdown()
 	done()
 	return serr
 }
@@ -68,7 +71,9 @@ func (u *UI) companyRunChain(task string) error {
 		fmt.Println("usage: /company \"task\"")
 		return nil
 	}
-	eng, err := u.a.NewEngine(engineOptsFor(u), u.sess)
+	opts := engineOptsFor(u)
+	opts.Events = nil // Company owns the screen; nodeEvents feeds the graph and chats.
+	eng, err := u.a.NewEngine(opts, u.sess)
 	if err != nil {
 		fmt.Println("engine:", err)
 		return nil
@@ -85,17 +90,20 @@ func (u *UI) companyRunChain(task string) error {
 		RootAgent: root,
 	})
 	u.companyLive = comp
-	fmt.Println(u.paint("company starting — root agent: " + root + " (Ctrl+C/q in the surface stops it)"))
-	var runErr error
+	fmt.Println(u.paint("company starting — root agent: " + root))
+	runDone := make(chan struct{})
 	go func() {
-		_, runErr = comp.Run(ctx)
+		defer close(runDone)
+		_, _ = comp.Run(ctx)
 		done() // release the busy flag when the run ends on its own
 	}()
 	serr := u.companySurface(comp, comp.State())
+	comp.Shutdown()
+	<-runDone
 	// after the surface: report the outcome into the REPL transcript
 	st := comp.State()
 	fmt.Println()
-	if st.Done {
+	if rootNode := st.Nodes[st.Root]; st.Done && rootNode != nil && rootNode.Status != "stopped" {
 		fmt.Println(engine.RenderTree(&st))
 		fmt.Println()
 		fmt.Println(u.paint("company finished — history: /company open " + st.ID))
@@ -109,9 +117,5 @@ func (u *UI) companyRunChain(task string) error {
 	}
 	u.companyLive = nil
 	u.companyCancel = nil
-	if serr != nil {
-		return serr
-	}
-	_ = runErr
-	return nil
+	return serr
 }

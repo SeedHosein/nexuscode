@@ -65,12 +65,12 @@ type CompanyNode struct {
 	EndedAt     string          `json:"ended_at,omitempty"`
 	Messages    []model.Message `json:"messages,omitempty"`
 
-	mu     sync.Mutex    `json:"-"`
-	turnMu sync.Mutex    `json:"-"`
-	eng    *Engine       `json:"-"`
-	done   chan struct{} `json:"-"`
-	inbox  chan string   `json:"-"`
-	once   sync.Once     `json:"-"`
+	mu         sync.Mutex `json:"-"`
+	ctx        context.Context
+	cancel     context.CancelFunc
+	waitingFor string
+	notices    []string
+	eng        *Engine `json:"-"`
 }
 
 // running reports whether the node occupies a work slot right now (working),
@@ -110,8 +110,10 @@ type CompanyState struct {
 // Company runs the hierarchy. Build one per run via NewCompany.
 type Company struct {
 	mu      sync.Mutex
-	workers sync.WaitGroup // employee lifetimes, including final saves and events
-	saveMu  sync.Mutex     // serialize snapshots and atomic replacement of the state file
+	active  int // independent turns (Run, Steer and supervisor reactions)
+	closing bool
+	drained chan struct{} // closed after the last turn persists during shutdown
+	saveMu  sync.Mutex    // serialize snapshots and atomic replacement of the state file
 	opts    CompanyOpts
 	base    Options // template engine options (root workspace, registry, pricing…)
 	st      *CompanyState
@@ -203,8 +205,10 @@ func ResumeCompany(base Options, st CompanyState, opts CompanyOpts) *Company {
 			continue
 		}
 		n.eng = nil
-		n.done = make(chan struct{})
-		n.inbox = make(chan string, 16)
+		n.cancel = nil
+		n.ctx = nil
+		n.waitingFor = ""
+		n.notices = nil
 		var num int
 		if _, err := fmt.Sscanf(id, "n%d", &num); err == nil && num > maxSeq {
 			maxSeq = num
@@ -227,7 +231,9 @@ func (c *Company) Open(ctx context.Context) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	c.mu.Lock()
 	c.ctx = ctx
+	c.mu.Unlock()
 }
 
 // hydrateChat turns a persisted transcript back into browseable chat rows.
@@ -447,7 +453,9 @@ func (c *Company) save() {
 	// cannot replace a newer one, or share its temporary file.
 	c.saveMu.Lock()
 	defer c.saveMu.Unlock()
-	st := c.State()
+	c.writeSnapshot(c.State())
+}
+func (c *Company) writeSnapshot(st CompanyState) {
 	if st.ID == "" {
 		return
 	}

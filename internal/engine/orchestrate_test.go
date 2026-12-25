@@ -4,9 +4,48 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/SeedHosein/nexuscode/internal/model"
 )
+
+func TestRunSubtaskJoinsToolOnCancel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e, _, _, _ := engineHarness(t, []model.MockStep{{Tool: "slow_tool", Args: []byte(`{}`)}}, "coder", "auto")
+		e.JoinToolsOnCancel()
+		tool := &steerSlowTool{started: make(chan struct{}), release: make(chan struct{})}
+		e.opts.Tools.Register(tool, map[string]any{"type": "object"})
+		// Hold the tool inside its output callback while cancellation propagates.
+		blocked, release := make(chan struct{}), make(chan struct{})
+		e.opts.Events = func(ev Event) {
+			if ev.Type == "tool_token" {
+				close(blocked)
+				<-release
+			}
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			e.runSubtask(ctx, "parent", subtaskPlan{Name: "worker", Agent: "explore", Instruction: "work"}, OrchestratorOpts{})
+		}()
+		select {
+		case <-blocked:
+		case <-done:
+			t.Fatal("subtask returned without running the tool")
+		}
+		cancel()
+		synctest.Wait()
+		select {
+		case <-done:
+			t.Error("canceled subtask returned before its tool finished")
+		default:
+		}
+		close(release)
+		<-done
+	})
+}
 
 // Unlike a scripted response alone, this mock checks the actual request sent
 // to the provider: an empty worker transcript must not look like success.

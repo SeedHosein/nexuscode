@@ -68,6 +68,7 @@ type Options struct {
 
 // Engine is one run context: provider + tools + permissions + session.
 type Engine struct {
+	joinTools       bool // wait for in-flight tools on cancellation
 	Provider        model.Provider
 	Model           string
 	Mode            string
@@ -151,6 +152,9 @@ func New(opts Options) (*Engine, error) {
 	e.opts.Compaction.Normalize()
 	return e, nil
 }
+
+// JoinToolsOnCancel makes canceled turns wait for tool cleanup. Call before running the engine.
+func (e *Engine) JoinToolsOnCancel() { e.joinTools = true }
 
 // ToolCatalog exposes the (possibly agent-filtered) tool registry.
 func (e *Engine) Tools() *tools.Registry { return e.opts.Tools }
@@ -465,6 +469,9 @@ func (e *Engine) execCall(ctx context.Context, call toolCall) {
 			}
 			e.handleSteer(ctx, s)
 		case <-ctx.Done():
+			if e.joinTools {
+				<-done
+			}
 			// The tool goroutine receives the same canceled context. Do not
 			// mutate the transcript after the turn is interrupted.
 			return

@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.8.14 (2026-12-25)
+
+- Keep sessions running independently in background tabs. Use the keyboard or mouse to switch tabs and focus either pane in split view.
+- Stop a selected Company node and its descendants without cancelling sibling branches.
+- Reduce terminal flicker during live updates.
+- Downloads remain at v1.8.13 pending publication. See the [QA checklist](qa-1.8.14.md).
+
 ## v1.8.13 (2026-12-25)
 
 - Report configuration source provenance per configured provider, including environment, `_FILE`, credential store and missing-key outcomes; expose model and base-URL provenance without revealing values.

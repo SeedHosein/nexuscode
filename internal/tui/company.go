@@ -29,21 +29,28 @@ var companyIcon = map[string]string{
 
 // companyView is one company surface session.
 type companyView struct {
-	ui    *UI
-	live  *engine.Company
-	pal   palette
-	st    engine.CompanyState
-	width int
-	rows  int
+	diff           frameDiff
+	paintedRunning bool
+	paintedTab     string
+	paintedSplit   bool
+	ui             *UI
+	live           *engine.Company
+	pal            palette
+	st             engine.CompanyState
+	width          int
+	rows           int
 
-	tabs     []string // "graph" first, then node ids
-	labels   map[string]string
-	active   int
-	split    bool
-	paneB    int
-	focus    int // 0 = pane A, 1 = pane B, 2 = sidebar
-	sideOpen bool
-	sideSel  int
+	tabs       []string // "graph" first, then node ids
+	rootOpened bool
+	active     int
+	split      bool
+	paneB      int
+	focus      int // 0 = pane A, 1 = pane B, 2 = sidebar
+	sideOpen   bool
+	sideSel    int
+	previous   int
+	confirm    string
+	drafts     map[string][]rune
 
 	graphRows []graphRow
 	graphSel  int
@@ -56,6 +63,7 @@ type companyView struct {
 	log      []string
 	chatFeed map[string][]engine.ChatLine
 	pend     []byte
+	pasting  bool
 	mu       sync.Mutex
 	quit     bool
 	// inline prompt and expandable output
@@ -76,19 +84,18 @@ type graphRow struct {
 // companySurface runs the company UI; live may be nil (history browsing).
 func (u *UI) companySurface(live *engine.Company, st engine.CompanyState) error {
 	cv := &companyView{
-		ui:       u,
-		live:     live,
-		pal:      detectPalette(),
-		tabs:     []string{companyGraphTab},
-		labels:   map[string]string{},
+		ui:   u,
+		live: live,
+		pal:  detectPalette(),
+		tabs: []string{companyGraphTab},
+
 		scrollA:  map[string]int{},
 		scrollB:  map[string]int{},
-		sideOpen: live != nil,
+		sideOpen: false,
 		running:  live != nil,
 	}
+	cv.resize()
 	cv.refresh(st)
-	cv.openTab(st.Root)
-	cv.active = 0 // start on the graph
 
 	st2, err := rawOn(stdinFD())
 	if err != nil {
@@ -97,15 +104,9 @@ func (u *UI) companySurface(live *engine.Company, st engine.CompanyState) error 
 	}
 	defer rawOff(st2)
 	fmt.Print("\x1b[?1049h\x1b[?25l")
-	fmt.Print("\x1b[?1000h\x1b[?1006h")
-	defer fmt.Print("\x1b[?1006l\x1b[?1000l")
+	fmt.Print("\x1b[?1000h\x1b[?1006h\x1b[?2004h")
+	defer fmt.Print("\x1b[?1006l\x1b[?2004l\x1b[?1000l")
 	defer fmt.Print("\x1b[?25h\x1b[?1049l")
-	if live != nil {
-		cv.logf("company %s — live: the graph tab browses the org, Tab cycles chats, v splits, Ctrl+P permissions", st.ID)
-	} else {
-		cv.logf("company %s — history view (read-only)", st.ID)
-	}
-
 	winch, stopWinch := notifyWinch()
 	defer stopWinch()
 	keys, stopInput := terminalInput(os.Stdin)
@@ -133,7 +134,7 @@ func (u *UI) companySurface(live *engine.Company, st engine.CompanyState) error 
 			cv.render()
 		}
 	}
-	if cv.live != nil && cv.running {
+	if cv.live != nil {
 		cv.stopLive()
 	}
 	return nil
@@ -144,14 +145,48 @@ func (cv *companyView) refresh(st engine.CompanyState) {
 	cv.st = st
 	if cv.live != nil {
 		cv.chatFeed = cv.live.Chats()
+
+		askID := ""
+		if cv.sideSel < len(cv.perms) {
+			askID = cv.perms[cv.sideSel].ID
+		}
 		cv.perms = cv.live.PendingPerms()
+		cv.sideSel = 0
+		for i, p := range cv.perms {
+			if p.ID == askID {
+				cv.sideSel = i
+				break
+			}
+		}
+		if cv.focus == 2 && askID != "" && (len(cv.perms) == 0 || cv.perms[cv.sideSel].ID != askID) {
+			cv.focusPane(cv.previous)
+		}
 		cv.running = !st.Done
 		cv.rememberDetail(cv.chatFeed)
 	}
+	selected := ""
+	if cv.graphSel < len(cv.graphRows) {
+		selected = cv.graphRows[cv.graphSel].id
+	}
 	cv.graphRows = buildGraphRows(&st)
-	cv.labels = map[string]string{}
-	for id, n := range st.Nodes {
-		cv.labels[id] = fmt.Sprintf("%s %s", n.Name, n.Provider+"/"+n.Model)
+	cv.graphSel = 0
+	for i, row := range cv.graphRows {
+		if row.id == selected {
+			cv.graphSel = i
+			break
+		}
+	}
+	if !cv.rootOpened && st.Nodes[st.Root] != nil {
+		cv.rootOpened = true
+		found := false
+		for _, id := range cv.tabs {
+			if id == st.Root {
+				found = true
+			}
+		}
+		if !found {
+			cv.tabs = append(cv.tabs, st.Root)
+		}
 	}
 	// drop tabs of nodes that no longer exist, keep the graph first
 	var tabs []string = []string{companyGraphTab}
@@ -207,44 +242,17 @@ func (cv *companyView) resize() {
 
 func (cv *companyView) logf(format string, args ...any) {
 	cv.mu.Lock()
-	cv.log = append(cv.log, "· "+fmt.Sprintf(format, args...))
+	cv.log = []string{"· " + fmt.Sprintf(format, args...)}
 	cv.mu.Unlock()
-}
-
-func (cv *companyView) openTab(id string) {
-	if id == companyGraphTab {
-		cv.active = 0
-		return
-	}
-	if _, ok := cv.st.Nodes[id]; !ok {
-		return
-	}
-	for i, t := range cv.tabs {
-		if t == id {
-			cv.active = i
-			return
-		}
-	}
-	cv.tabs = append(cv.tabs, id)
-	cv.active = len(cv.tabs) - 1
-}
-
-func (cv *companyView) closeTab(i int) {
-	if i <= 0 || i >= len(cv.tabs) { // graph tab is not closable
-		return
-	}
-	cv.tabs = append(cv.tabs[:i], cv.tabs[i+1:]...)
-	if cv.active >= len(cv.tabs) {
-		cv.active = len(cv.tabs) - 1
-	}
-	if cv.split && cv.paneB >= len(cv.tabs) {
-		cv.paneB = 0
-		cv.split = false
-	}
 }
 
 func (cv *companyView) stopLive() {
 	if cv.live != nil {
+		// Resumed turns may outlive the launch context. Only a confirmed
+		// exit (or lost terminal) reaches this whole-company shutdown.
+		if root := cv.live.State().Root; root != "" {
+			_ = cv.live.StopNode(root)
+		}
 		if u := cv.ui; u != nil && u.companyCancel != nil {
 			u.companyCancel()
 		}
@@ -261,6 +269,29 @@ func (cv *companyView) key(k []byte) {
 	}
 	for i := 0; i < len(k); {
 		b := k[i]
+		if b == 27 && i+1 < len(k) && k[i+1] == '[' {
+			if i+6 <= len(k) && (string(k[i:i+6]) == "\x1b[200~" || string(k[i:i+6]) == "\x1b[201~") {
+				cv.pasting = k[i+4] == '0'
+				i += 6
+				continue
+			}
+			if i+6 > len(k) && (strings.HasPrefix("\x1b[201~", string(k[i:])) || strings.HasPrefix("\x1b[200~", string(k[i:]))) {
+				cv.pend = append([]byte(nil), k[i:]...)
+				return
+			}
+		}
+		if cv.pasting && b < 128 {
+			if cv.typing && !cv.picker.open && cv.confirm == "" {
+				if b == 10 || b == 13 {
+					b = ' '
+				}
+				if b >= 32 && b < 127 {
+					cv.input = append(cv.input, rune(b))
+				}
+			}
+			i++
+			continue
+		}
 		if b == 27 {
 			if i+2 < len(k) && (k[i+1] == '[' || k[i+1] == 'O') {
 				c := k[i+2]
@@ -301,7 +332,7 @@ func (cv *companyView) key(k []byte) {
 								cv.mouse(true, col, row)
 							case "65":
 								cv.mouse(false, col, row)
-							default:
+							case "0":
 								cv.mouseClick(col, row)
 							}
 						}
@@ -314,13 +345,12 @@ func (cv *companyView) key(k []byte) {
 						i = len(k)
 						break
 					}
+					col, row := int(k[i+4])-32, int(k[i+5])-32
 					switch k[i+3] - 32 {
-					case 64:
-						cv.mouse(true, atoiFS(string(k[i+4]-32)), 0)
-					case 65:
-						cv.mouse(false, atoiFS(string(k[i+4]-32)), 0)
-					case 0, 1, 2:
-						cv.mouseClick(atoiFS(string(k[i+5]-32)), 0)
+					case 64, 65:
+						cv.mouse(k[i+3] == 96, col, row)
+					case 0:
+						cv.mouseClick(col, row)
 					}
 					i += 6
 					continue
@@ -347,7 +377,7 @@ func (cv *companyView) key(k []byte) {
 				break
 			}
 			r, _ := utf8.DecodeRune(k[i : i+need])
-			if cv.typing {
+			if cv.typing && cv.confirm == "" && !cv.picker.open {
 				cv.input = append(cv.input, r)
 			}
 			i += need
@@ -356,154 +386,6 @@ func (cv *companyView) key(k []byte) {
 		cv.keyByte(b)
 		i++
 	}
-}
-
-func (cv *companyView) keyByte(b byte) {
-	if cv.picker.open {
-		switch b {
-		case 5, 3, 27: // Ctrl+E / Ctrl+C: return to the normal view
-			cv.closePicker()
-			return
-		case 21: // Ctrl+U: scroll full output up
-			cv.picker.scrollText(-8)
-			return
-		case 4: // Ctrl+D: scroll full output down
-			cv.picker.scrollText(8)
-			return
-		case 13, 10: // Enter stays in the picker until Ctrl+E/Ctrl+C
-			return
-		default:
-			return
-		}
-	}
-	if cv.typing {
-		switch b {
-		case 27:
-			cv.typing, cv.input = false, nil
-		case 13, 10:
-			cv.sendInput()
-		case 127, 8:
-			if n := len(cv.input); n > 0 {
-				cv.input = cv.input[:n-1]
-			}
-		case 3:
-			cv.typing, cv.input = false, nil
-		default:
-			if b >= 32 {
-				cv.input = append(cv.input, rune(b))
-			}
-		}
-		return
-	}
-	switch b {
-	case 5: // Ctrl+E: toggle latest tool/subagent output
-		cv.toggleDetail()
-		return
-	case 'i', 'm': // message the active/selected agent
-		if cv.live != nil {
-			cv.beginTyping(cv.currentTarget())
-		} else {
-			cv.logf("history is read-only — run /company \"task\" to start a live company")
-		}
-	case 'b': // broadcast to every active agent (or continue root when done)
-		if cv.live != nil {
-			cv.beginTyping("all")
-		} else {
-			cv.logf("history is read-only — run /company \"task\" to start a live company")
-		}
-	case 3: // Ctrl+C: stop the live run / two-stage exit
-		if cv.live != nil && cv.running {
-			cv.stopLive()
-			cv.logf("company stopped — nodes keep their partial reports")
-			return
-		}
-		cv.quit = true
-	case 16: // Ctrl+P: permission sidebar
-		cv.sideOpen = !cv.sideOpen
-		if cv.sideOpen {
-			cv.focus = 2
-		} else if cv.focus == 2 {
-			cv.focus = 0
-		}
-	case 9: // Tab: cycle tabs (pane focus wins when split)
-		if cv.split {
-			if cv.focus == 0 {
-				cv.focus = 1
-			} else {
-				cv.focus = 0
-			}
-			return
-		}
-		cv.active = (cv.active + 1) % len(cv.tabs)
-	case 118: // v: toggle side-by-side split of the two most recent chats
-		cv.split = !cv.split
-		if cv.split {
-			cv.paneB = cv.active
-			if cv.active > 0 {
-				cv.paneB = cv.active - 1
-			}
-		}
-	case 'g':
-		cv.active = 0
-		cv.focus = 0
-	case '1', '2', '3', '4', '5', '6', '7', '8', '9':
-		idx := int(b - '1')
-		if idx < len(cv.tabs) {
-			cv.active = idx
-			cv.focus = 0
-		}
-	case 'a', 'l', 'd':
-		if cv.sideOpen && len(cv.perms) > 0 {
-			decide := map[byte]string{'a': "approved", 'l': "always", 'd': "denied"}[b]
-			if cv.sideSel < len(cv.perms) {
-				cv.live.DecidePerm(cv.perms[cv.sideSel].ID, decide)
-			}
-			return
-		}
-		if b == 'a' { // accept a graph node's chat quickly
-			if cv.tabs[cv.active] == companyGraphTab && len(cv.graphRows) > 0 {
-				cv.openTab(cv.graphRows[minInt(cv.graphSel, len(cv.graphRows)-1)].id)
-			}
-		}
-	case 13, 10: // Enter: open node from graph / approve permission
-		if cv.sideOpen && cv.focus == 2 && len(cv.perms) > 0 && cv.live != nil {
-			if cv.sideSel < len(cv.perms) {
-				cv.live.DecidePerm(cv.perms[cv.sideSel].ID, "approved")
-			}
-			return
-		}
-		if cv.tabs[cv.active] == companyGraphTab && len(cv.graphRows) > 0 {
-			cv.openTab(cv.graphRows[minInt(cv.graphSel, len(cv.graphRows)-1)].id)
-		}
-	case 'q', 4: // q / Ctrl+D: leave the company surface
-		cv.quit = true
-	case 127, 8: // backspace / Esc-ish: close the active chat tab
-		cv.closeTab(cv.active)
-	case 27:
-		if cv.detailOpen {
-			cv.detailOpen = false
-		} else if cv.split {
-			cv.split = false
-			cv.focus = 0
-		} else if cv.sideOpen {
-			cv.sideOpen = false
-		}
-	}
-}
-
-func (cv *companyView) currentTarget() string {
-	if cv.split && cv.focus == 1 && len(cv.tabs) > 0 {
-		if id := cv.tabs[minInt(cv.paneB, len(cv.tabs)-1)]; id != companyGraphTab {
-			return id
-		}
-	}
-	if id := cv.activeTab(); id != companyGraphTab {
-		return id
-	}
-	if len(cv.graphRows) > 0 {
-		return cv.graphRows[minInt(cv.graphSel, len(cv.graphRows)-1)].id
-	}
-	return cv.st.Root
 }
 
 func (cv *companyView) beginTyping(target string) {
@@ -518,11 +400,13 @@ func (cv *companyView) beginTyping(target string) {
 		}
 	}
 	cv.typing = true
-	cv.input = nil
+	cv.input = cv.drafts[target]
+	delete(cv.drafts, target)
 	cv.typingTo = target
 }
 
-func (cv *companyView) sendInput() {
+func (cv *companyView) deliver() {
+	draft := cv.input
 	text := strings.TrimSpace(string(cv.input))
 	target := cv.typingTo
 	cv.typing, cv.input = false, nil
@@ -535,10 +419,8 @@ func (cv *companyView) sendInput() {
 	}
 	if target == "all" {
 		n := cv.live.Broadcast(text)
-		if n == 0 && cv.st.Root != "" && cv.live.Steer(cv.st.Root, text) {
-			n = 1
-		}
 		if n == 0 {
+			cv.input, cv.typing = draft, true
 			cv.logf("no active agent accepted the broadcast — try again during the next step")
 		} else {
 			cv.logf("broadcast delivered to %d agent(s)", n)
@@ -552,7 +434,8 @@ func (cv *companyView) sendInput() {
 		}
 		cv.logf("message delivered to %s — live steering or resumed chat", name)
 	} else {
-		cv.logf("%s is between steps — press i and send again in a moment", target)
+		cv.input, cv.typing = draft, true
+		cv.logf("%s between steps — retry with Enter", target)
 	}
 }
 
@@ -612,50 +495,45 @@ func (cv *companyView) escape(seq string) {
 		}
 		return
 	}
-	switch seq {
-	case "A": // up
-		if cv.sideOpen && cv.focus == 2 {
-			if cv.sideSel > 0 {
-				cv.sideSel--
-			}
-			return
-		}
-		if cv.tabs[cv.active] == companyGraphTab {
-			if cv.graphSel > 0 {
-				cv.graphSel--
-			}
-			return
-		}
-		cv.scrollActive(1)
-	case "B": // down
-		if cv.sideOpen && cv.focus == 2 {
-			if cv.sideSel < len(cv.perms)-1 {
-				cv.sideSel++
-			}
-			return
-		}
-		if cv.tabs[cv.active] == companyGraphTab {
-			if cv.graphSel < len(cv.graphRows)-1 {
-				cv.graphSel++
-			}
-			return
-		}
-		cv.scrollActive(-1)
-	case "C", "D": // left/right: cycle tabs
-		if seq == "C" {
-			cv.active = (cv.active + 1) % len(cv.tabs)
-		} else if cv.active > 0 {
-			cv.active--
-		}
+	if cv.confirm != "" {
+		return
 	}
+	if seq == "C" || seq == "D" {
+		if cv.focus != 2 {
+			delta := 1
+			if seq == "D" {
+				delta = -1
+			}
+			cv.selectTab((cv.index() + delta + len(cv.tabs)) % len(cv.tabs))
+		}
+		return
+	}
+	delta := 1
+	if seq == "5~" || seq == "6~" {
+		delta = 8
+	}
+	if seq == "A" || seq == "5~" {
+		delta = -delta
+	}
+	if cv.focus == 2 {
+		cv.sideSel = maxInt(0, minInt(cv.sideSel+delta, len(cv.perms)-1))
+		return
+	}
+	if cv.activeTab() == companyGraphTab {
+		cv.park()
+		cv.graphSel = maxInt(0, minInt(cv.graphSel+delta, len(cv.graphRows)-1))
+		return
+	}
+	cv.scrollActive(-delta)
 }
-
-func (cv *companyView) activeTab() string { return cv.tabs[cv.active] }
-
 func (cv *companyView) scrollActive(delta int) {
 	id := cv.activeTab()
 	if id == companyGraphTab {
 		return
+	}
+	if cv.scrollA == nil {
+		cv.scrollA = map[string]int{}
+		cv.scrollB = map[string]int{}
 	}
 	m := cv.scrollA
 	if cv.focus == 1 && cv.split {
@@ -670,98 +548,6 @@ func (cv *companyView) scrollActive(delta int) {
 	m[id] = cur
 }
 
-// mouse: wheel scrolls, clicks pick tabs / graph rows / sidebar rows.
-func (cv *companyView) mouse(up bool, col, row int) {
-	if cv.picker.open {
-		if up {
-			cv.picker.move(-1)
-		} else {
-			cv.picker.move(1)
-		}
-		return
-	}
-	if up {
-		if cv.tabs[cv.active] == companyGraphTab && cv.focus != 2 {
-			if cv.graphSel > 0 {
-				cv.graphSel--
-			}
-			return
-		}
-		cv.scrollActive(3)
-		return
-	}
-	if cv.tabs[cv.active] == companyGraphTab && cv.focus != 2 {
-		if cv.graphSel < len(cv.graphRows)-1 {
-			cv.graphSel++
-		}
-		return
-	}
-	cv.scrollActive(-3)
-}
-
-// mouseClick handles button-down clicks (SGR with 'm' handled as press here).
-func (cv *companyView) mouseClick(col, row int) {
-	if cv.width < 30 || cv.rows < 8 || cv.picker.open {
-		return
-	}
-	// tab bar sits on screen row 2 (1-based): click selects a tab
-	if row == 2 {
-		x := 1
-		for i := range cv.tabs {
-			label := cv.tabLabel(i)
-			w := utf8.RuneCountInString(label) + 2
-			if col >= x && col < x+w {
-				cv.active = i
-				cv.focus = 0
-				return
-			}
-			x += w
-		}
-	}
-	// sidebar rows
-	sideW := 0
-	if cv.sideOpen && cv.live != nil && cv.width-1 >= 72 {
-		sideW = minInt(companySideW, (cv.width-1)/3)
-	}
-	if sideW > 0 && col > cv.width-sideW {
-		rel := row - 4
-		if rel >= 0 && rel < len(cv.perms) {
-			cv.sideSel = rel
-			cv.focus = 2
-		}
-		return
-	}
-	// graph rows: open the clicked node's chat
-	if cv.tabs[cv.active] == companyGraphTab {
-		if cv.width < 30 || cv.rows < 8 {
-			return
-		}
-		visible := cv.graphVisibleRows(cv.width-1-sideW-3, cv.rows-5)
-		rel := row - 3 // body begins immediately below identity and tabs
-		if rel >= 0 && rel < len(visible) && visible[rel].index >= 0 {
-			cv.graphSel = visible[rel].index
-			cv.openTab(cv.graphRows[cv.graphSel].id)
-		}
-		return
-	}
-	// chat area: focus the clicked pane
-	if cv.split && col > cv.width/2 {
-		cv.focus = 1
-	} else {
-		cv.focus = 0
-	}
-}
-
-func (cv *companyView) tabLabel(i int) string {
-	if cv.tabs[i] == companyGraphTab {
-		return "graph"
-	}
-	if n := cv.st.Nodes[cv.tabs[i]]; n != nil {
-		return companyIcon[n.Status] + " " + n.Name
-	}
-	return "?"
-}
-
 // --- rendering -----------------------------------------------------------------
 
 // render paints the whole company frame.
@@ -771,72 +557,51 @@ func (cv *companyView) render() {
 	if cv.width < 12 || cv.rows < 4 {
 		return
 	}
+	// Live engine events can also reach the classic terminal writer and
+	// scroll rows behind the cache. Re-anchor on completion and pane changes
+	// without erasing the screen or repainting idle ticks.
+	tab := cv.activeTab()
+	if cv.live != nil && (cv.paintedRunning != cv.running || cv.paintedTab != tab || cv.paintedSplit != cv.split) {
+		cv.diff.lines = nil
+	}
+	cv.paintedRunning, cv.paintedTab, cv.paintedSplit = cv.running, tab, cv.split
 	usable := cv.width - 1
 	if cv.width < 30 || cv.rows < 8 {
-		fmt.Print(cv.renderMini(usable))
+		fmt.Print(cv.diff.paint(cv.renderMini(usable), cv.width, cv.rows))
 		return
 	}
 	p := cv.pal
 	var b writer
 	b.WriteString2("\x1b[H\x1b[2J")
 
-	sideW := 0
-	if cv.sideOpen && cv.live != nil && usable >= 72 {
-		sideW = minInt(companySideW, usable/3)
-	}
-
-	// Identity and task are separated from the navigation strip.
-	headL := " n  nexuscode  /  Company"
-	b.WriteString2(p.bar(fitLeftRight(headL, cv.headerStats(), usable)), "\r\n")
-	b.WriteString2("\x1b[K", cv.tabBar(usable), "\r\n")
-	bodyRows := cv.rows - 5
+	sideW := cv.sideWidth()
 	chatW := usable - sideW
-	var body []string
-	if cv.picker.open {
-		body = cv.picker.lines(chatW-3, bodyRows, cv.pal)
-	} else {
+	b.WriteString2(p.bar(fitLeftRight(" n  nexuscode  /  Company", cv.headerStats(), usable)), "\r\n", cv.tabBar(usable), "\x1b[K\r\n")
+	bodyRows := cv.rows - 5
+	var body, side []string
+	if chatW > 0 {
 		body = cv.bodyLines(chatW-3, bodyRows)
 	}
-	side := cv.sidebarLines(sideW-2, bodyRows)
+	if sideW > 0 {
+		side, _ = cv.sideRows(sideW-2, bodyRows)
+	}
 	for r := 0; r < bodyRows; r++ {
+		if chatW > 0 {
+			b.WriteString2("  ", companyCell(body, r, chatW-3), " ")
+		}
 		if sideW > 0 {
-			b.WriteString2(" ", sideCell(side, r, sideW-2), p.dim("│"))
+			b.WriteString2(p.dim("│"), " ", companyCell(side, r, sideW-2))
 		}
-		b.WriteString2("  ", companyCell(body, r, chatW-3), " ", "\x1b[K\r\n")
+		b.WriteString2("\x1b[K\r\n")
 	}
-	b.WriteString2(p.dim(truncVisible(" "+cv.st.Task, usable)), "\x1b[K\r\n")
-	b.WriteString2(p.dim(truncVisible(" "+cv.runningStats(), usable)), "\x1b[K\r\n")
-	hint := "Tab tabs · i message · b broadcast · Ctrl+E output · q back"
-	if usable >= 76 {
-		hint = "Tab tabs · ←/→ switch · Enter open · v split · i message · b broadcast · Ctrl+E output · q back"
-	}
-	if cv.live != nil && usable >= 100 {
-		hint += " · Ctrl+P permissions"
-	}
-	if cv.sideOpen && cv.focus == 2 {
-		hint = "↑/↓ pick · a approve · l always · d deny · Ctrl+P close"
-	}
-	if cv.split && chatW-3 < 78 && cv.focus != 2 {
-		hint = "Tab focus pane · v unsplit · ↑/↓ scroll · q back"
-	}
-	if cv.typing {
-		who := cv.typingTo
-		if who == "all" {
-			who = "all active (or root)"
-		} else if n := cv.st.Nodes[who]; n != nil {
-			who = n.Name
+	footer, _ := cv.footer(usable, 3, 0, -1)
+	for i, l := range footer {
+		if i > 0 {
+			b.WriteString2("\r\n")
 		}
-		prompt := " msg → " + who + ": "
-		in := string(cv.input)
-		for visibleLen(in) > usable-visibleLen(prompt)-1 {
-			_, n := utf8.DecodeRuneInString(in)
-			in = in[n:]
-		}
-		b.WriteString2(p.strong(truncVisible(prompt, usable)), in, "\x1b[K")
-	} else {
-		b.WriteString2(p.dim(truncVisible(" "+hint, usable)), "\x1b[K")
+		b.WriteString2(truncVisible(l, usable), "\x1b[K")
 	}
-	fmt.Print(b.String())
+	fmt.Print(cv.diff.paint(b.String(), cv.width, cv.rows))
 }
 
 func (cv *companyView) headerStats() string {
@@ -858,65 +623,23 @@ func (cv *companyView) headerStats() string {
 	if cv.st.MaxParallel > 0 {
 		max = fmt.Sprint(cv.st.MaxParallel)
 	}
-	return fmt.Sprintf("running %d/%s · waiting %d · done %d/%d · %s", work, max, wait, done, len(cv.st.Nodes), orDash(cv.st.RootAgent))
+	return fmt.Sprintf("running %d/%s · waiting %d · done %d/%d · %s", work, max, wait, done, len(cv.st.Nodes), companyRowText.Replace(orDash(cv.st.RootAgent)))
 }
 
 func (cv *companyView) runningStats() string {
 	if cv.live == nil {
 		return "company history"
 	}
-	pend := len(cv.perms)
-	if pend > 0 {
-		return fmt.Sprintf("%d permission request(s) waiting", pend)
+	if len(cv.perms) > 0 {
+		return fmt.Sprintf(" %d permissions pending", len(cv.perms))
 	}
-	if !cv.running {
-		return "company " + cv.st.ID + " · ready for follow-up — i message · b broadcast · Ctrl+E output"
+	if !cv.running || (cv.st.Nodes[cv.st.Root] != nil && cv.st.Nodes[cv.st.Root].Status == "stopped") {
+		return " Root waiting for prompt"
 	}
-	return "company " + cv.st.ID + " · running — i message · b broadcast · Ctrl+E output"
-}
-
-// tabBar renders the tab strip; the graph tab is always first and permanent.
-func (cv *companyView) tabBar(w int) string {
-	p := cv.pal
-	var out strings.Builder
-	x := 0
-	for i, t := range cv.tabs {
-		label := " " + cv.tabLabel(i) + " "
-		styled := label
-		if i == cv.active && (cv.focus == 0 || !cv.split) {
-			styled = p.rev(label)
-		} else if i == cv.active && cv.split && cv.focus == 1 {
-			styled = label
-		}
-		if t == companyGraphTab {
-			styled = p.accent(label)
-			if i == cv.active {
-				styled = p.rev(label)
-			}
-		}
-		out.WriteString(styled)
-		x += utf8.RuneCountInString(label)
-		if x > w-10 {
-			out.WriteString("…")
-			break
-		}
+	if len(cv.log) > 0 {
+		return companyRowText.Replace(cv.log[len(cv.log)-1])
 	}
-	return out.String()
-}
-
-// detailLines renders the expandable tool/subagent output overlay.
-func (cv *companyView) detailLines(w, rows int) []string {
-	if w < 10 || rows < 1 {
-		return nil
-	}
-	out := []string{"── " + cv.detailName + " output · Ctrl+E to close ──"}
-	for _, l := range strings.Split(cv.detail, "\n") {
-		out = append(out, strings.Split(wrapVisible(l, w), "\n")...)
-	}
-	if len(out) > rows {
-		out = out[:rows]
-	}
-	return padTo(out, rows)
+	return " " + oneLine(cv.st.Task)
 }
 
 // renderMini keeps the company usable on very narrow or short terminals
@@ -925,88 +648,23 @@ func (cv *companyView) renderMini(usable int) string {
 	p := cv.pal
 	var b writer
 	b.WriteString2("\x1b[H\x1b[2J")
-	b.WriteString2(p.bar(fitLeftRight(" n  nexuscode  /  Company", orDash(cv.st.ID), usable)), "\x1b[K\r\n")
+	b.WriteString2(p.bar(fitLeftRight(" n  nexuscode  /  Company", companyRowText.Replace(orDash(cv.st.ID)), usable)), "\x1b[K\r\n")
 	bodyRows := cv.rows - 2
 	if bodyRows < 1 {
 		bodyRows = 1
 	}
 	var body []string
-	if cv.picker.open {
-		body = cv.picker.lines(usable-1, bodyRows, cv.pal)
+	if cv.focus == 2 {
+		body, _ = cv.sideRows(usable-1, bodyRows)
 	} else {
 		body = cv.bodyLines(usable-1, bodyRows)
 	}
 	for r := 0; r < bodyRows; r++ {
 		b.WriteString2(" ", companyCell(body, r, usable-1), "\x1b[K\r\n")
 	}
-	hint := "Tab i b Ctrl+E q"
-	if cv.picker.open {
-		hint = "↑/↓ pick PgUp/PgDn scroll Ctrl+E close"
-	} else if cv.typing {
-		hint = "msg → " + cv.typingTo + ": " + string(cv.input)
-	}
-	b.WriteString2(p.dim(truncVisible(" "+hint, usable)), "\x1b[K")
+	footer, _ := cv.footer(usable, 1, 0, -1)
+	b.WriteString2(truncVisible(footer[0], usable), "\x1b[K")
 	return b.String()
-}
-
-// bodyLines renders the active tab (graph tree, chat, or split panes).
-func (cv *companyView) bodyLines(w, rows int) []string {
-	if cv.picker.open {
-		if cv.split && cv.tabs[cv.active] != companyGraphTab {
-			return cv.splitLines(w, rows)
-		}
-		return cv.picker.lines(w, rows, cv.pal)
-	}
-	if cv.split && cv.tabs[cv.active] != companyGraphTab {
-		return cv.splitLines(w, rows)
-	}
-	id := cv.tabs[cv.active]
-	if id == companyGraphTab {
-		return cv.graphLines(w, rows)
-	}
-	return cv.chatLinesFor(id, w, rows, cv.scrollA[id])
-}
-
-func (cv *companyView) splitLines(w, rows int) []string {
-	paneLines := func(tabID string, pw, ph int, left bool) []string {
-		showingPicker := cv.picker.open && ((left && cv.focus != 1) || (!left && cv.focus == 1))
-		if showingPicker {
-			return cv.picker.lines(pw, ph, cv.pal)
-		}
-		if tabID == companyGraphTab {
-			return cv.graphLines(pw, ph)
-		}
-		m := cv.scrollA
-		if !left {
-			m = cv.scrollB
-		}
-		return cv.chatLinesFor(tabID, pw, ph, m[tabID])
-	}
-	// Very narrow terminals stack the split vertically so both panes keep a
-	// readable width; each pane still owns its own tab/picker independently.
-	if w < 40 && rows >= 6 {
-		topRows := (rows - 1) / 2
-		botRows := rows - 1 - topRows
-		leftTab := cv.tabs[cv.active]
-		rightTab := cv.tabs[minInt(cv.paneB, len(cv.tabs)-1)]
-		out := paneLines(leftTab, w, topRows, true)
-		out = append(out, cv.pal.dim(strings.Repeat("─", maxInt(0, w))))
-		out = append(out, paneLines(rightTab, w, botRows, false)...)
-		return out
-	}
-	half := w / 2
-	leftTab := cv.tabs[cv.active]
-	rightTab := cv.tabs[minInt(cv.paneB, len(cv.tabs)-1)]
-	left := paneLines(leftTab, maxInt(8, half-1), rows, true)
-	right := paneLines(rightTab, maxInt(1, w-half-2), rows, false)
-	out := make([]string, 0, rows)
-	for r := 0; r < rows; r++ {
-		l := sideCell(left, r, maxInt(8, half-1))
-		rr := sideCell(right, r, maxInt(1, w-half-2))
-		sep := "│"
-		out = append(out, l+" "+sep+" "+rr)
-	}
-	return out
 }
 
 // graphDisplayRow keeps hit-testing attached to the actual rendered row.
@@ -1036,9 +694,7 @@ func (cv *companyView) graphVisibleRows(w, rows int) []graphDisplayRow {
 			lines = append(lines, graphDisplayRow{text: line, index: index})
 		}
 	}
-	for _, l := range cv.log {
-		appendLine(p.dim(l), -1)
-	}
+
 	appendLine("", -1)
 	selected := len(lines)
 	for i, r := range cv.graphRows {
@@ -1046,26 +702,19 @@ func (cv *companyView) graphVisibleRows(w, rows int) []graphDisplayRow {
 		if n == nil {
 			continue
 		}
-		icon := companyIcon[n.Status]
+		icon, status := cv.status(r.id)
 		branch := "├─"
-		line := fmt.Sprintf("%s%s%s %s · %s [%s/%s] · %s", strings.Repeat("  ", r.depth), branch+" ", icon, n.Name, n.Agent, n.Provider, n.Model, n.Status)
+		line := fmt.Sprintf("%s%s%s %s · %s [%s/%s] · %s", strings.Repeat("  ", r.depth), branch+" ", icon, n.Name, n.Agent, n.Provider, n.Model, status)
 		if n.Tokens > 0 {
 			line += fmt.Sprintf(" · %d tok", n.Tokens)
 		}
 		if n.Summary != "" && (n.Status == "done" || n.Status == "failed") {
 			line += " · " + firstLineStr(n.Summary)
 		}
-		if i == cv.graphSel && cv.focus != 2 {
-			line = p.rev(line)
+		if i == cv.graphSel && cv.focus != 2 && cv.activeTab() == companyGraphTab {
+			line = p.rev("> ") + line
 		} else {
-			switch n.Status {
-			case "working":
-				line = p.ok(line)
-			case "failed":
-				line = p.err(line)
-			case "waiting":
-				line = p.warn(line)
-			}
+			line = "  " + line
 		}
 		if i == cv.graphSel {
 			selected = len(lines)
@@ -1073,7 +722,6 @@ func (cv *companyView) graphVisibleRows(w, rows int) []graphDisplayRow {
 		appendLine(line, i)
 	}
 	appendLine("", -1)
-	appendLine(p.dim(glyphs.bullet+"Enter opens the agent's chat; chats stack up as tabs (v = side-by-side)."), -1)
 	if len(lines) > rows {
 		// Window around the selected node, not the tail of the organization.
 		top := maxInt(0, selected-rows/2)
@@ -1096,7 +744,8 @@ func (cv *companyView) chatLinesFor(id string, w, rows, scroll int) []string {
 		lines = append(lines, p.dim("(node gone)"))
 		return padTo(lines, rows)
 	}
-	head := fmt.Sprintf("%s %s — %s [%s/%s]", companyIcon[n.Status], n.Name, n.Agent, n.Provider, n.Model)
+	icon, _ := cv.status(id)
+	head := fmt.Sprintf("%s %s — %s [%s/%s]", icon, n.Name, n.Agent, n.Provider, n.Model)
 	lines = append(lines, p.accent(p.bold(head)))
 	// History uses the persisted conversation, not the ephemeral live feed.
 	// Keep brief/report fallbacks for older or partially saved runs, but do
@@ -1198,38 +847,6 @@ func (cv *companyView) chatLinesFor(id string, w, rows, scroll int) []string {
 	return padTo(wrapped, rows)
 }
 
-// sidebarLines renders the permission queue (live runs).
-func (cv *companyView) sidebarLines(w, rows int) []string {
-	p := cv.pal
-	var lines []string
-	lines = append(lines, p.warn(p.bold(" PERMISSIONS")))
-	if cv.live == nil {
-		lines = append(lines, p.dim(" (no live run)"))
-		return padTo(lines, rows)
-	}
-	if len(cv.perms) == 0 {
-		lines = append(lines, p.dim(" (none pending)"))
-		return padTo(lines, rows)
-	}
-	for i, pr := range cv.perms {
-		row := fmt.Sprintf(" %s wants %s", pr.Agent, pr.Op)
-		if i == cv.sideSel && cv.focus == 2 {
-			row = p.rev(row)
-		} else {
-			row = p.warn(row)
-		}
-		lines = append(lines, row)
-		for _, seg := range strings.Split(wrapVisible(pr.Target, w-4), "\n") {
-			lines = append(lines, "   "+seg)
-		}
-		if i == cv.sideSel && cv.focus == 2 {
-			lines = append(lines, p.dim("  [a] approve  [l] always  [d] deny"))
-		}
-	}
-	lines = append(lines, p.dim(" ↑/↓ pick · Enter approve · l always · d deny · click a row"))
-	return padTo(lines, rows)
-}
-
 func padTo(lines []string, rows int) []string {
 	for len(lines) < rows {
 		lines = append(lines, "")
@@ -1240,10 +857,17 @@ func padTo(lines []string, rows int) []string {
 	return lines
 }
 
+// Keep each layout cell on one physical row, including pasted metadata.
+var companyRowText = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ", "\x09", " ")
+
 func oneLine(s string) string {
-	s = strings.ReplaceAll(s, "\n", " ")
+	s = companyRowText.Replace(s)
 	if len(s) > 120 {
-		return s[:120] + "…"
+		end := 120
+		for end > 0 && !utf8.RuneStart(s[end]) {
+			end--
+		}
+		return s[:end] + "…"
 	}
 	return s
 }
@@ -1260,11 +884,15 @@ func firstLineStr(s string) string {
 func companyCell(lines []string, r, w int) string {
 	l := ""
 	if r < len(lines) {
-		l = lines[r]
+		l = companyRowText.Replace(lines[r])
 	}
 	lw := visibleLen(l)
 	if lw > w {
-		return truncVisible(l, w)
+		l = truncVisible(l, w)
+		if strings.Contains(l, "\x1b[") {
+			l += "\x1b[0m"
+		}
+		lw = visibleLen(l)
 	}
 	return l + strings.Repeat(" ", w-lw)
 }

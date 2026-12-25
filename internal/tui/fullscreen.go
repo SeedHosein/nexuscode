@@ -30,11 +30,18 @@ import (
 )
 
 type fsState struct {
+	ws                          *fsWorkspace
+	pending                     *fsPermission
+	unseen                      bool
+	askMu, eventMu              sync.Mutex
+	sessionIDs                  []string
+	modelGen, bodyRows          int
 	ui                          *UI
 	log                         []string
 	input                       []rune
 	history                     []string
 	histIdx                     int
+	historyDraft                string
 	sidebar                     bool
 	panel                       int
 	sel                         int
@@ -84,7 +91,7 @@ const (
 
 var panelNames = []string{"SESSIONS", "PROVIDERS", "MODELS", "AGENTS", "SKILLS", "PLUGINS", "FILES"}
 
-var menuCategories = []string{"sessions", "providers", "models", "agents", "skills", "config", "plugins", "stats", "files"}
+var menuCategories = []string{"sessions", "providers", "models", "agents", "skills", "config", "plugins", "stats", "files", "New tab   Ctrl+T", "Close tab   Ctrl+W", "Reopen   Ctrl+R", "Split / merge   Ctrl+S", "Switch focus   Ctrl+F", "Next tab   Ctrl+N", "Stop task   Ctrl+C", "Sidebar   Ctrl+B", "Company views   Ctrl+G", "Outputs   Ctrl+E", "Quit   Ctrl+Q"}
 
 // fullscreen runs the alternate-screen UI; degrades to classic when raw mode
 // is unavailable (unsupported platform / piped stdin).
@@ -100,21 +107,23 @@ func (u *UI) fullscreen() error {
 	}
 	defer rawOff(st)
 
-	s := &fsState{ui: u, sidebar: true, running: true, panels: panelNames, focus: focusInput, pal: detectPalette()}
+	w := newWorkspace(u)
+	defer func() {
+		w.shutdown()
+		// Run prints a resume hint and chains /company through its original UI.
+		if v := w.active.ui; v != u {
+			u.a, u.sess, u.store = v.a, v.sess, v.store
+			u.provider, u.model, u.agent, u.mode = v.provider, v.model, v.agent, v.mode
+			u.companyTask = v.companyTask
+			u.render = u.renderClassic
+		}
+	}()
+	s := w.active
 	s.resize()
 	fmt.Print("\x1b[?1049h\x1b[?25l")   // alt screen + hide cursor
 	fmt.Print("\x1b[?1000h\x1b[?1006h") // mouse wheel tracking (SGR mode)
 	defer fmt.Print("\x1b[?1006l\x1b[?1000l")
 	defer fmt.Print("\x1b[?25h\x1b[?1049l")
-	s.logf("nexuscode %s fullscreen", appVersion())
-	s.logf("session %s (%s)", u.sess.ID, u.sess.Name)
-	s.loadTranscript()
-	s.companyInit()
-	s.bindRender()
-	s.history = u.historyTexts()
-	s.histIdx = len(s.history)
-	go s.loadModels() // non-blocking background model loading
-
 	winch, stopWinch := notifyWinch()
 	defer stopWinch()
 
@@ -130,7 +139,20 @@ func (u *UI) fullscreen() error {
 			if !ok {
 				return nil
 			}
+			// A standalone Escape and a fragmented CSI prefix are identical
+			// until the next read. Give the input pump a short grace period.
+			if len(k) > 0 && k[len(k)-1] == 27 {
+				select {
+				case more := <-keys:
+					k = append(k, more...)
+				case <-time.After(30 * time.Millisecond):
+				}
+			}
 			s.key(k)
+			s = w.active
+			s.render()
+		case event := <-w.events:
+			event()
 			s.render()
 		case <-winch:
 			s.resize()
@@ -209,16 +231,26 @@ func (s *fsState) logLine(line string) {
 func (s *fsState) loadModels() {
 	cfg := s.ui.a.Cfg
 	provider := cfg.Providers[s.ui.provider]
-	ctx, cancel := contextWithTimeout()
-	defer cancel()
-	models, err := providerModels(ctx, provider)
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err != nil {
-		s.models = []string{"(unavailable: " + err.Error() + ")"}
-		return
-	}
-	s.models = models
+	s.models = nil
+	s.modelGen++
+	gen := s.modelGen
+	s.mu.Unlock()
+	go func() {
+		ctx, cancel := contextWithTimeout()
+		defer cancel()
+		models, err := providerModels(ctx, provider)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if gen != s.modelGen {
+			return
+		}
+		if err != nil {
+			s.models = []string{"(unavailable: " + err.Error() + ")"}
+			return
+		}
+		s.models = models
+	}()
 }
 
 // --- palette -----------------------------------------------------------------
@@ -321,7 +353,11 @@ func (s *fsState) render() {
 	if headR != "" && usable > visibleLen(headR)+4 {
 		headL = truncVisible(headL, usable-visibleLen(headR)-1)
 	}
-	b.WriteString2(p.bar(fitLeftRight(headL, headR, usable)), "\r\n")
+	if s.ws != nil {
+		b.WriteString2(s.ws.header(usable), "\r\n")
+	} else {
+		b.WriteString2(p.bar(fitLeftRight(headL, headR, usable)), "\r\n")
+	}
 	// Short terminals retain transcript, status and editing; drop decorative
 	// rows before taking space from the body. Input stays on rows-1.
 	showSection, showRule := rows >= 6, rows >= 7
@@ -348,6 +384,12 @@ func (s *fsState) render() {
 	} else {
 		title += " · latest"
 	}
+	if s.ws != nil {
+		title = " " + s.label() + " · " + cleanLabel(s.ui.a.Root)
+		if s.chatOff > 0 {
+			title += " · scrollback"
+		}
+	}
 	workspace := " Workspace · " + panelNames[s.panel]
 	if s.focus == focusSidebar {
 		workspace = " › " + panelNames[s.panel]
@@ -361,8 +403,14 @@ func (s *fsState) render() {
 		}
 		b.WriteString2("\x1b[K\r\n")
 	}
+	s.bodyRows = bodyRows
 	var chat []string
-	if !drawer {
+	if s.ws != nil && drawer {
+		s.ws.panes = nil
+	}
+	if s.ws != nil && !drawer {
+		chat = s.panes(chatW-3, bodyRows)
+	} else if !drawer {
 		chat = s.chatLines(chatW-3, bodyRows)
 	}
 	var side []string
@@ -382,6 +430,11 @@ func (s *fsState) render() {
 	state := "ready"
 	if s.turnCancel != nil {
 		state = "running · Ctrl+C stop"
+		status = truncVisible(status, max(0, usable-visibleLen(state)-3))
+	}
+	if question := s.dialog(); question != "" {
+		status = question
+		state = ""
 	}
 	b.WriteString2(p.dim(fitLeftRight(" "+status, state+" ", usable)), "\x1b[K\r\n")
 	if showRule {
@@ -393,6 +446,10 @@ func (s *fsState) render() {
 	}
 	// Show the tail of long input, so the actual editing position stays visible.
 	input := string(s.input)
+	if s.dialog() != "" {
+		input = ""
+		prompt = "[Y]es [N]o"
+	}
 	for visibleLen(input) > usable-visibleLen(prompt)-1 {
 		_, n := utf8.DecodeRuneInString(input)
 		input = input[n:]
@@ -415,7 +472,7 @@ func (s *fsState) render() {
 		hints += " · Tab sidebar"
 	}
 	if s.companyHasTabs() {
-		hints += " · Ctrl+T tabs"
+		hints += " · Ctrl+G company"
 	}
 	hints += " · Ctrl+E output · / commands · @ files"
 	if s.focus == focusSidebar {
@@ -431,16 +488,30 @@ func (s *fsState) render() {
 	if s.picker.open {
 		hints = "Esc back · Ctrl+U/D scroll"
 	}
+	if s.ws != nil && !s.menuOpen && !s.picker.open && !s.sugOpen && s.focus == focusInput && s.coTab == 0 {
+		hints = "Ctrl+T new · Ctrl+W close · Ctrl+S split · Ctrl+F switch · Ctrl+Q quit · " + hints
+	}
+	if s.dialog() != "" {
+		hints = "Y confirm · N cancel"
+		if s.pending != nil && !s.ws.confirm {
+			hints += " · ↑/↓ review"
+		}
+	}
 	for visibleLen(hints) >= usable && strings.Contains(hints, " · ") {
 		hints = hints[:strings.LastIndex(hints, " · ")]
 	}
 	b.WriteString2(p.dim(truncVisible(" "+hints, usable)), "\x1b[K")
-	if s.focus == focusInput && !s.menuOpen && !s.picker.open {
+	if s.dialog() == "" && s.focus == focusInput && !s.menuOpen && !s.picker.open {
 		b.WriteString2(fmt.Sprintf("\x1b[%d;%dH\x1b[?25h", rows-1, visibleLen(prompt+input)+1))
 	} else {
 		b.WriteString2("\x1b[?25l")
 	}
-	fmt.Print(b.String())
+	if s.ws != nil {
+		fmt.Print(s.ws.diff.paint(b.String(), cols, rows))
+	} else {
+		var diff frameDiff
+		fmt.Print(diff.paint(b.String(), cols, rows))
+	}
 }
 
 // fitLeftRight joins a left and a right fragment into one row of exactly w
@@ -541,6 +612,9 @@ func (s *fsState) panelItems(panel int) []string {
 	var items []string
 	switch panelNames[panel] {
 	case "SESSIONS":
+		if s.ws != nil {
+			return s.sessionItems()
+		}
 		list, _ := s.ui.store.List(false, s.ui.a.Root)
 		for _, sess := range list {
 			items = append(items, fmt.Sprintf("%s %s %s", pinMark(sess.Pin), sess.ID, sess.Name))
@@ -608,6 +682,14 @@ func (s *fsState) panelBodyLines(panel, max int) []string {
 // plain lines of width w. Wrapped lines are split into separate rows so no
 // raw newline ever lands mid-row.
 func (s *fsState) chatLines(w, rows int) []string {
+	if rows <= 0 || w <= 0 {
+		return nil
+	}
+	if s.pending != nil && s.dialog() != "" && visibleLen(s.pending.question) > w {
+		lines := strings.Split(wrap(s.pending.question, w), "\n")
+		s.pending.offset = min(s.pending.offset, max(0, len(lines)-rows))
+		return lines[s.pending.offset:min(len(lines), s.pending.offset+rows)]
+	}
 	if s.picker.open {
 		if s.companyHasTabs() && s.coTab > 0 {
 			strip := s.companyStrip(w)
@@ -623,12 +705,11 @@ func (s *fsState) chatLines(w, rows int) []string {
 		content := s.companyLines(w, rows-1)
 		return append([]string{strip}, content...)
 	}
-	s.ui.mu.Lock()
 	var lines []string
 	for _, l := range s.log {
 		lines = append(lines, strings.Split(wrap(l, w), "\n")...)
 	}
-	s.ui.mu.Unlock()
+	s.chatOff = min(s.chatOff, max(0, len(lines)-rows))
 	if len(lines) > rows {
 		// chatOff scrolls back through the transcript (mouse wheel);
 		// 0 keeps the view pinned to the newest lines
@@ -645,7 +726,7 @@ func (s *fsState) chatLines(w, rows int) []string {
 		lines = overlayMenu(lines, w, rows, s.menuSel)
 	}
 	// autocomplete popup just above the input row
-	if s.sugOpen && !s.menuOpen {
+	if s.sugOpen && !s.menuOpen && s.pending == nil {
 		popup := s.popupLines(w, rows)
 		if len(popup) > rows {
 			popup = popup[len(popup)-rows:]
@@ -689,9 +770,7 @@ func overlayMenu(lines []string, w, rows, sel int) []string {
 	out := make([]string, rows)
 	copy(out, lines)
 	boxW := minInt(40, w)
-	count := minInt(len(menuCategories), maxInt(0, rows-3))
-	sel = maxInt(0, minInt(sel, len(menuCategories)-1))
-	start := maxInt(0, minInt(sel-count/2, len(menuCategories)-count))
+	start, count, top := fsMenuWindow(rows, sel)
 	box := []string{"Commands"}
 	for i := start; i < start+count; i++ {
 		mark := "  "
@@ -701,7 +780,9 @@ func overlayMenu(lines []string, w, rows, sel int) []string {
 		box = append(box, mark+menuCategories[i])
 	}
 	box = append(box, "Enter open · Esc back")
-	top := maxInt(0, (rows-len(box))/2)
+	if rows == 1 {
+		box = box[1:]
+	}
 	left := maxInt(0, (w-boxW)/2)
 	for i, line := range box {
 		if top+i < rows {
@@ -721,8 +802,18 @@ func (s *fsState) key(k []byte) {
 		s.pend = nil
 	}
 	for i := 0; i < len(k); {
+		if s.ws != nil {
+			s = s.ws.active
+			if !s.running {
+				return
+			}
+		}
 		b := k[i]
 		if b == 27 { // ESC
+			if i+1 < len(k) && (k[i+1] == '[' || k[i+1] == 'O') && (i+2 == len(k) || i+3 == len(k) && (k[i+2] == '5' || k[i+2] == '6')) {
+				s.pend = append([]byte(nil), k[i:]...)
+				return
+			}
 			if i+2 < len(k) && (k[i+1] == '[' || k[i+1] == 'O') {
 				c := k[i+2]
 				switch c {
@@ -759,7 +850,7 @@ func (s *fsState) key(k []byte) {
 						if len(params) == 3 {
 							switch params[0] {
 							case "64", "65":
-								s.wheel(params[0] == "64", atoiFS(params[1]))
+								s.wheelAt(params[0] == "64", atoiFS(params[1]), atoiFS(params[2]))
 							case "0":
 								s.mouseClick(atoiFS(params[1]), atoiFS(params[2]))
 							}
@@ -775,9 +866,11 @@ func (s *fsState) key(k []byte) {
 					}
 					switch k[i+3] - 32 {
 					case 64:
-						s.wheel(true, atoiFS(string(k[i+4]-32)))
+						s.wheelAt(true, int(k[i+4])-32, int(k[i+5])-32)
 					case 65:
-						s.wheel(false, atoiFS(string(k[i+4]-32)))
+						s.wheelAt(false, int(k[i+4])-32, int(k[i+5])-32)
+					case 0:
+						s.mouseClick(int(k[i+4])-32, int(k[i+5])-32)
 					}
 					i += 6
 					continue
@@ -931,11 +1024,9 @@ func (s *fsState) pickerEntries() []outputEntry {
 			}
 		}
 	}
-	s.ui.mu.Lock()
-	log := append([]string(nil), s.log...)
-	s.ui.mu.Unlock()
-	out := textOutputEntries(log)
 	s.mu.Lock()
+	log := append([]string(nil), s.log...)
+	out := textOutputEntries(log)
 	if s.detail != "" {
 		name := s.detailName
 		if name == "" {
@@ -949,6 +1040,47 @@ func (s *fsState) pickerEntries() []outputEntry {
 
 // keyByte dispatches one control/printable byte.
 func (s *fsState) keyByte(b byte) {
+	if s.ws != nil {
+		if s.ws.confirm {
+			if b == 'y' || b == 'Y' {
+				s.running = false
+			}
+			s.ws.confirm = false
+			return
+		}
+		if s.menuOpen {
+			switch b {
+			case 3, 27, 15:
+				s.menuOpen = false
+				return
+			case 10, 13:
+				s.menuActivate()
+				return
+			default:
+				if b != 17 {
+					return
+				}
+			}
+		}
+		if (!s.picker.open || b == 17 || b == 6 || b == 14 || b == 20 || b == 19 || b == 23) && s.workspaceKey(b) {
+			return
+		}
+		if s.pending != nil && !s.menuOpen && !s.picker.open && s.focus == focusInput {
+			switch b {
+			case 'y', 'Y':
+				s.answer(true)
+			case 'n', 'N', 27:
+				s.answer(false)
+			case 15, 2, 9:
+			default:
+				return
+			}
+			if b >= 32 || b == 27 {
+				return
+			}
+		}
+	}
+
 	if s.picker.open {
 		switch b {
 		case 5, 3, 27: // Ctrl+E / Ctrl+C: leave the picker, back to normal
@@ -996,7 +1128,7 @@ func (s *fsState) keyByte(b byte) {
 			s.mu.Unlock()
 		})
 	case 2: // Ctrl+B sidebar
-		if s.menuOpen || s.sugOpen {
+		if s.menuOpen || s.sugOpen && s.pending == nil {
 			return
 		}
 		s.sidebar = !s.sidebar || (s.width < 80 && s.focus == focusInput)
@@ -1006,7 +1138,7 @@ func (s *fsState) keyByte(b byte) {
 		} else {
 			s.focus = focusInput
 		}
-	case 20: // Ctrl+T: cycle company tabs (chat / graph / agent chats)
+	case 7, 20: // Ctrl+G: cycle company tabs (chat / graph / agent chats)
 		if s.companyHasTabs() {
 			s.coTab = (s.coTab + 1) % len(s.coTabs)
 		}
@@ -1015,7 +1147,7 @@ func (s *fsState) keyByte(b byte) {
 		s.menuSel = 0
 		s.sugOpen = false
 	case 9: // Tab: accept suggestion, else toggle focus
-		if s.sugOpen {
+		if s.sugOpen && s.pending == nil {
 			s.acceptSuggestion()
 			return
 		}
@@ -1064,6 +1196,9 @@ func (s *fsState) keyByte(b byte) {
 
 // typeRune inserts a printable rune; typing always returns focus to input.
 func (s *fsState) typeRune(r rune) {
+	if s.menuOpen || s.picker.open || s.pending != nil || s.ws != nil && s.ws.confirm {
+		return
+	}
 	s.focus = focusInput
 	s.input = append(s.input, r)
 	s.recomputeSuggestions(false)
@@ -1072,6 +1207,17 @@ func (s *fsState) typeRune(r rune) {
 // escape handles CSI sequences: arrows for autocomplete, history, sidebar
 // selection and the menu.
 func (s *fsState) escape(seq string) {
+	if s.dialog() != "" {
+		if s.pending != nil && !s.ws.confirm {
+			switch seq {
+			case "A", "5~":
+				s.pending.offset = max(0, s.pending.offset-1)
+			case "B", "6~":
+				s.pending.offset++
+			}
+		}
+		return
+	}
 	if s.picker.open {
 		switch seq {
 		case "A":
@@ -1083,6 +1229,13 @@ func (s *fsState) escape(seq string) {
 		case "6~":
 			s.picker.scrollText(8)
 		}
+		return
+	}
+	if s.ws != nil && s.ws.confirm {
+		return
+	}
+	if (seq == "5~" || seq == "6~") && !s.menuOpen {
+		s.wheel(seq == "5~", s.width)
 		return
 	}
 	switch seq {
@@ -1119,6 +1272,9 @@ func (s *fsState) escape(seq string) {
 			return
 		}
 		if len(s.history) > 0 {
+			if s.histIdx == len(s.history) {
+				s.historyDraft = string(s.input)
+			}
 			if s.histIdx > 0 {
 				s.histIdx--
 			}
@@ -1164,8 +1320,10 @@ func (s *fsState) escape(seq string) {
 			s.histIdx++
 			s.input = []rune(s.history[s.histIdx])
 		} else {
+			if s.histIdx < len(s.history) {
+				s.input = []rune(s.historyDraft)
+			}
 			s.histIdx = len(s.history)
-			s.input = nil
 		}
 		s.recomputeSuggestions(false)
 	case "C", "OC": // right: next panel / menu item
@@ -1221,7 +1379,23 @@ func (s *fsState) recomputeSuggestions(force bool) {
 			return
 		}
 	}
-	s.sugg = s.ui.completionsFor(s.q)
+	switch {
+	case s.ws != nil && s.q.kind == compSlashCmd:
+		all := append(s.ui.allSlashCommands(), slashCmd{"new", "new tab [project path]"}, slashCmd{"open", "sessions or open <id>"}, slashCmd{"close", "close tab"}, slashCmd{"reopen", "restore last closed tab"})
+		s.sugg = slashSuggestions(all, s.q.word, 0)
+	case s.ws != nil && s.q.kind == compSlashArg && s.q.cmd == "model":
+		s.mu.Lock()
+		var list []slashCmd
+		for _, m := range s.models {
+			if !strings.HasPrefix(m, "(") {
+				list = append(list, slashCmd{m, "model"})
+			}
+		}
+		s.mu.Unlock()
+		s.sugg = filterCandidates(list, s.q.word)
+	default:
+		s.sugg = s.ui.completionsFor(s.q)
+	}
 	s.sugOpen = len(s.sugg) > 0
 	if s.sugSel >= len(s.sugg) {
 		s.sugSel = 0
@@ -1267,6 +1441,16 @@ func (s *fsState) enter() {
 	s.chatOff = 0 // submitting jumps back to the newest transcript lines
 	s.history = append(s.history, text)
 	s.histIdx = len(s.history)
+	if s.ws != nil && strings.HasPrefix(text, "/") {
+		text = "/" + strings.TrimSpace(text[1:])
+		if s.turnCancel == nil {
+			_ = session.HistoryAppend(s.ui.a.Root, s.ui.sess.ID, "command", text)
+		}
+		if s.workspaceCommand(text) {
+			return
+		}
+		text = s.rootCommand(text)
+	}
 	if text == "/config sources" {
 		s.picker.show([]outputEntry{{Label: "Config sources", Body: s.ui.a.Cfg.Sources()}})
 		return
@@ -1274,8 +1458,9 @@ func (s *fsState) enter() {
 	s.mu.Lock()
 	eng := s.turnEng
 	s.mu.Unlock()
-	if eng != nil {
-		if !eng.Steer(text) {
+	if s.turnCancel != nil || eng != nil {
+		if eng == nil || strings.HasPrefix(text, "/") || !eng.Steer(text) {
+			s.input = []rune(text)
 			s.logLine(glyphs.bullet + "steering was not accepted right now — wait for the next step")
 		}
 		return
@@ -1284,7 +1469,9 @@ func (s *fsState) enter() {
 	if strings.HasPrefix(text, "/") || strings.HasPrefix(text, "!") {
 		kind = "command"
 	}
-	_ = session.HistoryAppend(s.ui.a.Root, s.ui.sess.ID, kind, text)
+	if s.ws == nil || !strings.HasPrefix(text, "/") {
+		_ = session.HistoryAppend(s.ui.a.Root, s.ui.sess.ID, kind, text)
+	}
 	if strings.HasPrefix(text, "/") {
 		s.logLine(glyphs.cmd + " " + text)
 		if strings.TrimSpace(strings.TrimPrefix(text, "/")) == "clear" {
@@ -1297,32 +1484,35 @@ func (s *fsState) enter() {
 			s.logf("screen cleared")
 			return
 		}
+		oldProvider := s.ui.provider
 		outcome := s.runSlashCaptured(strings.TrimPrefix(text, "/"))
+		if oldProvider != s.ui.provider {
+			s.loadModels()
+		}
 		if outcome == actionQuit {
-			s.running = false
+			if s.ws != nil {
+				s.ws.quit()
+			} else {
+				s.running = false
+			}
 		} else if outcome == actionFullscreen {
 			s.logLine("already in fullscreen")
 		} else if outcome == actionCompany {
-			// /company: leave fullscreen; Run chains into the company surface
+			if s.ws != nil && s.ws.busy() > 0 {
+				s.ui.companyTask = ""
+				s.logLine("Stop all tasks before switching to company")
+				return
+			}
 			s.running = false
 		}
 		return
 	}
 	if strings.HasPrefix(text, "!") {
-		out := s.captureStdout(func() {
-			outBytes, err := runShellPassthrough(text)
-			if err != nil {
-				outBytes = append(outBytes, []byte("\n[exit] "+err.Error())...)
-			}
-			fmt.Fprint(os.Stdout, string(outBytes))
-		})
-		for _, l := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
-			s.logLine(l)
-		}
+		s.shell(text)
 		return
 	}
 	s.logLine(glyphs.prompt + text)
-	go s.run(text)
+	s.run(text)
 }
 
 // ansiRe strips terminal control sequences from captured command output so
@@ -1355,11 +1545,13 @@ func (s *fsState) captureStdout(fn func()) string {
 		return ""
 	}
 	old := os.Stdout
+	done := make(chan []byte, 1)
+	go func() { out, _ := io.ReadAll(r); done <- out }()
 	os.Stdout = w
 	fn()
 	w.Close()
 	os.Stdout = old
-	out, _ := io.ReadAll(r)
+	out := <-done
 	r.Close()
 	return string(out)
 }
@@ -1371,45 +1563,14 @@ func firstWord(s string) string {
 	return s
 }
 
-// run executes a prompt with streaming into the chat log. The turn gets its
-// own cancellable context so Ctrl+C stops the agent without touching the
-// exit flow.
-func (s *fsState) run(prompt string) {
-	eng, err := s.ui.a.NewEngine(engineOptsFor(s.ui), s.ui.sess)
-	if err != nil {
-		s.logLine("engine: " + err.Error())
-		return
-	}
-	s.ui.last = prompt
-	ctx, cancel := context.WithCancel(newCtx())
-	s.mu.Lock()
-	s.turnCancel = cancel
-	s.turnEng = eng
-	s.mu.Unlock()
-	_, rerr := eng.Run(ctx, prompt)
-	s.mu.Lock()
-	s.turnCancel = nil
-	s.turnEng = nil
-	s.mu.Unlock()
-	wasCanceled := ctx.Err() != nil // read BEFORE cancel() below
-	cancel()
-	if interrupted(rerr) || wasCanceled {
-		s.logLine(glyphs.bullet + "turn interrupted — transcript kept; /retry or a new prompt continues")
-		return
-	}
-	if rerr != nil {
-		s.logLine("[error] " + rerr.Error())
-		return
-	}
-	s.logLine(glyphs.bullet + "turn complete, " + fmt.Sprint(s.ui.sess.Tokens) + " tokens")
-}
-
 // bindRender adapts UI.render for fullscreen log capture. Streaming tokens go
 // through the shared streamFilter (no raw <tool> text) and the final answer is
 // not logged twice by the result event.
 func (s *fsState) bindRender() {
 	u := s.ui
 	u.render = func(ev engineEvent) {
+		s.eventMu.Lock()
+		defer s.eventMu.Unlock()
 		src, _ := ev.Data["source"].(string)
 		agent, _ := ev.Data["agent"].(string)
 		parent, _ := ev.Data["parent_agent"].(string)
@@ -1514,6 +1675,15 @@ func (s *fsState) panelSelect() {
 	sel := s.sel
 	switch panelNames[s.panel] {
 	case "SESSIONS":
+		if s.ws != nil {
+			if len(s.sessionIDs) == 0 {
+				s.sessionItems()
+			}
+			if sel < len(s.sessionIDs) {
+				s.ws.open("", s.sessionIDs[sel])
+			}
+			return
+		}
 		list, _ := s.ui.store.List(false, s.ui.a.Root)
 		if sel < len(list) {
 			sess, err := s.ui.store.Load(list[sel].ID)
@@ -1534,7 +1704,7 @@ func (s *fsState) panelSelect() {
 		names := sortedProviderNames(s.ui.a.Cfg.Providers)
 		if sel < len(names) {
 			s.ui.provider = names[sel]
-			go s.loadModels()
+			s.loadModels()
 			s.logf("provider → %s", s.ui.provider)
 		}
 	case "MODELS":
@@ -1572,6 +1742,16 @@ func (s *fsState) panelSelect() {
 // menuActivate drives the Ctrl+O overlay (single-stage: Enter activates).
 func (s *fsState) menuActivate() {
 	cat := menuCategories[minInt(s.menuSel, len(menuCategories)-1)]
+	if s.ws != nil && s.menuSel >= 9 {
+		s.menuOpen = false
+		key := []byte{20, 23, 18, 19, 6, 14, 3, 2, 7, 5, 17}[s.menuSel-9]
+		if key == 3 {
+			s.stop()
+		} else {
+			s.keyByte(key)
+		}
+		return
+	}
 	switch cat {
 	case "stats":
 		s.logLine(s.ui.a.Stats(30).String())
@@ -1881,6 +2061,13 @@ func (s *fsState) companyChildren(id string) []string {
 // mouseClick routes a mouse press: the company tab strip (first chat-panel
 // row) selects tabs; elsewhere it is ignored (wheel already scrolls).
 func (s *fsState) mouseClick(col, row int) {
+	if s.ws != nil && s.workspaceClick(col, row) {
+		return
+	}
+	if s.ws != nil && col <= s.lastSideW {
+		s.sugOpen = false
+		s.closePicker()
+	}
 	if s.picker.open || s.menuOpen || s.sugOpen {
 		return
 	}
@@ -1893,6 +2080,9 @@ func (s *fsState) mouseClick(col, row int) {
 			s.panel, s.sel, s.focus = row-3, 0, focusSidebar
 		} else if i := row - s.itemRow; i >= 0 && i < s.itemCount {
 			s.sel, s.focus = s.itemTop+i, focusSidebar
+			if s.ws != nil {
+				s.panelSelect()
+			}
 		}
 		return
 	}
@@ -1903,7 +2093,9 @@ func (s *fsState) mouseClick(col, row int) {
 	if row != 3 {
 		return
 	}
-	x := s.lastSideW + 2 // sidebar (incl. its border) + chat border
+	s.companyClick(col, s.lastSideW+3)
+}
+func (s *fsState) companyClick(col, x int) {
 	for i, t := range s.coTabs {
 		label := " chat"
 		switch {
@@ -1914,11 +2106,31 @@ func (s *fsState) mouseClick(col, row int) {
 				label = " " + companyIcon[n.Status] + " " + n.Name
 			}
 		}
-		w := utf8.RuneCountInString(label) + 1
+		w := visibleLen(label) + 1
 		if col >= x && col < x+w {
 			s.coTab = i
 			return
 		}
 		x += w
 	}
+}
+func (s *fsState) wheelAt(up bool, col, row int) {
+	if s.ws != nil && !s.menuOpen {
+		if s.ws.confirm {
+			return
+		}
+		if p := s.ws.paneAt(col, row); p != nil {
+			s = p.tab
+			if s.pending != nil && s.dialog() != "" {
+				if up {
+					s.escape("A")
+				} else {
+					s.escape("B")
+				}
+				return
+			}
+			col = s.width + 1
+		}
+	}
+	s.wheel(up, col)
 }

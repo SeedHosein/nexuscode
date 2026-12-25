@@ -2,7 +2,7 @@
 
 **nexuscode** is a portable, single-binary, plugin-extensible AI coding agent that runs in the terminal and behind headless protocol surfaces. One static Go binary embeds the engine, tools, registries and TUI; all model inference, MCP servers, LSP servers, plugin tools and browsers are external processes or endpoints the binary orchestrates. The core is dependency-free and plugin-agnostic: any optional capability lives inside a plugin and disappears when the plugin is removed.
 
-Current source: **v1.8.13** — configuration-source provenance, pre-send destination disclosure and suppressed provider error bodies. Published downloads: v1.8.13. See [changes](docs/changelog.md) and [verification scope](docs/qa-1.8.13.md).
+Current source: **v1.8.14** — Independent background session tabs, split-pane focus, keyboard and mouse navigation, Company subtree stop and reduced terminal flicker. Published downloads: v1.8.13. See [changes](docs/changelog.md) and [verification scope](docs/qa-1.8.14.md).
 
 [Documentation](https://seedhosein.github.io/nexuscode/) · [Command reference](https://seedhosein.github.io/nexuscode/docs/cli/commands.html) · [Releases and downloads](https://github.com/SeedHosein/nexuscode/releases) · [MIT license](LICENSE)
 
@@ -85,7 +85,7 @@ Company mode builds a recursive team rather than a single orchestrated wave: a d
 nexuscode company --max-parallel 4 --max-agents 16 --max-depth 3 "implement the project plan"
 ```
 
-In the interactive TUI, `/company "task"` opens the live org graph, per-agent chats and permission sidebar. While running, `i`/`m` sends a message to the selected employee and `b` broadcasts to active nodes; finished companies stay writable for follow-ups. `Ctrl+E` opens/closes the latest tool or subagent output in the fullscreen and company views (`/output` in the classic REPL). `/company list` lists saved runs and `/company open [id]` browses history. `/tui company` opens the latest saved company read-only; fullscreen also loads the newest saved company and uses Ctrl+T to cycle chat/graph tabs. Runs persist under `.nexuscode/company/`. Use `--allow-provider` and `--allow-model` to constrain employee routing; `--max-parallel` defaults to unlimited and the default total-agent cap is 64. **Headless permission asks fail closed by default**; `--yes`/`-y` approves asks only, not explicit denies or read-only restrictions. Deterministic command/engine regressions cover preservation of those restrictions; the live read-only mode checks observed voluntary refusals, not attempted writes denied by the engine. SIGINT stops the headless run, saves stopped state, prints the history ID and exits with status 130. See the [company guide](docs/company.md) for supervision, limits and the comparison with `orchestrate`.
+In the interactive TUI, `/company "task"` opens the live org graph, per-agent chats and permission sidebar. While running, `i`/`m` sends a message to the selected employee and `b` broadcasts to active nodes; finished companies stay writable for follow-ups. `Ctrl+E` opens/closes the latest tool or subagent output in the fullscreen and company views (`/output` in the classic REPL). `/company list` lists saved runs and `/company open [id]` resumes a saved run. `/tui company` opens the newest run. In fullscreen, `Ctrl+G` cycles chat and Company views, `Ctrl+T` opens a session tab, `Ctrl+W` detaches it without stopping work, and `Ctrl+R` reopens it. Runs persist under `.nexuscode/company/`. Use `--allow-provider` and `--allow-model` to constrain employee routing; `--max-parallel` defaults to unlimited and the default total-agent cap is 64. **Headless permission asks fail closed by default**; `--yes`/`-y` approves asks only, not explicit denies or read-only restrictions. Deterministic command/engine regressions cover preservation of those restrictions; the live read-only mode checks observed voluntary refusals, not attempted writes denied by the engine. SIGINT stops the headless run, saves stopped state, prints the history ID and exits with status 130. See the [company guide](docs/company.md) for supervision, limits and the comparison with `orchestrate`.
 
 ## Quickstart
 
@@ -162,6 +162,8 @@ and orchestrate reruns received reviewer approval. These were small constrained
 runs, not exhaustive assurance: read-only modes voluntarily refused edits, and
 JSON-output/persona-mode fixes have deterministic regression coverage but await
 a post-fix live CLI rerun. All 11 v1.8.13 downloads matched SHA256SUMS; the downloaded Linux amd64 binary reports `1.8.13`. See the [v1.8.13 verification scope](docs/qa-1.8.13.md).
+
+The [v1.8.14 QA checklist](docs/qa-1.8.14.md) is pending. Earlier results apply only to the versions tested.
 
 ## Development
 

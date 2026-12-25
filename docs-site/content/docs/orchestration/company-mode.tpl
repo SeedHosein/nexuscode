@@ -248,9 +248,8 @@ custom tools/MCP integrations and keep secrets out of the project/task material.
 <p class="text-zinc-300 text-sm leading-7">In v1.8.7 company identity, navigation, task, counters and control hints use separate rows. Graph scrolling keeps the selected node in view rather than always showing the tail. Press <code>v</code> for split chats: narrow terminals show only the focused pane, <code>Tab</code> changes pane focus, and widening restores side-by-side panes. Selection and per-pane scroll offsets are retained. Leaving the company surface stops and joins its input reader before classic input resumes. Linux native-terminal checks cover this transition; Windows and Darwin runtime behavior has not been tested.</p>
 <p class="text-zinc-300 text-sm leading-7">The dedicated company surface opens on the permanent graph tab, with the root
 chat available. Nodes show status, provider/model routing and token counts.
-Statuses include pending, working, waiting, done, failed and stopped. Agent chats
-are inspection views, not a user message composer; <code>talk</code> is used by the parent
-agent, not typed into a chat pane.</p>
+Statuses include pending, working, waiting, done, failed and stopped. You can steer
+a working node or continue a finished chat. The <code>talk</code> tool is for parent agents.</p>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -261,65 +260,71 @@ agent, not typed into a chat pane.</p>
 <tbody>
 <tr>
 <td>Up / Down</td>
-<td>Select graph nodes, scroll chats, or select permission rows when the sidebar has focus.</td>
+<td>Select graph nodes, scroll chats or select permission rows in the focused sidebar.</td>
 </tr>
 <tr>
 <td>Enter / graph click</td>
-<td>Open the selected agent chat; Enter approves the selected ask when the permission sidebar has focus.</td>
+<td>Open the selected node’s chat.</td>
 </tr>
 <tr>
 <td><code>g</code></td>
-<td>Return to graph.</td>
+<td>Return to the graph.</td>
 </tr>
 <tr>
-<td>Tab</td>
-<td>Cycle tabs; in split view switch pane focus.</td>
+<td>Left / Right, <code>1</code>–<code>9</code></td>
+<td>Switch tabs or select one by position (graph first).</td>
 </tr>
 <tr>
-<td>Left / Right</td>
-<td>Switch tabs.</td>
+<td>Ctrl+W / Backspace</td>
+<td>Close the focused chat tab without stopping work. The graph stays open.</td>
 </tr>
 <tr>
-<td><code>1</code>–<code>9</code></td>
-<td>Select an existing tab by position (graph is first).</td>
+<td>Ctrl+S / <code>v</code></td>
+<td>Split or merge panes. Narrow terminals show only the focused pane.</td>
 </tr>
 <tr>
-<td>Backspace</td>
-<td>Close active chat tab; graph stays open.</td>
+<td>Ctrl+F / Tab</td>
+<td>Switch panes when split, otherwise cycle tabs. From the sidebar, return to the previous pane.</td>
 </tr>
 <tr>
-<td><code>v</code></td>
-<td>Toggle side-by-side panes.</td>
+<td><code>i</code> / <code>m</code>, <code>b</code></td>
+<td>Message the selected node or broadcast to active nodes. Press Enter to send; confirm a broadcast with <code>y</code>.</td>
+</tr>
+<tr>
+<td>Ctrl+B / Ctrl+P</td>
+<td>Focus the permission sidebar or hide it if focused.</td>
+</tr>
+<tr>
+<td>Enter / <code>a</code>, <code>l</code>, <code>d</code></td>
+<td>In the sidebar, approve once, always allow for this run, or deny.</td>
+</tr>
+<tr>
+<td>Ctrl+E</td>
+<td>Toggle the output viewer. Up / Down selects entries; PgUp / PgDn or Ctrl+U / Ctrl+D scroll the text.</td>
 </tr>
 <tr>
 <td>Esc</td>
-<td>Leave split view first, otherwise hide the permission sidebar; does not close a chat.</td>
-</tr>
-<tr>
-<td>Ctrl+P</td>
-<td>Toggle/focus permission sidebar.</td>
-</tr>
-<tr>
-<td><code>a</code>, <code>l</code>, <code>d</code></td>
-<td>With pending asks and sidebar open: approve once, always for this run, deny.</td>
+<td>Save a draft, close the viewer or return from the sidebar. In normal navigation, merge split panes or hide the sidebar.</td>
 </tr>
 <tr>
 <td>Mouse</td>
-<td>Click tabs/nodes/permission rows; wheel scrolls.</td>
+<td>Click tabs, nodes or permission rows; use the wheel to scroll.</td>
 </tr>
 <tr>
 <td>Ctrl+C</td>
-<td>Stop an active run and retain the surface; another Ctrl+C exits once stopped.</td>
+<td>Stop the selected node and its descendants, not siblings. While composing, save the draft instead; in the viewer, close it.</td>
 </tr>
 <tr>
-<td><code>q</code>, Ctrl+D</td>
-<td>Leave the surface, cancelling an active run.</td>
+<td>Ctrl+Q / <code>q</code></td>
+<td>Confirm with <code>y</code> to quit and stop the whole company. Use Ctrl+Q while composing.</td>
 </tr>
 </tbody>
 </table></div>
-<p class="text-zinc-300 text-sm leading-7">From fullscreen, <code>/company "task"</code> leaves fullscreen for this separate surface.
-Fullscreen itself loads the newest saved company automatically; <strong>Ctrl+T</strong> cycles
-main chat, company graph and agent chats there. The web/GUI workspace can start and follow live company runs, poll graph and per-node chats, steer one node or active nodes, and reopen saved runs as live continuable companies through <code>GET /api/company/live</code>, <code>GET /api/company/live/{id}</code> and <code>POST /api/company/steer</code>. The stored-history routes <code>GET /api/company/runs</code> and <code>GET /api/company/runs/{id}</code> remain read-only snapshots with graph and transcript data. Browser permission asks appear in a modal (Allow once / Always / Deny) and post to <code>POST /api/permission</code> or <code>POST /api/company/permission</code>; headless permission asks remain denied by default.</p>
+<p class="text-zinc-300 text-sm leading-7">Stop all fullscreen tasks, including detached ones, before using <code>/company "task"</code>
+to enter the dedicated surface. Fullscreen loads the newest saved company when
+no live run is available. Ctrl+G cycles main chat, graph and agent chats within
+the session. Ctrl+T opens a new session tab.</p>
+<p class="text-zinc-300 text-sm leading-7">The web/GUI workspace can start and follow live company runs, poll graph and per-node chats, steer one node or active nodes, and reopen saved runs as live continuable companies through <code>GET /api/company/live</code>, <code>GET /api/company/live/{id}</code> and <code>POST /api/company/steer</code>. The stored-history routes <code>GET /api/company/runs</code> and <code>GET /api/company/runs/{id}</code> remain read-only snapshots with graph and transcript data. Browser permission asks appear in a modal (Allow once / Always / Deny) and post to <code>POST /api/permission</code> or <code>POST /api/company/permission</code>; headless permission asks remain denied by default.</p>
 <p class="text-zinc-300 text-sm leading-7">The Company view draws the run as a node-and-edge tree: director, team,
 sub-team and further pod levels are laid out in depth columns with SVG connectors and child ports, each card shows its status icon, role, tokens and model, and the header counts nodes and statuses with a colour legend. Selecting a card highlights the path to the director and opens that node's chat; arrow keys, Home and End move between nodes. The stage is centred when it fits and scrolls inside its frame when it does not, and the session header shows the company run id.</p>
 <h2 class="text-xl font-bold tracking-tight mt-6">Persistence, history and interruption</h2>
@@ -331,6 +336,8 @@ allowances. The saved state also records max-depth and max-agents, and reopened
 runs inherit those caps. Treat these files as sensitive: prompts, tool results and
 project content may be present. This is local history, not a remote audit service.</p>
 <p class="text-zinc-300 text-sm leading-7"><code>/company open [id]</code> uses <code>ResumeCompany</code> to reopen the graph as a live company, not a read-only viewer. It hydrates each node's transcript, restarts nodes left working/waiting by an interrupted process, and lets the root or any employee continue; stale unanswered asks from the previous process are marked denied. Interrupted work is not replayed automatically.</p>
+<p class="text-zinc-300 text-sm leading-7">To stop one branch of a live Company run, select the node and use the subtree stop action. This requests cancellation for that node and its descendants, not its siblings. Use whole-run cancellation to stop all branches.</p>
+
 <p class="text-zinc-300 text-sm leading-7">In headless mode, SIGINT cancels the run, prints the tree and
 <code>company interrupted — history saved: &lt;id&gt;</code>, and exits <strong>130</strong>. Cancelled nodes
 are marked stopped where cancellation is processed; partial reports/history
@@ -365,7 +372,7 @@ message is not a filesystem write-verification check.</p>
 </tr>
 <tr>
 <td>Work appears stuck</td>
-<td>Open Ctrl+P for asks; permission waits hold capacity. Check provider connectivity, node errors and the possible 60-second denial-guidance wait.</td>
+<td>Press Ctrl+B to check for asks; permission waits hold capacity. Check provider connectivity, node errors and the possible 60-second denial-guidance wait.</td>
 </tr>
 <tr>
 <td><code>--yes</code> still cannot edit/run commands</td>

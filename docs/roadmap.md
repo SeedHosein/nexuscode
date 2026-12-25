@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current source: **v1.8.13**. Configuration provenance, destination disclosure and safer provider errors. See [verification scope](qa-1.8.13.md).
+Current source: **v1.8.14**. Independent background session tabs, split-pane focus, keyboard and mouse navigation, Company subtree stop and reduced terminal flicker. See [verification scope](qa-1.8.14.md).
 
 ## Shipped since v1.6
 

@@ -20,8 +20,17 @@ import (
 // Run executes the whole company: a root agent over the task, recursively
 // delegating through hire/talk, until it reports the final result.
 func (c *Company) Run(ctx context.Context) (string, error) {
-	c.ctx = ctx
 	c.mu.Lock()
+	if c.closing {
+		c.mu.Unlock()
+		return "", context.Canceled
+	}
+	if c.st != nil {
+		c.mu.Unlock()
+		return "", errors.New("company already initialized; use Steer")
+	}
+	c.ctx = ctx
+	c.active++
 	_, agOK := c.base.Env.Agents.Get(c.opts.RootAgent)
 	rootName := c.opts.RootAgent
 	if !agOK {
@@ -50,9 +59,8 @@ func (c *Company) Run(ctx context.Context) (string, error) {
 		Instruction: c.opts.Task,
 		Status:      nodePending,
 		StartedAt:   stamp(),
-		done:        make(chan struct{}),
-		inbox:       make(chan string, 16),
 	}
+	ctx = c.startLocked(root, ctx)
 	c.st.Root = root.ID
 	c.st.Nodes[root.ID] = root
 	c.st.Order = []string{root.ID}
@@ -60,14 +68,7 @@ func (c *Company) Run(ctx context.Context) (string, error) {
 	c.emitNode(root, "phase", fmt.Sprintf("company %s: %s starts the task (max parallel: %s)", id, root.Name, maxParallelLabel(c.opts.MaxParallel)), nil)
 	c.save()
 
-	final, err := c.runNode(ctx, root)
-	// A terminal node status makes its report available before its final
-	// save/events finish. Join employees before publishing company completion.
-	c.workers.Wait()
-	c.mu.Lock()
-	c.st.Done = true
-	c.st.Final = final
-	c.mu.Unlock()
+	final, err := c.runNode(ctx, root, root.Instruction)
 	if err != nil && !errors.Is(err, context.Canceled) {
 		c.emitNode(root, "phase", "company: failed — "+err.Error(), nil)
 	} else if errors.Is(err, context.Canceled) {
@@ -75,8 +76,8 @@ func (c *Company) Run(ctx context.Context) (string, error) {
 	} else {
 		c.emitNode(root, "phase", "company: complete — open the graph with /company open (id "+id+")", nil)
 	}
-	c.save()
 	_ = session.HistoryAppend(c.root, c.base.Session.ID, "company", "/company "+c.opts.Task+" → "+id)
+	c.finishTurn()
 	return final, err
 }
 
@@ -87,107 +88,100 @@ func maxParallelLabel(n int) string {
 	return fmt.Sprint(n)
 }
 
-// runNode drives one node: builds its engine and loops its turns until a
-// final report (employees hired inside via the hire tool).
-func (c *Company) runNode(ctx context.Context, node *CompanyNode) (string, error) {
+// finishTurn publishes Done only after the last independent turn and all
+// its nested tools, reports and callbacks have drained and been saved.
+func (c *Company) finishTurn() {
+	c.saveMu.Lock()
+	defer c.saveMu.Unlock()
 	c.mu.Lock()
-	node.Status = nodeWorking
-	ag, _ := c.base.Env.Agents.Get(node.Agent)
-	c.mu.Unlock()
-	c.save()
-
-	eng, err := c.buildNodeEngine(node, ag)
-	if err != nil {
-		c.mu.Lock()
-		node.Status = nodeFailed
-		node.Err = err.Error()
-		node.EndedAt = stamp()
-		c.mu.Unlock()
-		close(node.done)
-		c.save()
-		return "", err
+	defer c.mu.Unlock()
+	c.active--
+	c.st.Done = c.active == 0
+	c.writeSnapshot(*c.st)
+	if c.st.Done && c.drained != nil {
+		close(c.drained)
 	}
-	c.mu.Lock()
-	node.eng = eng
-	c.mu.Unlock()
-
-	node.turnMu.Lock()
-	final, rerr := eng.Run(ctx, node.Instruction)
-	node.turnMu.Unlock()
-	c.mu.Lock()
-	node.Summary = final
-	node.Tokens = eng.opts.Session.Tokens
-	// A parent can resume this node as soon as its done status is visible.
-	// Keep this turn's count for the completion event, not the resumed count.
-	tokens := node.Tokens
-	// the full transcript lands in the persisted state (user-visible history)
-	node.mu.Lock()
-	node.Messages = eng.opts.Session.Messages
-	node.mu.Unlock()
-	node.EndedAt = stamp()
-	switch {
-	case rerr == nil:
-		node.Status = nodeDone
-	case errors.Is(rerr, context.Canceled):
-		node.Status = nodeStopped
-		node.Err = "stopped by user"
-	default:
-		node.Status = nodeFailed
-		node.Err = rerr.Error()
-	}
-	c.mu.Unlock()
-	close(node.done)
-	c.save()
-	if rerr == nil {
-		c.emitNode(node, "phase", fmt.Sprintf("company: %s finished (%d tok)", node.Name, tokens), nil)
-	} else if errors.Is(rerr, context.Canceled) {
-		c.emitNode(node, "phase", "company: "+node.Name+" stopped by user", nil)
-	} else {
-		c.emitNode(node, "phase", "company: "+node.Name+" failed — "+firstLine(rerr.Error()), nil)
-	}
-	return final, rerr
 }
 
-// resumeNode continues a finished employee's chat after talk (supervision).
-func (c *Company) resumeNode(ctx context.Context, node *CompanyNode) (string, error) {
-	node.turnMu.Lock()
-	defer node.turnMu.Unlock()
-	c.mu.Lock()
-	node.Status = nodeWorking
-	eng := node.eng
-	c.mu.Unlock()
+// startLocked reserves exclusive engine ownership before exposing a turn.
+func (c *Company) startLocked(n *CompanyNode, ctx context.Context) context.Context {
+	n.ctx, n.cancel = context.WithCancel(ctx)
+	n.Status = nodeWorking
+	n.Err = ""
+	n.EndedAt = ""
+	return n.ctx
+}
+
+const followUp = "Continue from the guidance above and reply with your updated report."
+
+func (c *Company) runNode(ctx context.Context, node *CompanyNode, prompt string) (string, error) {
 	c.save()
-	if eng == nil {
+	c.mu.Lock()
+	eng := node.eng
+	initial := eng == nil
+	c.mu.Unlock()
+	var err error
+	if eng == nil && ctx.Err() == nil {
 		ag, _ := c.base.Env.Agents.Get(node.Agent)
-		e, err := c.buildNodeEngine(node, ag)
-		if err != nil {
-			return "", err
+		eng, err = c.buildNodeEngine(node, ag)
+		c.mu.Lock()
+		node.eng = eng
+		c.mu.Unlock()
+	}
+	var final string
+	for {
+		if err == nil && ctx.Err() == nil {
+			final, err = eng.Run(ctx, prompt)
 		}
 		c.mu.Lock()
-		node.eng = e
-		c.mu.Unlock()
-		eng = e
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		if eng != nil {
+			node.Tokens = eng.opts.Session.Tokens
+			node.Messages = append([]model.Message(nil), eng.opts.Session.Messages...)
+		}
+		if len(node.notices) > 0 && ctx.Err() == nil && eng != nil {
+			prompt = strings.Join(node.notices, "\n")
+			node.notices = nil
+			err = nil
+			c.mu.Unlock()
+			continue
+		}
+		break
 	}
-	// the guidance message is already in the transcript; nudge with a short
-	// instruction so the turn produces an updated report
-	final, err := eng.Run(ctx, "Continue from the guidance above and reply with your updated report.")
-	c.mu.Lock()
+	node.cancel()
+	node.cancel = nil
+	node.notices = nil
 	node.Summary = final
-	node.Tokens = eng.opts.Session.Tokens
-	node.mu.Lock()
-	node.Messages = eng.opts.Session.Messages
-	node.mu.Unlock()
-	if err == nil {
+	node.EndedAt = stamp()
+	tokens := node.Tokens
+	switch {
+	case err == nil:
 		node.Status = nodeDone
-	} else if errors.Is(err, context.Canceled) {
+	case errors.Is(err, context.Canceled):
 		node.Status = nodeStopped
-	} else {
+		node.Err = "stopped by user"
+		final = ""
+	default:
 		node.Status = nodeFailed
 		node.Err = err.Error()
 	}
-	node.EndedAt = stamp()
+	if node.ID == c.st.Root {
+		c.st.Final = final
+	}
 	c.mu.Unlock()
 	c.save()
+	if err == nil && !initial {
+		return final, nil
+	}
+	if err == nil {
+		c.emitNode(node, "phase", fmt.Sprintf("company: %s finished (%d tok)", node.Name, tokens), nil)
+	} else if errors.Is(err, context.Canceled) {
+		c.emitNode(node, "phase", "company: "+node.Name+" stopped by user", nil)
+	} else {
+		c.emitNode(node, "phase", "company: "+node.Name+" failed — "+firstLine(err.Error()), nil)
+	}
 	return final, err
 }
 
@@ -216,9 +210,6 @@ func (c *Company) buildNodeEngine(node *CompanyNode, ag *agent.Agent) (*Engine, 
 	ephemeral.Messages = append([]model.Message(nil), node.Messages...)
 	ephemeral.Todos = nil
 	ephemeral.Tokens = 0
-	node.mu.Lock()
-	node.Messages = ephemeral.Messages
-	node.mu.Unlock()
 	opts.Session = &ephemeral
 	opts.Store = c.store
 	opts.Events = c.nodeEvents(node)
@@ -237,6 +228,7 @@ func (c *Company) buildNodeEngine(node *CompanyNode, ag *agent.Agent) (*Engine, 
 	if err != nil {
 		return nil, err
 	}
+	eng.joinTools = true
 	eng.system = eng.composeSystem() + CompanyProtocol(node, c.opts.AllowedProviders, c.opts.AllowedModels)
 	return eng, nil
 }
@@ -366,7 +358,7 @@ func (c *Company) appendMessage(n *CompanyNode, m model.Message) {
 	n.mu.Lock()
 	n.Messages = append(n.Messages, m)
 	if n.eng != nil {
-		n.eng.opts.Session.Messages = n.Messages
+		n.eng.opts.Session.Messages = append([]model.Message(nil), n.Messages...)
 	}
 	n.mu.Unlock()
 }
@@ -377,6 +369,17 @@ func (c *Company) askFor(node *CompanyNode) func(op, target string) bool {
 	return func(op, target string) bool {
 		key := op + "\n" + target
 		c.mu.Lock()
+		waitCtx := node.ctx
+		if waitCtx == nil {
+			waitCtx = c.ctx
+		}
+		if waitCtx == nil {
+			waitCtx = context.Background()
+		}
+		if waitCtx.Err() != nil {
+			c.mu.Unlock()
+			return false
+		}
 		if containsStr(c.st.AlwaysAllowed, key) {
 			c.mu.Unlock()
 			return true
@@ -412,10 +415,7 @@ func (c *Company) askFor(node *CompanyNode) func(op, target string) bool {
 		// An unanswered request is denied so a closed UI cannot wedge a run.
 		timeout := time.NewTimer(10 * time.Minute)
 		defer timeout.Stop()
-		waitCtx := c.ctx
-		if waitCtx == nil {
-			waitCtx = context.Background()
-		}
+
 		select {
 		case d := <-ch:
 			if d == "approved" || d == "always" {
@@ -435,6 +435,7 @@ func (c *Company) askFor(node *CompanyNode) func(op, target string) bool {
 			c.notifyParentOfDeny(node, op, target)
 			return false
 		case <-waitCtx.Done():
+			c.DecidePerm(id, "denied")
 			return false
 		}
 	}

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/SeedHosein/nexuscode/internal/agent"
 	"github.com/SeedHosein/nexuscode/internal/model"
@@ -106,6 +105,10 @@ func (h *hireTool) Exec(ctx context.Context, args map[string]any, _ func(string)
 	}
 	c := h.c
 	c.mu.Lock()
+	if ctx.Err() != nil {
+		c.mu.Unlock()
+		return "", ctx.Err()
+	}
 	if c.opts.MaxDepth > 0 && h.node.Depth >= c.opts.MaxDepth {
 		c.mu.Unlock()
 		return fmt.Sprintf("[hire] delegation depth cap (%d) reached — do this work yourself with your tools", c.opts.MaxDepth), nil
@@ -151,134 +154,47 @@ func (h *hireTool) Exec(ctx context.Context, args map[string]any, _ func(string)
 	}
 	c.st.Nodes[node.ID] = node
 	c.st.Order = append(c.st.Order, node.ID)
-	node.done = make(chan struct{})
-	node.inbox = make(chan string, 16)
+	childCtx := c.startLocked(node, ctx)
+	h.node.Status = nodeWaiting
+	h.node.waitingFor = node.ID
 	c.mu.Unlock()
 	c.emitNode(node, "phase", "company: "+h.node.Name+" hired "+node.Name+" ("+node.Agent+" on "+node.Provider+"/"+node.Model+")", nil)
-	c.save()
-	c.workers.Add(1)
-	go func() {
-		defer c.workers.Done()
-		_, _ = c.runNode(c.ctx, node)
-	}()
-	c.setNodeStatus(h.node, nodeWaiting) // waiting for employees ≠ running
-	defer c.setNodeStatus(h.node, nodeWorking)
-	return c.waitForEmployees(ctx, h.node, node.ID)
-}
-
-// setNodeStatus updates one node's status under the state lock.
-func (c *Company) setNodeStatus(n *CompanyNode, status string) {
+	// The tool already runs in a slot-free goroutine. Join here rather than
+	// detaching another worker that could outlive its supervising turn.
+	summary, err := c.runNode(childCtx, node, task)
 	c.mu.Lock()
-	n.Status = status
-	c.mu.Unlock()
-}
-
-// waitForEmployees blocks (slot-free) until the given child subtree settles,
-// processing parent inbox escalations as they arrive.
-func (c *Company) waitForEmployees(ctx context.Context, parent *CompanyNode, childID string) (string, error) {
-	for {
-		c.mu.Lock()
-		child := c.st.Nodes[childID]
-		finished := child != nil && (child.Status == nodeDone || child.Status == nodeFailed || child.Status == nodeStopped)
-		c.mu.Unlock()
-		if finished {
-			// let the parent react to late escalations before returning
-			if err := c.processInbox(ctx, parent); err != nil {
-				return "", err
-			}
-			c.mu.Lock()
-			child = c.st.Nodes[childID]
-			summary, serr, status := child.Summary, child.Err, child.Status
-			c.mu.Unlock()
-			switch status {
-			case nodeDone:
-				return fmt.Sprintf("[employee %s (%s) finished] final report:\n%s\n\nReview this report critically; if fixes are needed, continue the employee's chat with the talk tool (id=%s).",
-					child.ID, child.Name, strings.TrimSpace(summary), child.ID), nil
-			case nodeStopped:
-				return fmt.Sprintf("[employee %s (%s) was stopped by the user] partial report:\n%s", child.ID, child.Name, strings.TrimSpace(summary)), nil
-			default:
-				return fmt.Sprintf("[employee %s (%s) failed] error: %s", child.ID, child.Name, firstLine(serr)), nil
-			}
-		}
-		select {
-		case <-child.done:
-			// child signalled completion; loop re-checks and returns the report
-		case <-parent.inbox:
-			// an escalation arrived while the child works — react now, the
-			// child's deny path is waiting for the guidance to land
-			_ = c.processInbox(ctx, parent)
-		case <-ctx.Done():
-			return "", ctx.Err()
-		}
-		// escalations queued while the child worked are drained on the next pass
-		_ = c.processInbox(ctx, parent)
+	defer c.mu.Unlock()
+	if ctx.Err() == nil {
+		h.node.Status = nodeWorking
 	}
-}
-
-// processInbox runs one parent turn per queued escalation (parent reacts —
-// typically by talking to the denied employee or replanning).
-func (c *Company) processInbox(ctx context.Context, parent *CompanyNode) error {
-	for {
-		var msg string
-		c.mu.Lock()
-		if len(parent.inbox) > 0 {
-			msg = <-parent.inbox
-		}
-		c.mu.Unlock()
-		if msg == "" {
-			return nil
-		}
-		if parent.eng == nil {
-			return nil // root not started / already stopped
-		}
-		parent.mu.Lock()
-		st := parent.Status
-		parent.mu.Unlock()
-		if st == nodeStopped {
-			return nil
-		}
-		if _, err := parent.eng.Run(ctx, msg); err != nil {
-			if errors.Is(err, context.Canceled) {
-				return err
-			}
-			// a failing parent turn must not wedge the wait loop
-		}
+	h.node.waitingFor = ""
+	if errors.Is(err, context.Canceled) {
+		return stopReport(node), nil
 	}
+	if err != nil {
+		return fmt.Sprintf("[employee %s (%s) failed] error: %s", node.ID, node.Name, firstLine(err.Error())), nil
+	}
+	return fmt.Sprintf("[employee %s (%s) finished] final report:\n%s\n\nReview this report critically; if fixes are needed, continue the employee's chat with the talk tool (id=%s).", node.ID, node.Name, strings.TrimSpace(summary), node.ID), nil
 }
 
-// notifyParentOfDeny tells the parent that its employee was denied a
-// permission and waits for the parent's guidance to land in the employee's
-// chat before the employee continues.
+// Queue escalations on the owning turn, never re-enter a running Engine.
 func (c *Company) notifyParentOfDeny(node *CompanyNode, op, target string) {
+	esc := fmt.Sprintf("[company] permission DENIED by the user for your employee %s (%s): %s on %q. Progress: %s. Review and send guidance via talk (id=%s).", node.ID, node.Name, op, target, c.progressOf(node), node.ID)
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	parent := c.st.Nodes[node.Parent]
-	c.mu.Unlock()
-	if parent == nil || parent.inbox == nil {
+	if c.closing || parent == nil || parent.Status == nodeStopped || node.ctx == nil || node.ctx.Err() != nil {
 		return
 	}
-	before := len(node.Messages)
-	esc := fmt.Sprintf("[company] permission DENIED by the user for your employee %s (%s): it wanted to run %s on %q.\nWhat %s has done so far: %s\nSend the employee guidance with the talk tool (id=%s) so it can continue another way — the message is queued into its chat and it resumes with your explanation.",
-		node.ID, node.Name, op, target, node.Name, c.progressOf(node), node.ID)
-	select {
-	case parent.inbox <- esc:
-	default:
-	}
-	// hold the employee until the guidance is queued (or a timeout releases it)
-	deadline := time.Now().Add(60 * time.Second)
-	for time.Now().Before(deadline) {
-		select {
-		case <-c.ctx.Done():
-			return
-		default:
-		}
-		c.mu.Lock()
-		grew := len(node.Messages) > before
-		c.mu.Unlock()
-		if grew {
+	if parent.cancel != nil {
+		if parent.ctx.Err() != nil || (parent.eng != nil && parent.eng.SteerFrom("company", "company", esc)) {
 			return
 		}
-		time.Sleep(80 * time.Millisecond)
+		parent.notices = append(parent.notices, esc)
+		return
 	}
+	ctx := c.reserveLocked(parent)
+	go c.continueTurn(ctx, parent, esc)
 }
 
 // progressOf summarises what an employee has done so far (for escalations).
@@ -330,38 +246,47 @@ func (t *talkTool) Exec(ctx context.Context, args map[string]any, _ func(string)
 	c := t.c
 	c.mu.Lock()
 	child := c.st.Nodes[id]
-	c.mu.Unlock()
 	if child == nil || child.Parent != t.node.ID {
+		c.mu.Unlock()
 		return fmt.Sprintf("[talk] %q is not one of your employees (check the id from hire)", id), nil
 	}
-	st := child.Status
-	if st == nodeWorking || st == nodeWaiting {
-		// employee mid-turn: deliver guidance immediately (it is acknowledged
-		// while the employee's current tool/subagent keeps running)
-		if child.eng != nil && child.eng.SteerFrom("parent", t.node.Name, msg) {
-			return fmt.Sprintf("[employee %s (%s) is still working — your guidance was delivered immediately and acknowledged in its chat; hire (id=%s) will return its report when it finishes.]",
-				child.ID, child.Name, child.ID), nil
-		}
-		// tiny startup window: queue it for the next turn
-		c.appendMessage(child, model.Message{Role: "user",
-			Content: "[guidance from " + t.node.Name + "] " + msg, Origin: "parent", Agent: t.node.Name, Time: stamp()})
-		c.emitNode(child, "parent_guidance", msg, map[string]any{"parent_agent": t.node.Name, "source": "parent"})
-		return fmt.Sprintf("[employee %s (%s) is still working — your message was queued into its chat and it will read it on its next turn. hire (id=%s) will return its report when it finishes.]",
-			child.ID, child.Name, child.ID), nil
+	if ctx.Err() != nil {
+		c.mu.Unlock()
+		return "", ctx.Err()
 	}
-	if st == nodeDone || st == nodeFailed {
-		// supervision loop: employee keeps its full context
-		c.appendMessage(child, model.Message{Role: "user",
-			Content: "[guidance from " + t.node.Name + "] " + msg, Origin: "parent", Agent: t.node.Name, Time: stamp()})
-		c.emitNode(child, "parent_guidance", msg, map[string]any{"parent_agent": t.node.Name, "source": "parent"})
-		c.emitNode(child, "phase", "company: "+t.node.Name+" is reviewing "+child.Name+" — continuing its chat", nil)
-		final, err := c.resumeNode(ctx, child)
-		if err != nil {
-			return fmt.Sprintf("[employee %s failed on the follow-up: %v]", child.ID, err), nil
+	if child.cancel != nil {
+		ok := child.ctx.Err() == nil && child.eng != nil && child.eng.SteerFrom("parent", t.node.Name, msg)
+		c.mu.Unlock()
+		if ok {
+			return "[employee still working; guidance delivered]", nil
 		}
-		return fmt.Sprintf("[employee %s (%s) replied]\n%s\n\nKeep reviewing; talk again for more fixes.", child.ID, child.Name, strings.TrimSpace(final)), nil
+		return "[employee busy or stopping; guidance not delivered]", nil
 	}
-	return fmt.Sprintf("[employee %s has not started yet]", id), nil
+	if child.Status == nodeStopped {
+		report := stopReport(child)
+		c.mu.Unlock()
+		return report, nil
+	}
+	childCtx := c.startLocked(child, ctx)
+	t.node.waitingFor = id
+	t.node.Status = nodeWaiting
+	c.appendMessage(child, model.Message{Role: "user", Content: "[guidance from " + t.node.Name + "] " + msg, Origin: "parent", Agent: t.node.Name, Time: stamp()})
+	c.mu.Unlock()
+	c.emitNode(child, "parent_guidance", msg, map[string]any{"parent_agent": t.node.Name, "source": "parent"})
+	final, err := c.runNode(childCtx, child, followUp)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	t.node.waitingFor = ""
+	if ctx.Err() == nil {
+		t.node.Status = nodeWorking
+	}
+	if errors.Is(err, context.Canceled) {
+		return stopReport(child), nil
+	}
+	if err != nil {
+		return fmt.Sprintf("[employee %s failed on the follow-up: %v]", child.ID, err), nil
+	}
+	return fmt.Sprintf("[employee %s (%s) replied]\n%s\n\nKeep reviewing; talk again for more fixes.", child.ID, child.Name, strings.TrimSpace(final)), nil
 }
 
 // providerAllowed reports whether v passes the user filter (empty = any).
