@@ -4,4 +4,4 @@ Linux amd64, disposable workspaces. Go build and full race suite passed. Native 
 
 Frame tests cover no output for unchanged content, changed rows, cursor position and shrinking frames. No quantitative display latency claim, exhaustive terminal/mouse matrix, successful live-provider run or native Windows/macOS testing. One preliminary synthetic attempt reached the default OpenAI endpoint and returned 401 before mock selection was pinned.
 
-Downloads remain pinned to v1.8.13 pending artifact verification.
+All 11 published binaries matched SHA256SUMS. Linux amd64 reported 1.8.14 (Go 1.27.5).
