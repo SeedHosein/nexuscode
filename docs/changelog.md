@@ -1,15 +1,15 @@
 # Changelog
 
-## v1.8.23 (unreleased)
+## v1.8.23 (2026-12-26)
 
 - The Company TUI shows agents in a tree and counts done, failed and stopped agents separately. On wide screens, an inspector shows the selected agent’s brief, report and any error.
 - The chat header stays visible while you scroll. Errors appear in chat, and messages keep their original agent attribution.
 
-## v1.8.22 (unreleased)
+## v1.8.22 (2026-12-26)
 
 - In Company mode, `hire` no longer prompts for approval by default, including in `acceptEdits`. Explicit `company` rules for `ask` and `deny` still apply. Employee tool permissions are unchanged.
 
-## v1.8.21 (unreleased)
+## v1.8.21 (2026-12-26)
 
 - The official `agent-terminal` plugin for Linux amd64 provides the `terminal` tool, `agent-terminal` skill and `terminal-driver` agent. Use `nexuscode plugin install agent-terminal` and `nexuscode plugin remove agent-terminal`.
 - Install hook errors fail installation. `agent-browser` installs its CLI and Chrome for Testing up front. Removal deletes private dependencies but preserves shared and pre-existing ones.

@@ -1,4 +1,4 @@
-# v1.8.23 verification scope (unreleased)
+# v1.8.23 verification scope (2026-12-26)
 
 Passed on Linux amd64:
 
@@ -7,3 +7,5 @@ Passed on Linux amd64:
 - Documentation sync, validation (35 pages), build, uncached Go tests, race tests and release gate.
 
 No external model or non-Linux runtime was exercised.
+
+Published artifacts: downloaded all 11 binaries, checked SHA-256 against SHA256SUMS and ran the Linux amd64 binary with `--version`.
