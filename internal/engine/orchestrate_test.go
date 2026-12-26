@@ -121,6 +121,41 @@ func (p *stageRecorder) Complete(_ context.Context, req model.Request, _ func(st
 	return model.Response{Content: text}, nil
 }
 
+func TestTeamDelegationContext(t *testing.T) {
+	const task = "Delegate to explore to compute 2+2."
+	for _, tc := range []struct {
+		agents         []string
+		worker, report string
+	}{
+		{[]string{"explore"}, "explore", "2+2=4"},
+		{nil, "build", "No explore result"},
+	} {
+		t.Run(tc.worker, func(t *testing.T) {
+			e, _, _, _ := engineHarness(t, nil, "coder", "auto")
+			p := &stageRecorder{Provider: e.Provider, replies: []string{tc.report, `{"verdict":"changes_requested","summary":"check","feedback":[]}`}}
+			e.Provider = p
+			if _, err := e.Team(context.Background(), task, tc.agents, "", OrchestratorOpts{}); err != nil {
+				t.Fatal(err)
+			}
+			if len(p.requests) != 2 {
+				t.Fatalf("got %d requests, want worker and review", len(p.requests))
+			}
+			worker := p.requests[0].Messages[0].Content
+			review := p.requests[1].Messages[0].Content
+			for _, want := range []string{"Team worker: " + tc.worker, "Assigned workers: " + tc.worker, "Do not re-delegate", task} {
+				if !strings.Contains(worker, want) {
+					t.Errorf("worker missing %q: %s", want, worker)
+				}
+			}
+			for _, want := range []string{task, "Assigned workers: " + tc.worker, "not proof of tool use", "(agent " + tc.worker + ")\n" + tc.report} {
+				if !strings.Contains(review, want) {
+					t.Errorf("review missing %q: %s", want, review)
+				}
+			}
+		})
+	}
+}
+
 func TestStageProtocols(t *testing.T) {
 	e, _, _, _ := engineHarness(t, nil, "coder", "auto")
 	p := &stageRecorder{Provider: e.Provider, replies: []string{`{"subtasks":[{"instruction":"work"}]}`, "report", `{"subtasks":[]}`, `{"verdict":"approved","summary":"ok","feedback":[]}`}}

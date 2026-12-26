@@ -59,3 +59,28 @@ func TestStructuredPromptAndDelegate(t *testing.T) {
 		t.Error("read-only worker given conflicting instructions")
 	}
 }
+func TestStandaloneBriefScope(t *testing.T) {
+	e, _, _, _ := engineHarness(t, nil, "planner", "auto")
+	e.agent, _ = e.opts.Env.Agents.Get("orchestrator")
+	e.opts.ReadOnly = true
+	sys := e.composeSystem()
+	if strings.Contains(sys, "Number steps") || !strings.Contains(sys, "future workers") || !strings.Contains(sys, "Never mutate state") || !strings.Contains(sys, "not delegation") {
+		t.Error("planning scope ambiguous")
+	}
+	e.agent, _ = e.opts.Env.Agents.Get("review")
+	e.Mode = "ask"
+	if !strings.Contains(e.composeSystem(), "artifact itself") {
+		t.Error("unclear review target")
+	}
+}
+func TestReviewToolEvidence(t *testing.T) {
+	e, _, _, _ := engineHarness(t, nil, "coder", "auto")
+	p := &stageRecorder{Provider: e.Provider, replies: []string{`<tool>{"name":"list","args":{}}</tool>`, "done", `{"verdict":"approved"}`}}
+	e.Provider = p
+	if _, err := e.Team(t.Context(), "inspect", []string{"explore"}, "review", OrchestratorOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.requests) != 3 || !strings.Contains(p.requests[2].Messages[0].Content, "list:ok") {
+		t.Error("missing actual tool outcome")
+	}
+}

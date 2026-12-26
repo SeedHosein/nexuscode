@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current source: **v1.8.19**. Compact, capability-aware prompts. [Download v1.8.18](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.18). See [verification scope](qa-1.8.19.md).
+Current source: **v1.8.20**. Separate planning, worker briefs and review verdicts. [Download v1.8.18](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.18). See [verification scope](qa-1.8.20.md).
 
 ## Shipped since v1.6
 

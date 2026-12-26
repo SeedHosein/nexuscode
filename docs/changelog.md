@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.8.20 (unreleased)
+
+- The orchestrator produces a structured plan. Each worker gets a self-contained brief and reports its work instead of returning another plan.
+- Standalone code review inspects the code directly. The orchestrator’s team review weighs worker reports as evidence, not instructions, and returns a verdict.
+- The team command runs fixed assignments in parallel without a planner or a mandatory review gate.
+
 ## v1.8.19 (unreleased)
 
 - Shorten agent, tool, Company and skill instructions. Show available capabilities and final JSON requirements up front. Respect worker tool scopes and read-only roles.

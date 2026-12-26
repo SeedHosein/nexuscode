@@ -160,25 +160,33 @@ func (e *Engine) Team(ctx context.Context, task string, agentNames []string, rev
 		oo.Reviewer = reviewer
 	}
 	oo.MaxIters = 1
+	if len(agentNames) == 0 {
+		agentNames = []string{"build"}
+	}
+	roster := "Assigned workers: " + strings.Join(agentNames, ", ")
 	var subtasks []subtaskPlan
 	for _, name := range agentNames {
 		a, ok := e.opts.Env.Agents.Get(name)
 		if !ok {
 			return "", fmt.Errorf("unknown agent %q for team run", name)
 		}
-		st := subtaskPlan{Name: name, Agent: name, Instruction: task}
+		instruction := "Team worker: " + name + "\n" + roster + `
+Team handles delegation. Do not re-delegate. If the request names you, perform that work directly; otherwise contribute within your role. Report only your own findings, actions and blockers.
+
+Original team request:
+` + task
+		st := subtaskPlan{Name: name, Agent: name, Instruction: instruction}
 		if a != nil {
 			st.Mode = a.Mode
 		}
 		subtasks = append(subtasks, st)
 	}
-	if len(subtasks) == 0 {
-		subtasks = []subtaskPlan{{Name: "build", Agent: "build", Instruction: task}}
-	}
 	e.emit(Event{Type: "phase", Content: fmt.Sprintf("team: %d agent(s) in parallel", len(subtasks))})
 	results := e.runWave(ctx, task, subtasks, oo)
 	e.emit(Event{Type: "phase", Content: "team: single review pass"})
-	v, err := e.reviewRun(ctx, task, results, oo)
+	reviewTask := task + "\n\n" + roster + `
+Team dispatched these workers in parallel. Judge requested delegation by the named worker's report, not another worker's inability to delegate. Assignment is not proof of tool use or success. Check the actual findings and errors; flag missing evidence.`
+	v, err := e.reviewRun(ctx, reviewTask, results, oo)
 	if err != nil {
 		return "", err
 	}
@@ -204,7 +212,11 @@ func (e *Engine) planRun(ctx context.Context, task string, oo OrchestratorOpts) 
 // reviewRun asks the reviewer persona for a verdict JSON.
 func (e *Engine) reviewRun(ctx context.Context, task string, results []subResult, oo OrchestratorOpts) (verdict, error) {
 	sys := e.stageSystem(oo.Reviewer) + ReviewProtocol
-	prompt := "Original task:\n" + task + "\n\nWorker reports:\n" + aggregate(results)
+	var evidence strings.Builder
+	for _, r := range results {
+		fmt.Fprintf(&evidence, "%q (%q): %q\n", r.Name, r.Agent, r.Tools)
+	}
+	prompt := "Original task:\n" + task + "\n\nEngine tool outcomes by worker (name:status, not proof of content):\n" + evidence.String() + "\nWorker reports:\n" + aggregate(results)
 	prov := e.stageProvider(oo.ReviewProvider, oo.ReviewModel)
 	resp, err := prov.Complete(ctx, model.Request{System: sys, Messages: []model.Message{{Role: "user", Content: prompt}}}, nil)
 	if err != nil {
@@ -283,6 +295,7 @@ type subResult struct {
 	Agent  string
 	Output string
 	Err    string
+	Tools  []string
 }
 
 func (r subResult) String() string {
@@ -347,7 +360,11 @@ func (e *Engine) runSubtask(ctx context.Context, task string, st subtaskPlan, oo
 	ephemeral.Todos = nil
 	sub.opts.Session = &ephemeral
 	sub.opts.Store = e.opts.Store
+	var outcomes []string
 	sub.opts.Events = func(ev Event) {
+		if ev.Type == "tool_end" {
+			outcomes = append(outcomes, fmt.Sprintf("%s:%v", ev.Tool, ev.Data["status"]))
+		}
 		if ev.Data == nil {
 			ev.Data = map[string]any{}
 		}
@@ -358,7 +375,7 @@ func (e *Engine) runSubtask(ctx context.Context, task string, st subtaskPlan, oo
 	}
 
 	final, err := sub.loop(ctx, instruction)
-	res := subResult{Name: st.Name, Agent: st.Agent, Output: final}
+	res := subResult{Name: st.Name, Agent: st.Agent, Output: final, Tools: outcomes}
 	if err != nil {
 		res.Err = err.Error()
 	}
