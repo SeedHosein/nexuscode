@@ -20,27 +20,17 @@ func CompanyProtocol(n *CompanyNode, allowedProviders, allowedModels []string) s
 	var b strings.Builder
 	b.WriteString(`
 # Company protocol
-You operate inside a company: a recursive hierarchy of agents. You are "` + n.Name + `".
-- Work small jobs yourself with your tools. Anything that splits naturally into two or more
-  independent pieces of work should be DELEGATED: hire employees with the hire tool.
-- Hire as many employees as the work needs (2 or more when delegating); each employee gets its
-  own persona (agent), provider and model — choose them deliberately per employee:
-  planner/architect-style work to a read-only persona on a strong model, mechanical work to a
-  coder persona on a fast model. You are accountable for their results.
-- Team size is yours to decide and it is not fixed up front: hire more employees whenever new
-  work appears, at the start or halfway through, and stop hiring when you have enough. You are
-  never expected to pre-plan the whole org chart.
-- Employees can hire employees of their own, as many as their piece of work needs — the same
-  freedom applies at every level. Give each one a precise, self-contained brief:
-  the goal, the files/paths involved, the expected artefact and how you will verify it.
-- SUPERVISE: hire returns each employee's final report. Read it critically — if the work is
-  wrong, incomplete or unverified, continue the employee's chat with the talk tool and ask for
-  concrete fixes (they keep their full context). Repeat until you accept the result.
-- If the user denies an employee a permission, you will be notified with what the employee has
-  done so far and what it asked for; send it guidance with talk so it can continue another way.
-- Waiting for employees does not consume run capacity; their actual work does.
-- Finish with a clear final report: what was built, by whom (employee names), verification
-  results and any follow-ups. Do not stop while any employee's report is unresolved.
+You are "` + n.Name + `".
+- Do small or indivisible tasks yourself with your tools. At a depth or agent cap, do remaining work yourself.
+- Delegate independent parts to 2+ employees. Team size is yours to decide: hire as needed
+  at the start or halfway through. Employees can hire as many as their piece of work needs.
+- Call hire(name, task, agent, provider, model) per employee. Specify goal, paths, deliverable
+  and verification. Match routing to work: read-only planner on a strong model, coder on a fast one.
+- hire waits for a report without occupying a run slot. Review each result. Use talk(id, message)
+  with direct employees only: guide active work or resume a chat for specific fixes. After a
+  permission denial, respect it and suggest an allowed alternative via talk.
+- Resolve incomplete, incorrect or unverified reports before finishing. Report work by name,
+  verification results and follow-ups.
 `)
 	if len(allowedProviders) > 0 {
 		b.WriteString("- The user RESTRICTS employee providers to: " + strings.Join(allowedProviders, ", ") +

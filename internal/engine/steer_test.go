@@ -95,3 +95,23 @@ func TestSteerDeliveredWhileToolIsStillRunning(t *testing.T) {
 		t.Fatalf("unexpected transcript origins: %s", joined)
 	}
 }
+
+func TestSteerUsesCachedHistoryWithoutCompacting(t *testing.T) {
+	e, s, _, _ := engineHarness(t, nil, "coder", "auto")
+	p := &stageRecorder{Provider: e.Provider, replies: []string{"Understood."}}
+	e.Provider = p
+	s.Messages = make([]model.Message, 80)
+	e.compactionCache = &compactionState{summary: "remember this", summarizedTo: 76}
+	e.opts.Compaction.ThresholdChars = 1
+	e.handleSteer(context.Background(), steerSignal{Source: "parent", Agent: "lead", Text: "pause"})
+	if len(p.requests) != 1 {
+		t.Fatal("unexpected provider calls")
+	}
+	req := p.requests[0]
+	if len(req.Messages) != 6 || !strings.Contains(req.Messages[0].Content, "remember this") || req.Messages[5].Content != "[guidance from lead] pause" {
+		t.Errorf("wrong steering history (%d messages)", len(req.Messages))
+	}
+	if req.MaxTokens <= 0 || req.MaxTokens > 256 || len(req.Stop) == 0 || req.Stop[0] != "<tool>" {
+		t.Error("expected bounded text stopping before tool markup")
+	}
+}

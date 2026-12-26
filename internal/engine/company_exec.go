@@ -112,7 +112,7 @@ func (c *Company) startLocked(n *CompanyNode, ctx context.Context) context.Conte
 	return n.ctx
 }
 
-const followUp = "Continue from the guidance above and reply with your updated report."
+const followUp = "Address the message above and update your report."
 
 func (c *Company) runNode(ctx context.Context, node *CompanyNode, prompt string) (string, error) {
 	c.save()

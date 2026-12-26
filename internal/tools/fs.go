@@ -58,7 +58,7 @@ type readTool struct{ env *Env }
 func (t readTool) Name() string { return "read" }
 func (t readTool) Op() string   { return "read" }
 func (t readTool) Schema() string {
-	return `read(path, [offset], [limit]) — read a text file with optional line offset/limit; returns numbered lines`
+	return `read(path, [offset], [limit]) — Numbered lines; offset starts at 1`
 }
 func (t readTool) Exec(_ context.Context, args map[string]any, _ func(string)) (string, error) {
 	abs, err := t.env.resolve(ArgsString(args, "path"))
@@ -107,7 +107,7 @@ type writeTool struct{ env *Env }
 func (t writeTool) Name() string { return "write" }
 func (t writeTool) Op() string   { return "write" }
 func (t writeTool) Schema() string {
-	return `write(path, content) — create or overwrite a file (parent dirs auto-created); triggers a snapshot`
+	return `write(path, content) — Create or overwrite whole file; snapshots first`
 }
 func (t writeTool) Exec(_ context.Context, args map[string]any, _ func(string)) (string, error) {
 	r, err := os.OpenRoot(t.env.Root)
@@ -141,7 +141,7 @@ type editTool struct{ env *Env }
 func (t editTool) Name() string { return "edit" }
 func (t editTool) Op() string   { return "edit" }
 func (t editTool) Schema() string {
-	return `edit(path, old_text, new_text, [replace_all]) — exact-match replace inside one file; fails when the text occurs 0 or >1 times unless replace_all`
+	return `edit(path, old_text, new_text, [replace_all]) — Replace one exact match unless replace_all`
 }
 func (t editTool) Exec(_ context.Context, args map[string]any, _ func(string)) (string, error) {
 	r, err := os.OpenRoot(t.env.Root)
@@ -175,7 +175,7 @@ type globTool struct{ env *Env }
 func (t globTool) Name() string { return "glob" }
 func (t globTool) Op() string   { return "read" }
 func (t globTool) Schema() string {
-	return `glob(pattern, [path]) — gitignore-aware file search: '**' spans dirs, e.g. src/**/*.go`
+	return `glob(pattern, [path]) — Find files; ** spans directories; respects gitignore`
 }
 func (t globTool) Exec(_ context.Context, args map[string]any, _ func(string)) (string, error) {
 	pattern := ArgsString(args, "pattern")
@@ -243,7 +243,7 @@ type grepTool struct{ env *Env }
 func (t grepTool) Name() string { return "grep" }
 func (t grepTool) Op() string   { return "read" }
 func (t grepTool) Schema() string {
-	return `grep(pattern, [glob], [path], [max], [ignore_case], [fixed]) — pure-Go ripgrep-style content search over the workspace`
+	return `grep(pattern, [glob], [path], [max], [ignore_case], [fixed]) — Search text by regex or fixed string`
 }
 func (t grepTool) Exec(_ context.Context, args map[string]any, _ func(string)) (string, error) {
 	pat := ArgsString(args, "pattern")
@@ -337,7 +337,7 @@ type listTool struct{ env *Env }
 func (t listTool) Name() string { return "list" }
 func (t listTool) Op() string   { return "read" }
 func (t listTool) Schema() string {
-	return `list([path]) — list directory entries (name, kind, size) or a shallow tree of the workspace`
+	return `list([path]) — Directory entries or shallow workspace tree`
 }
 func (t listTool) Exec(_ context.Context, args map[string]any, _ func(string)) (string, error) {
 	ig := gitignore.New(t.env.Root)

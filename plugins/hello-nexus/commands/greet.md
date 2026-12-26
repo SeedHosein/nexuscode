@@ -1,1 +1,4 @@
-Call the hello-nexus echo tool with the message: $ARGS. Report the tool output verbatim.
+Call the hello-nexus `echo` tool with the following message as one string in
+`args.args`. Return its result verbatim or report the error.
+
+$ARGS

@@ -17,7 +17,7 @@ type patchTool struct{ env *Env }
 func (t patchTool) Name() string { return "apply_patch" }
 func (t patchTool) Op() string   { return "apply_patch" }
 func (t patchTool) Schema() string {
-	return `apply_patch(patch) — apply one unified diff (git format) touching many files atomically; per-file results`
+	return `apply_patch(patch) — Apply git unified diff across files`
 }
 
 type hunk struct {

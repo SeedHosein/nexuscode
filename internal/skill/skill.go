@@ -116,7 +116,7 @@ func (r *Registry) Add(name, description string) (string, error) {
 	if description == "" {
 		description = "user-defined skill"
 	}
-	body := fmt.Sprintf("---\ndescription: %s\n---\n\nStep-by-step instructions for %s.\n\n1. …\n2. …\n", description, name)
+	body := fmt.Sprintf("---\ndescription: %s\n---\n\nDo not run %s yet. Replace this draft with prerequisites, steps and a success check.\n", description, name)
 	return path, os.WriteFile(path, []byte(body), 0o644)
 }
 

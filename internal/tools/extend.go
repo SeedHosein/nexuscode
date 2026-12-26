@@ -25,7 +25,7 @@ type todoTool struct{ env *Env }
 func (t todoTool) Name() string { return "todo_write" }
 func (t todoTool) Op() string   { return "todo" }
 func (t todoTool) Schema() string {
-	return `todo_write(action=add|list|done|clear, [text], [index]) — maintain the session checklist`
+	return `todo_write(action=add|list|done|clear, [text], [index]) — Add text; done uses 1-based index`
 }
 func (t todoTool) Exec(_ context.Context, args map[string]any, _ func(string)) (string, error) {
 	if t.env.Active == nil {
@@ -84,7 +84,7 @@ type snapshotTool struct{ env *Env }
 func (t snapshotTool) Name() string { return "snapshot" }
 func (t snapshotTool) Op() string   { return "read" }
 func (t snapshotTool) Schema() string {
-	return `snapshot(paths=[...]) — store a manual restore point for the given files, restorable via undo`
+	return `snapshot(paths=[...]) — Save files for undo`
 }
 func (t snapshotTool) Exec(_ context.Context, args map[string]any, _ func(string)) (string, error) {
 	paths := ArgsList(args, "paths")
@@ -105,7 +105,7 @@ type sessionListTool struct{ env *Env }
 func (t sessionListTool) Name() string { return "session_list" }
 func (t sessionListTool) Op() string   { return "session" }
 func (t sessionListTool) Schema() string {
-	return `session_list() — list recent sessions for this project (id, name, model, tokens)`
+	return `session_list([all]) — Recent sessions; all includes other projects`
 }
 func (t sessionListTool) Exec(_ context.Context, args map[string]any, _ func(string)) (string, error) {
 	all := ArgsBool(args, "all")
@@ -138,7 +138,7 @@ type skillTool struct{ env *Env }
 func (t skillTool) Name() string { return "skill" }
 func (t skillTool) Op() string   { return "skill" }
 func (t skillTool) Schema() string {
-	return `skill(name, [args={key:value,...}]) — load a named skill's procedural instructions, {{placeholders}} filled`
+	return `skill(name, [args={key:value,...}]) — Load instructions with placeholder values`
 }
 func (t skillTool) Exec(_ context.Context, args map[string]any, _ func(string)) (string, error) {
 	name := ArgsString(args, "name")
@@ -161,7 +161,7 @@ type skillAddTool struct{ env *Env }
 func (t skillAddTool) Name() string { return "skill_add" }
 func (t skillAddTool) Op() string   { return "skill_add" }
 func (t skillAddTool) Schema() string {
-	return `skill_add(name, [description]) — persist a new project skill (markdown at .nexuscode/skills/<name>.md)`
+	return `skill_add(name, [description]) — Create project skill template`
 }
 func (t skillAddTool) Exec(_ context.Context, args map[string]any, _ func(string)) (string, error) {
 	path, err := t.env.Skills.Add(ArgsString(args, "name"), ArgsString(args, "description"))
@@ -176,7 +176,7 @@ type agentListTool struct{ env *Env }
 func (t agentListTool) Name() string { return "agent_list" }
 func (t agentListTool) Op() string   { return "read" }
 func (t agentListTool) Schema() string {
-	return `agent_list() — list available agents with mode and description`
+	return `agent_list() — Show agent modes and descriptions`
 }
 func (t agentListTool) Exec(_ context.Context, args map[string]any, _ func(string)) (string, error) {
 	agents := t.env.Agents.List()
@@ -193,7 +193,7 @@ type agentAddTool struct{ env *Env }
 func (t agentAddTool) Name() string { return "agent_add" }
 func (t agentAddTool) Op() string   { return "agent_add" }
 func (t agentAddTool) Schema() string {
-	return `agent_add(name, [description]) — scaffold a new project agent (markdown at .nexuscode/agents/<name>.md)`
+	return `agent_add(name, [description]) — Create project agent template`
 }
 func (t agentAddTool) Exec(_ context.Context, args map[string]any, _ func(string)) (string, error) {
 	path, err := t.env.Agents.Add(ArgsString(args, "name"), ArgsString(args, "description"))
@@ -210,7 +210,7 @@ type mcpAddTool struct{ env *Env }
 func (t mcpAddTool) Name() string { return "mcp_add" }
 func (t mcpAddTool) Op() string   { return "mcp_add" }
 func (t mcpAddTool) Schema() string {
-	return `mcp_add(name, [command], [args=[...]], [url]) — register an MCP server in the project config`
+	return `mcp_add(name, [command], [args=[...]], [url]) — Register project MCP server`
 }
 func (t mcpAddTool) Exec(_ context.Context, args map[string]any, _ func(string)) (string, error) {
 	name := ArgsString(args, "name")
@@ -264,7 +264,7 @@ type mcpCallTool struct{ env *Env }
 func (t mcpCallTool) Name() string { return "mcp_call" }
 func (t mcpCallTool) Op() string   { return "mcp" }
 func (t mcpCallTool) Schema() string {
-	return `mcp_call(server, tool, [args={...}]) — invoke a tool on a configured MCP server`
+	return `mcp_call(server, tool, [args={...}]) — Call configured MCP tool`
 }
 func (t mcpCallTool) Exec(ctx context.Context, args map[string]any, _ func(string)) (string, error) {
 	server := ArgsString(args, "server")
@@ -293,7 +293,7 @@ type lspTool struct{ env *Env }
 func (t lspTool) Name() string { return "lsp" }
 func (t lspTool) Op() string   { return "lsp" }
 func (t lspTool) Schema() string {
-	return `lsp(operation=definition|references|hover|document_symbols|workspace_symbols, path, [line], [col], [query]) — language-server queries`
+	return `lsp(operation=definition|references|hover|document_symbols|workspace_symbols, path, [line], [col], [query]) — Query language server`
 }
 func (t lspTool) Exec(ctx context.Context, args map[string]any, _ func(string)) (string, error) {
 	if t.env.LSP == nil || len(t.env.LSP.Servers) == 0 {
@@ -334,7 +334,7 @@ type memoryAddTool struct{ env *Env }
 func (t memoryAddTool) Name() string { return "memory_add" }
 func (t memoryAddTool) Op() string   { return "write" }
 func (t memoryAddTool) Schema() string {
-	return `memory_add(fact) — record a durable fact/preference in MEMORY.md with session provenance`
+	return `memory_add(fact) — Save durable preference in MEMORY.md`
 }
 func (t memoryAddTool) Exec(_ context.Context, args map[string]any, _ func(string)) (string, error) {
 	fact := strings.TrimSpace(ArgsString(args, "fact"))
@@ -358,7 +358,7 @@ type memoryListTool struct{ env *Env }
 func (t memoryListTool) Name() string { return "memory_list" }
 func (t memoryListTool) Op() string   { return "read" }
 func (t memoryListTool) Schema() string {
-	return `memory_list([query]) — list remembered facts, optionally filtered by a keyword`
+	return `memory_list([query]) — Recall facts by keyword`
 }
 func (t memoryListTool) Exec(_ context.Context, args map[string]any, _ func(string)) (string, error) {
 	b, err := os.ReadFile(t.env.MemoryFile)

@@ -19,7 +19,7 @@ type bashTool struct{ env *Env }
 func (t bashTool) Name() string { return "bash" }
 func (t bashTool) Op() string   { return "bash" }
 func (t bashTool) Schema() string {
-	return `bash(command, [timeout_ms]) — run a shell command in the workspace; stdout/stderr capped at 24,000 chars`
+	return `bash(command, [timeout_ms]) — Workspace shell; output capped`
 }
 
 func (t bashTool) Exec(ctx context.Context, args map[string]any, _ func(string)) (string, error) {

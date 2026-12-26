@@ -149,21 +149,14 @@ func (e *Engine) handleSteer(ctx context.Context, s steerSignal) {
 		"source": "assistant", "steer": true, "steer_id": s.ID,
 		"agent": label, "running": ops,
 	}})
-	msgs := append([]model.Message(nil), e.opts.Session.Messages...)
+	msgs := e.cachedView(e.opts.Session.Messages)
 	sys := e.system
 	if sys == "" {
 		sys = e.composeSystem()
 		e.system = sys
 	}
-	who := "A user message"
-	if src == "parent" {
-		who = "Guidance from the manager agent " + author
-	}
-	note := "\n\n# Live steering\n" +
-		who + " arrived while work is still in progress (" + ops + "). " +
-		"Respond now in short plain text only — do not emit tool-call markup and do not claim the running operation is finished. " +
-		"Acknowledge the new direction and state how you will adapt. The ongoing operation's result will arrive separately and will be handled on the next step."
-	req := model.Request{System: sys + note, Messages: msgs, Stop: []string{"</tool>"}}
+	note := "\n\n# Live steering\n" + ops + ". Reply to the latest message in 1–2 plain sentences: acknowledge it and say how you’ll adapt. No tools or markup. Results are pending; don’t claim completion."
+	req := model.Request{System: sys + note, Messages: msgs, Stop: []string{"<tool>"}, MaxTokens: 192}
 	streamID := map[string]any{"source": "assistant", "steer": true, "steer_id": s.ID, "agent": label}
 	resp, err := e.providerCallFn(ctx, req, func(tok string) {
 		e.emit(Event{Type: "steer_token", Content: tok, Data: streamID})

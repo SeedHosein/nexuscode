@@ -2,6 +2,10 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -98,5 +102,93 @@ func TestRunSubtaskDeliversInstructionInIsolatedTranscript(t *testing.T) {
 				t.Errorf("worker system prompt must carry persona and tool protocol, got %q", p.requests[0].System)
 			}
 		})
+	}
+}
+
+type stageRecorder struct {
+	model.Provider
+	requests []model.Request
+	replies  []string
+}
+
+func (p *stageRecorder) Complete(_ context.Context, req model.Request, _ func(string)) (model.Response, error) {
+	p.requests = append(p.requests, req)
+	if len(p.replies) == 0 {
+		return model.Response{}, nil
+	}
+	text := p.replies[0]
+	p.replies = p.replies[1:]
+	return model.Response{Content: text}, nil
+}
+
+func TestStageProtocols(t *testing.T) {
+	e, _, _, _ := engineHarness(t, nil, "coder", "auto")
+	p := &stageRecorder{Provider: e.Provider, replies: []string{`{"subtasks":[{"instruction":"work"}]}`, "report", `{"subtasks":[]}`, `{"verdict":"approved","summary":"ok","feedback":[]}`}}
+	e.Provider = p
+	if _, err := e.Orchestrate(context.Background(), "task", OrchestratorOpts{MaxSubtasks: 2, MaxIters: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.requests) != 4 {
+		t.Fatalf("requests: %d", len(p.requests))
+	}
+	for _, i := range []int{0, 2} {
+		sys := p.requests[i].System
+		if !strings.Contains(sys, `"subtasks":[{`) || !strings.Contains(sys, "at most 2") || len(p.requests[i].Stop) != 0 {
+			t.Errorf("stage %d lacks standalone capped JSON protocol", i)
+		}
+	}
+	if !strings.Contains(p.requests[2].System, `{"subtasks":[]}`) {
+		t.Error("missing no-gap response")
+	}
+	sys := p.requests[3].System
+	for _, want := range []string{`"verdict":"approved",`, `"verdict":"changes_requested",`, "evidence"} {
+		if !strings.Contains(sys, want) {
+			t.Errorf("review missing %s", want)
+		}
+	}
+}
+
+func TestStageModelOverrides(t *testing.T) {
+	e, _, _, _ := engineHarness(t, nil, "coder", "auto")
+	models := make(chan string, 4)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct{ Model string }
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+		}
+		models <- req.Model
+		fmt.Fprint(w, `{"choices":[{"message":{"content":"{\"verdict\":\"approved\"}"}}]}`)
+	}))
+	defer srv.Close()
+	reg := &model.Registry{Active: "main", Model: "default", Cfg: map[string]model.ProviderCfg{
+		"main":  {BaseURL: srv.URL, Model: "base"},
+		"other": {BaseURL: srv.URL, Model: "alternate"},
+	}}
+	e.opts.Reg, e.opts.ProviderName = reg, reg.Active
+	p, err := reg.Build("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Provider = p
+	ctx := context.Background()
+	oo := OrchestratorOpts{PlanModel: "planner", ReviewProvider: "other", ReviewModel: "reviewer"}
+	if _, err := e.planRun(ctx, "task", oo); err != nil {
+		t.Fatal(err)
+	}
+	e.detectGaps(ctx, "task", nil, oo)
+	if _, err := e.reviewRun(ctx, "task", nil, oo); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.planRun(ctx, "task", OrchestratorOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	close(models)
+	for _, want := range []string{"planner", "planner", "reviewer", "default"} {
+		if got := <-models; got != want {
+			t.Errorf("model = %q, want %q", got, want)
+		}
+	}
+	if reg.Active != "main" || reg.Model != "default" || reg.Cfg["other"].Model != "alternate" || e.Provider != p {
+		t.Error("stage override changed shared routing")
 	}
 }

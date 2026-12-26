@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current source: **v1.8.18**. Context-aware Bash and project approvals. [Download v1.8.18](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.18). See [verification scope](qa-1.8.18.md).
+Current source: **v1.8.19**. Compact, capability-aware prompts. [Download v1.8.18](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.18). See [verification scope](qa-1.8.19.md).
 
 ## Shipped since v1.6
 

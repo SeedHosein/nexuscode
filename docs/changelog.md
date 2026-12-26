@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.8.19 (unreleased)
+
+- Shorten agent, tool, Company and skill instructions. Show available capabilities and final JSON requirements up front. Respect worker tool scopes and read-only roles.
+- Apply planning and review model overrides independently. Summarize new history incrementally before the message limit drops context.
+
 ## v1.8.18 (2026-12-26)
 
 - Set `permissions.disable_always` to ignore existing grants and disable saving new approvals without changing explicit rules.

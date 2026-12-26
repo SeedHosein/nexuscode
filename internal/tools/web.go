@@ -20,7 +20,7 @@ type fetchTool struct{ env *Env }
 func (t fetchTool) Name() string { return "fetch" }
 func (t fetchTool) Op() string   { return "fetch" }
 func (t fetchTool) Schema() string {
-	return `fetch(url, [max_chars]) — GET a URL and return extracted readable text (HTML stripped, proxy env honored)`
+	return `fetch(url, [max_chars]) — HTTP(S) GET as text`
 }
 
 func (t fetchTool) Exec(ctx context.Context, args map[string]any, _ func(string)) (string, error) {
@@ -95,7 +95,7 @@ type searchTool struct{ env *Env }
 func (t searchTool) Name() string { return "web_search" }
 func (t searchTool) Op() string   { return "fetch" }
 func (t searchTool) Schema() string {
-	return `web_search(query, [max_results]) — web search via the configured search backend (search.backend)`
+	return `web_search(query, [max_results]) — Search configured backend`
 }
 
 func (t searchTool) Exec(ctx context.Context, args map[string]any, _ func(string)) (string, error) {
