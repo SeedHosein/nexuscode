@@ -71,6 +71,12 @@ func TestLiveCompanyContinuesAfterRun(t *testing.T) {
 		t.Fatalf("missing live company ids: run=%q company=%q", runID, companyID)
 	}
 
+	lc := s.findLiveCompany(runID)
+	if lc == nil || lc.Company == nil {
+		t.Fatal("missing live company")
+	}
+	// A reply can precede the final snapshot. Join even on a failed assertion.
+	t.Cleanup(lc.Company.Shutdown)
 	var snap liveCompanySnapshot
 	get := func() {
 		r, err := http.Get(ts.URL + "/api/company/live/" + runID)
@@ -120,7 +126,7 @@ func TestLiveCompanyContinuesAfterRun(t *testing.T) {
 				sawReply = true
 			}
 		}
-		if sawUser && sawReply {
+		if sawUser && sawReply && !snap.Running {
 			return
 		}
 		if time.Now().After(deadline) {

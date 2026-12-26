@@ -7,6 +7,22 @@ import (
 	"testing"
 )
 
+func TestDisableAlways(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(`{"permissions":{"disable_always":true}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("NEXUSCODE_CONFIG", path)
+	c, _, err := Load(t.TempDir())
+	if err != nil || !c.Permissions.DisableAlways {
+		t.Fatalf("load disable_always: %v", err)
+	}
+	if err := c.SetKey("permissions.disable_always", "false"); err != nil || c.Permissions.DisableAlways {
+		t.Fatalf("set disable_always: %v", err)
+	}
+}
+
 func TestHierarchyOverrideOrder(t *testing.T) {
 	global := t.TempDir()
 	project := t.TempDir()

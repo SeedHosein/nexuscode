@@ -29,7 +29,7 @@ import (
 )
 
 // Version is the shipped+proposed unified spec version.
-const Version = "1.8.17"
+const Version = "1.8.18"
 
 // App is the wired runtime.
 type App struct {
@@ -258,6 +258,7 @@ func (a *App) NewEngine(o EngineOpts, sess *session.Session) (*engine.Engine, er
 		permMode = a.Cfg.Permission
 	}
 	perms := permission.New(permMode)
+	perms.DisableAlways = a.Cfg.Permissions.DisableAlways
 	perms.Allow = a.Cfg.PermissionRules.Allow
 	perms.Ask = a.Cfg.PermissionRules.Ask
 	perms.Deny = a.Cfg.PermissionRules.Deny

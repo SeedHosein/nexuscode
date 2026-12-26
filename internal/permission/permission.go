@@ -35,13 +35,14 @@ var ValidModes = []string{string(Default), string(AcceptEdits), string(Plan), st
 
 // Engine evaluates tool operations against mode + rules + protected paths.
 type Engine struct {
-	Mode     Mode
-	Allow    []string // "<op>:<glob>" entries
-	Ask      []string
-	Deny     []string
-	Protect  []string                     // glob list hard-denying write/edit even under auto/bypass
-	ReadOnly bool                         // additional read-only guard (plan mode, read-only agents)
-	AskFn    func(op, target string) bool // interactive y/N callback; nil => deny
+	DisableAlways bool // Ignore stored grants and offer only one-time approvals.
+	Mode          Mode
+	Allow         []string // "<op>:<glob>" entries
+	Ask           []string
+	Deny          []string
+	Protect       []string                     // glob list hard-denying write/edit even under auto/bypass
+	ReadOnly      bool                         // additional read-only guard (plan mode, read-only agents)
+	AskFn         func(op, target string) bool // interactive y/N callback; nil => deny
 }
 
 // New normalizes mode (invalid falls back to default, mirroring FR-2.1).

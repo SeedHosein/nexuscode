@@ -60,6 +60,8 @@ func setBool(c *Config, key string, v bool) error {
 		c.MemoryEnabled = v
 	case "compaction.enabled":
 		c.Compaction.Enabled = v
+	case "permissions.disable_always":
+		c.Permissions.DisableAlways = v
 	case "sandbox.enabled":
 		c.Sandbox.Enabled = v
 	case "telemetry.enabled":

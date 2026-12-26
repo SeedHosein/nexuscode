@@ -597,7 +597,7 @@ func (e *Engine) gatedExec(ctx context.Context, tool tools.Tool, args map[string
 			return "[tool] invalid request", "invalid_args"
 		}
 		label := e.opts.Env.Redact(target)
-		eligible := !review.Forced && !review.Opaque && label == target && root != ""
+		eligible := !policy.DisableAlways && !review.Forced && !review.Opaque && label == target && root != ""
 		if !eligible || !permission.Saved(string(scope)) {
 			if policy.Mode == permission.DontAsk || policy.AskFn == nil {
 				return fmt.Sprintf("[tool] DENIED by permission engine (%s)", policy.Mode), "denied"

@@ -86,7 +86,8 @@ type PermRules struct {
 
 // PermissionsCfg groups defense-in-depth settings (FR-8.7).
 type PermissionsCfg struct {
-	Protect []string `json:"protect,omitempty"`
+	DisableAlways bool     `json:"disable_always,omitempty"`
+	Protect       []string `json:"protect,omitempty"`
 }
 
 // SandboxCfg selects OS sandbox profiles for bash (FR-8.5).
@@ -261,7 +262,8 @@ var validKeys = map[string]string{
 	"provider": "string", "model": "string", "max_steps": "int", "permission": "mode",
 	"git_snapshots": "bool", "memory_enabled": "bool",
 	"compaction.enabled": "bool", "compaction.threshold_chars": "int", "compaction.keep_recent": "int",
-	"sandbox.enabled": "bool", "sandbox.profile": "string",
+	"permissions.disable_always": "bool",
+	"sandbox.enabled":            "bool", "sandbox.profile": "string",
 	"search.backend": "string", "telemetry.enabled": "bool",
 	"permission_rules.allow": "list", "permission_rules.ask": "list", "permission_rules.deny": "list",
 	"permissions.protect": "list", "plugin_hubs": "list", "plugin_trust": "list",

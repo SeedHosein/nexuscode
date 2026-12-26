@@ -36,6 +36,19 @@ func TestScopedPolicy(t *testing.T) {
 	p.AskFn = nil
 	run("read", outside, "ok")
 	run("bash", "cat "+outside, "denied")
+	p.DisableAlways = true
+	run("read", outside, "denied")
+	p.AskFn = func(op, target string) bool {
+		if permission.CanRemember(op, target) {
+			t.Fatal("unexpected Always option")
+		}
+		return true
+	}
+	run("read", outside, "ok")
+	p.AskFn = nil
+	run("read", outside, "denied")
+	p.DisableAlways = false
+	run("read", outside, "ok")
 	p.Allow = []string{"read:" + filepath.Dir(outside) + "/**"}
 	run("bash", "cat "+outside, "ok")
 	p.Ask = []string{"read:" + outside}

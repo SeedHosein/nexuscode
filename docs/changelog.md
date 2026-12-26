@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.8.18 (unreleased)
+
+- Set `permissions.disable_always` to ignore existing grants and disable saving new approvals without changing explicit rules.
+- Wait for the resumed Company turn to finish saving before test cleanup.
+
 ## v1.8.17 (unreleased)
 
 - In `auto` and `bypassPermissions`, recognized simple read-only local commands such as `pwd` can run without a prompt. External operations, Docker and unclassified commands prompt by default unless a scoped rule applies. Opaque commands require one-time approval.

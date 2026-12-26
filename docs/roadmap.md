@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current source: **v1.8.17**. Context-aware Bash and project approvals. Published downloads remain pinned to v1.8.14. See [verification scope](qa-1.8.17.md).
+Current source: **v1.8.18**. Context-aware Bash and project approvals. Published downloads remain pinned to v1.8.14. See [verification scope](qa-1.8.18.md).
 
 ## Shipped since v1.6
 
