@@ -4,9 +4,18 @@ Everything a plugin can add — executable tools, agents, skills, slash
 commands, per-plugin `AGENTS.md` guidance and lifecycle hooks — lives inside
 one folder with a `plugin.json` manifest. The core never imports
 plugin-specific names: installing a plugin wires its files into the
-registries, removing it leaves no trace. Two reference plugins ship in the
-store: `plugins/hello-nexus` (minimal demo) and `plugins/agent-browser`
-(flagship: a fully isolated real-browser runtime).
+registries, removing it leaves no trace. The official store includes
+`hello-nexus` (minimal demo), `agent-browser` (isolated browser) and
+`agent-terminal` (Linux amd64 only). The latter provides the `terminal` tool,
+`agent-terminal` skill and `terminal-driver` agent.
+
+```sh
+nexuscode plugin install agent-terminal
+nexuscode plugin remove agent-terminal
+```
+
+Installation includes all runtime dependencies. Removal deletes the plugin's
+private dependencies and preserves pre-existing and shared installations.
 
 ```
 nexuscode plugin install <name|./folder|tar.gz|git>
@@ -93,8 +102,7 @@ A tool is any executable the core runs as `<bin> --nexus-tool`:
 `plugin call`, the forwarded tokens as `{"args":["open","example.com"]}`.
 Keep results under a few KB (the core truncates long output) and finish
 within the core's 60 s tool cap. `build` on a tool entry is a shell command
-run once in the plugin dir when `bin` is missing (lazy build for compiled
-tools). Tools run with the plugin dir as cwd; treat every argument as
+run at installation if `bin` is missing. Install fails without an executable. Tools run with the plugin dir as cwd; treat every argument as
 untrusted input and never `eval` it.
 
 `bin/tool.sh` reference implementation:
@@ -148,9 +156,9 @@ is installed.
 
 ## 6. Lifecycle hooks
 
-Hooks are shell commands run with `sh -c` inside the plugin directory. They
-are non-fatal: a failing hook prints a warning and never blocks install or
-remove. Order: `install` after files land and checksums verify; `update`
+Hooks are shell commands run with `sh -c` inside the plugin directory.
+An `install` hook must return nonzero on setup errors. That fails the install
+rather than issuing a warning. Order: `install` after files land and checksums verify; `update`
 after a re-install from the hub; `remove` **before** the directory is
 deleted; `enable`/`disable` around the `.disabled` marker. Provenance is
 written to `.origin` (hub, path, version, time) — `plugin update` uses it to
@@ -230,10 +238,9 @@ Keep the core plugin-agnostic and the machine clean by provisioning them
    Watch OS limits too — unix sockets cap at ~103 bytes, so give daemons a
    short socket dir inside the runtime (agent-browser:
    `AGENT_BROWSER_SOCKET_DIR=<plugin>/.runtime/sock`).
-2. Vendor the engine on `install` (hook) and lazily re-provision on first
-   use if the machine was offline; keep long downloads in a detached child
-   writing a log, with a lock file and a ready marker so concurrent tool
-   calls cooperate.
+2. Provision and verify the complete runtime in the `install` hook. Wait
+   for downloads to finish and propagate errors. For `agent-browser`, both
+   the CLI and Chrome for Testing must be ready before installation succeeds.
 3. Checksum only the payload files; the runtime tree is generated, not
    shipped.
 4. Removal then deletes every downloaded byte automatically — the runtime

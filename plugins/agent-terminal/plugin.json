@@ -1,0 +1,27 @@
+{
+  "name": "agent-terminal",
+  "version": "1.0.0",
+  "description": "Drive real Linux amd64 PTYs: keyboard, mouse, screen text, resize and PNG captures",
+  "tools": [
+    {
+      "name": "terminal",
+      "bin": ".runtime/agent-terminal",
+      "description": "Run an authorized interactive host command in a real PTY",
+      "schema": "One PTY batch {\"steps\":[{\"action\":\"create\",\"cmd\":[\"cat\"]},{\"action\":\"type\",\"text\":\"hi\\n\"},{\"action\":\"wait\",\"text\":\"hi\"},{\"action\":\"read\"}]}; keys, resize, mouse, screenshot; sessions end on return"
+    }
+  ],
+  "hooks": {
+    "install": "sh install.sh"
+  },
+  "checksums": {
+    "adapter.rs": "986e9f467c70a19f1f5dc16e452547cde4b5234f276a64e2e833bbb997b31da3",
+    "build.sh": "5eb3d735469366ca3e7d9c2387ecb9cd3e324d35e5be0df159c84068911e2cc5",
+    "LICENSE": "c5f8249521ce9750802d6dc97c42605f1802e6c03b077696ce3f5d3779708d1d",
+    "FONT-LICENSE": "f88d5294af5a772f9114eb385009e3478d62b21f3e5bbc34d159d328047c8867",
+    "README.md": "8aea28f58b5fba9db69998cc053f68cf3cc7d064caeb28950ba0dcda4eccd727",
+    "linux-amd64.gz": "7008896fca8c180b38e3919139b8c38d9ff7e6524bee2ea475c9171dc124b25a",
+    "install.sh": "1afc600dab6f8df3739be6e0dcab799655636b3fc4eaf1d78e28af65c1eea2ae",
+    "skills/agent-terminal.md": "e6bcea6a21481777c6000d429de3a442a81efbc6eb897fe5d8755166a4c52a93",
+    "agents/terminal-driver.md": "a8a4a41dfb30cd1787b8d2e36b3c016d8b215991e541b7a8a4c56ef70a686278"
+  }
+}

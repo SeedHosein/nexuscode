@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -59,7 +60,7 @@ type ToolEntry struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
 	Bin         string `json:"bin"`
-	Build       string `json:"build,omitempty"`  // lazy build command run when bin missing
+	Build       string `json:"build,omitempty"`  // install-time command for missing bin
 	Schema      string `json:"schema,omitempty"` // one-line usage for the catalog
 }
 
@@ -248,6 +249,10 @@ func (m *Manager) Locate(nameSpec string) (HubEntry, string, error) {
 // Install copies a hub plugin into a scope after checksum + signature
 // verification, records provenance and runs the install hook (FR-12.4).
 func (m *Manager) Install(nameSpec, scope string) (string, error) {
+	return m.install(nameSpec, scope, "")
+}
+
+func (m *Manager) install(nameSpec, scope, expectedDir string) (string, error) {
 	entry, hubDir, err := m.Locate(nameSpec)
 	if err != nil {
 		return "", err
@@ -272,18 +277,59 @@ func (m *Manager) Install(nameSpec, scope string) (string, error) {
 	} else {
 		dst = filepath.Join(m.Root, ".nexuscode", "plugins", mf.Name)
 	}
-	if _, err := os.Stat(dst); err == nil {
-		return "", fmt.Errorf("plugin %s is already installed at %s (use plugin update)", mf.Name, dst)
+	if expectedDir != "" && dst != expectedDir {
+		return "", fmt.Errorf("unexpected update destination %s", dst)
 	}
+	return installTree(src, dst, mf, Origin{Hub: hubDir, Source: entry.Path})
+}
+
+func installTree(src, dst string, mf *Manifest, o Origin) (path string, err error) {
+	if err := os.MkdirAll(filepath.Dir(dst), 0755); err != nil {
+		return "", err
+	}
+	// Only an exclusive create gives us a directory we can roll back.
+	if err := os.Mkdir(dst, 0755); err != nil {
+		if os.IsExist(err) {
+			return "", fmt.Errorf("plugin %s is already installed at %s (use plugin update)", mf.Name, dst)
+		}
+		return "", err
+	}
+	defer func() {
+		if err != nil {
+			if cleanup := os.RemoveAll(dst); cleanup != nil {
+				err = fmt.Errorf("%w; rollback failed: %v", err, cleanup)
+			}
+		}
+	}()
 	if err := copyTree(src, dst); err != nil {
 		return "", err
 	}
-	origin, _ := json.MarshalIndent(Origin{Hub: hubDir, Source: entry.Path, Version: mf.Version, Time: time.Now().UTC().Format(time.RFC3339)}, "", "  ")
+	o.Version = mf.Version
+	o.Time = time.Now().UTC().Format(time.RFC3339)
+	origin, _ := json.MarshalIndent(o, "", "  ")
 	if err := os.WriteFile(filepath.Join(dst, ".origin"), origin, 0o644); err != nil {
 		return "", err
 	}
 	if mf.Hooks.Install != "" {
-		runHook(dst, mf.Hooks.Install)
+		if err := runHook(dst, mf.Hooks.Install); err != nil {
+			return "", fmt.Errorf("plugin %s install hook failed: %w", mf.Name, err)
+		}
+	}
+	for _, tool := range mf.Tools {
+		bin := filepath.Join(dst, filepath.FromSlash(tool.Bin))
+		info, statErr := os.Stat(bin)
+		if os.IsNotExist(statErr) && tool.Build != "" {
+			if err := runHook(dst, tool.Build); err != nil {
+				return "", fmt.Errorf("build %s: %w", tool.Name, err)
+			}
+			info, statErr = os.Stat(bin)
+		}
+		if statErr != nil {
+			return "", fmt.Errorf("tool %s: %w", tool.Name, statErr)
+		}
+		if !info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode().Perm()&0111 == 0) {
+			return "", fmt.Errorf("tool %s is not executable", tool.Name)
+		}
 	}
 	// plugin-provided agents/skills extend the registries automatically (FR-12.1)
 	linkRegistryDirs(dst)
@@ -357,7 +403,9 @@ func (m *Manager) Remove(name string) (string, error) {
 		return "", fmt.Errorf("plugin %s is not installed", name)
 	}
 	if p.Manifest.Hooks.Remove != "" {
-		runHook(p.Dir, p.Manifest.Hooks.Remove)
+		if err := runHook(p.Dir, p.Manifest.Hooks.Remove); err != nil {
+			return "", fmt.Errorf("plugin %s remove hook failed: %w", name, err)
+		}
 	}
 	return p.Dir, os.RemoveAll(p.Dir)
 }
@@ -427,10 +475,7 @@ func (m *Manager) Update(name string) ([]string, error) {
 				spec = t
 			}
 		}
-		if err := m.removeForUpdate(t); err != nil {
-			return updated, err
-		}
-		if _, err := m.Install(spec, p.Scope); err != nil {
+		if err := m.replacePlugin(p, spec); err != nil {
 			return updated, fmt.Errorf("update %s failed: %w", t, err)
 		}
 		updated = append(updated, t)
@@ -438,21 +483,36 @@ func (m *Manager) Update(name string) ([]string, error) {
 	return updated, nil
 }
 
-func (m *Manager) removeForUpdate(name string) error {
-	p, ok := m.Get(name)
-	if !ok {
-		return nil
+// Keep the old tree out of discovery until setup succeeds. Install in the
+// final directory because setup may embed absolute paths in local tools.
+func (m *Manager) replacePlugin(p Installed, spec string) error {
+	tmp, err := os.MkdirTemp(filepath.Dir(p.Dir), ".update-")
+	if err != nil {
+		return err
 	}
-	if p.Manifest.Hooks.Update != "" {
-		runHook(p.Dir, p.Manifest.Hooks.Update)
-	} else if p.Manifest.Hooks.Remove != "" {
-		runHook(p.Dir, p.Manifest.Hooks.Remove)
+	defer os.Remove(tmp) // Never discard a backup if restoration fails.
+	old := filepath.Join(tmp, filepath.Base(p.Dir))
+	if err := os.Rename(p.Dir, old); err != nil {
+		return err
 	}
-	return os.RemoveAll(p.Dir)
+	if _, err := m.install(spec, p.Scope, p.Dir); err != nil {
+		if restore := os.Rename(old, p.Dir); restore != nil {
+			return fmt.Errorf("%w; restore from %s failed: %v", err, old, restore)
+		}
+		return err
+	}
+	hook := p.Manifest.Hooks.Update
+	// A remove hook may delete resources still needed by the replacement.
+	if hook != "" {
+		if err := runHook(old, hook); err != nil {
+			return fmt.Errorf("new version installed but cleanup hook failed (previous files at %s): %w", old, err)
+		}
+	}
+	return os.RemoveAll(old)
 }
 
 // runHook executes a plugin lifecycle hook with output shown, failures warned.
-func runHook(dir, command string) {
+func runHook(dir, command string) error {
 	cmd := exec.Command("sh", "-c", command)
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
@@ -462,6 +522,7 @@ func runHook(dir, command string) {
 	if err != nil {
 		fmt.Printf("[plugin hook] warning: %v\n", err)
 	}
+	return err
 }
 
 // --- executable plugin tools (FR-12.2) -------------------------------------
@@ -662,22 +723,10 @@ func (m *Manager) InstallSource(source string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("source has no valid plugin.json: %w", err)
 	}
-	dst := filepath.Join(m.Root, ".nexuscode", "plugins", mf.Name)
-	if _, err := os.Stat(dst); err == nil {
-		return "", fmt.Errorf("plugin %s already installed", mf.Name)
-	}
 	if err := VerifyChecksums(staged, mf); err != nil {
 		return "", err
 	}
-	if err := copyTree(staged, dst); err != nil {
-		return "", err
-	}
-	origin, _ := json.MarshalIndent(Origin{Source: source, Version: mf.Version, Time: time.Now().UTC().Format(time.RFC3339)}, "", "  ")
-	_ = os.WriteFile(filepath.Join(dst, ".origin"), origin, 0o644)
-	if mf.Hooks.Install != "" {
-		runHook(dst, mf.Hooks.Install)
-	}
-	return dst, nil
+	return installTree(staged, filepath.Join(m.scopeDirs()[0], mf.Name), mf, Origin{Source: source})
 }
 
 // extractTarGz guards against path escape (zip-slip) and tar bombs.

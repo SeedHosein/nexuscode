@@ -1,8 +1,17 @@
 {
   "plugins": [
     {
-      "name": "agent-browser",
+      "name": "agent-terminal",
       "version": "1.0.0",
+      "description": "Drive real Linux amd64 PTYs: keyboard, mouse, screen text, resize and PNG captures",
+      "path": "agent-terminal",
+      "category": "developer",
+      "verified": true,
+      "downloads": 0
+    },
+    {
+      "name": "agent-browser",
+      "version": "1.1.0",
       "description": "Drive a real browser from the agent: open, snapshot interactive elements with refs, click/type/fill, screenshot — powered by the vercel-labs agent-browser CLI (npm)",
       "path": "agent-browser",
       "category": "browser",

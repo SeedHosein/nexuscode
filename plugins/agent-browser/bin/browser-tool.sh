@@ -1,9 +1,11 @@
 #!/bin/sh
-# nexuscode plugin tool trampoline: exec the Node implementation with the
-# same argv. The core runs `<bin> --nexus-tool`; the extra flag is ignored
-# by the Node side, which reads the JSON payload from stdin.
-command -v node >/dev/null 2>&1 || {
-    echo '{"ok":false,"error":"Node.js is required by the agent-browser plugin (install Node 20+ or run the CLI via the bash tool: npx -y agent-browser@latest ...)"}' >&2
-    exit 127
-}
-exec node "$(dirname "$0")/browser-tool.js" "$@"
+host_tmp=${TMPDIR:-/tmp}
+. "$(dirname "$0")/runtime.sh"
+if [ ! -s "$RT/ready" ] || ! read -r chrome < "$RT/ready" || [ ! -x "$RT/$chrome" ] || ! command -v node >/dev/null; then
+    echo '{"ok":false,"error":"Incomplete agent-browser runtime; reinstall the plugin"}'
+    exit 1
+fi
+# Chrome adds ~50 bytes to TMPDIR for its Unix singleton socket.
+if [ "${#TMPDIR}" -gt 55 ]; then export TMPDIR="$host_tmp"; fi
+export AGENT_BROWSER_EXECUTABLE_PATH="$RT/$chrome"
+exec node "$DIR/bin/browser-tool.js" "$@"

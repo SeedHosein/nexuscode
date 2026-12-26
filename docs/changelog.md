@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.8.21 (unreleased)
+
+- The official `agent-terminal` plugin for Linux amd64 provides the `terminal` tool, `agent-terminal` skill and `terminal-driver` agent. Use `nexuscode plugin install agent-terminal` and `nexuscode plugin remove agent-terminal`.
+- Install hook errors fail installation. `agent-browser` installs its CLI and Chrome for Testing up front. Removal deletes private dependencies but preserves shared and pre-existing ones.
+
 ## v1.8.20 (unreleased)
 
 - The orchestrator produces a structured plan. Each worker gets a self-contained brief and reports its work instead of returning another plan.

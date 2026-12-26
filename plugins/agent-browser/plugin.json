@@ -1,6 +1,6 @@
 {
   "name": "agent-browser",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Drive a real browser from the agent \u2014 open pages, snapshot interactive elements with refs, click/type/fill, capture screenshots. Fully automatic: provisions the vercel-labs agent-browser CLI and its Chrome for Testing inside the plugin's own isolated runtime (.runtime) \u2014 no global install, nothing outside the nexuscode plugin dir, plugin remove deletes it all.",
   "tools": [
     {
@@ -16,12 +16,14 @@
   },
   "min_core_version": "1.7.3",
   "checksums": {
-    "bin/browser-tool.js": "b063a9107df32da5614d9be8b05add19d4b04d5523ba33f9a45ebab475c0de78",
-    "bin/browser-tool.sh": "e7fd1a38d57fed650a5de08de9d1b3aacad8f29bad4253e3ee658b1b11767c3c",
-    "bin/preflight.sh": "2a4f9bb57f430e4f227a4fe3df270e65039f8dcb47ca6bb04b8503f3aed8be48",
-    "skills/agent-browser.md": "f3247b5bbfbe003eb3b85585d769502f2f79a11e4aac633bea8be74b563aa817",
-    "agents/web-driver.md": "b1de083bc437dd37982b57eccfa630f74d208254b7d6c71521ef8122e53893ce",
-    "commands/browse.md": "ca94559ffb8bc73a8985c96409e213d40a8ae7f088ac4ace2ff0f093bea0db95",
-    "README.md": "ee85df3d4f90ef382310a40fca435250901fbb9a17655cdc2892d4ea2cbd2733"
+    "bin/browser-tool.js": "d8149711e3cbe1f585f3bbc4dcae4c13580a4e39bf00486dca89a7a5e74a7c06",
+    "bin/browser-tool.sh": "d50818bc78e81c934f0bef17eefc3d0a46eb10ced7ea303fb6cb610596ac5fdf",
+    "bin/preflight.sh": "4adfd2b0a73291f27ca6501919c12dc6d8b92b1b62be2df9bfd7897b45ce9f69",
+    "skills/agent-browser.md": "7a9853f2de863c45cc1d0425ab0f2bdf6c53a467eb25251dd3aac62a97dbd2b5",
+    "agents/web-driver.md": "317e314d920bfe10ac963fcbff79d7154f1906d7c3a27df5666c982f71365040",
+    "commands/browse.md": "6f7a40934324e9192eba23ac48b57cec326129b8f1cedc2ab20be659c65c36b1",
+    "README.md": "57066354bf3154dbf299cb977070afb01a3d930ee825a599440c8b64cb6908de",
+    "bin/runtime.sh": "cbbf0c59abc8231f8ef186dd2a003990e2397020ccd773578555cd7db55bdd43",
+    "tests/install.sh": "2b5f3416611225391ed6a53763490d9235aaf4598fb85f1d2507952cf8214360"
   }
 }

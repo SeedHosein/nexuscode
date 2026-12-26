@@ -1,32 +1,43 @@
 #!/bin/sh
-# agent-browser plugin lifecycle hook (install/remove).
-#
-# install: provisions the ISOLATED runtime inside the plugin directory —
-#   vendors the agent-browser CLI under <plugin>/.runtime/ab and starts the
-#   Chrome for Testing download in the background under <plugin>/.runtime/home.
-#   Hooks are non-fatal, so the plugin still installs offline; the first tool
-#   call then retries the setup automatically.
-# remove: the nexuscode core deletes the whole plugin directory, which IS the
-#   isolated runtime — CLI, browser binaries, caches and state all disappear
-#   with it. Nothing was written outside .runtime while the plugin was used.
-MODE="${1:-install}"
+set -eu
+# Core removes the plugin directory. Never uninstall host packages.
+case ${1:-install} in remove|--remove) exit 0 ;; esac
+. "$(dirname "$0")/runtime.sh"
+mkdir -p "$HOME" "$TMPDIR" "$RT/ab" "$RT/sock"
+cd "$RT"
+rm -f ready
 
-DIR="$(cd "$(dirname "$0")/.." && pwd)"
-say() { echo "[agent-browser] $1"; }
-
-if [ "$MODE" = "--remove" ] || [ "$MODE" = "remove" ]; then
-    say "removed — the isolated runtime inside the plugin directory (vendored"
-    say "CLI, Chrome for Testing, caches) was deleted with it; nothing remains"
-    say "outside <plugin>/.runtime."
-    exit 0
+if ! node -e 'process.exit(+process.versions.node.split(".")[0] >= 22 ? 0 : 1)' 2>/dev/null || ! command -v npm >/dev/null; then
+    if [ "$(uname -s)-$(uname -m)" != Linux-x86_64 ]; then
+        echo 'agent-browser requires Node.js 22+ and npm on this platform' >&2
+        exit 1
+    fi
+    archive=node-v22.22.0-linux-x64.tar.xz
+    sha=9aa8e9d2298ab68c600bd6fb86a6c13bce11a4eca1ba9b39d79fa021755d7c37
+    stage=$(mktemp -d "$TMPDIR/node.XXXXXX")
+    trap 'rm -rf "$stage"' EXIT
+    (
+        cd "$stage"
+        curl -qfsSL --proto '=https' --max-time 180 "https://nodejs.org/dist/v22.22.0/$archive" -o "$archive"
+        printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -
+        tar -xJf "$archive"
+    )
+    mv "$stage/node-v22.22.0-linux-x64" "$RT/node"
+    export PATH="$RT/node/bin:$PATH"
 fi
 
-if ! command -v node >/dev/null 2>&1; then
-    say "Node.js was not found on PATH — the browser tool needs it (Node 20+)."
-    say "Install Node.js; the tool will then provision everything automatically."
-    exit 0
-fi
-
-say "provisioning the isolated runtime (node $(node --version 2>/dev/null || echo '?'))…"
-node "$DIR/bin/browser-tool.js" --bootstrap || say "setup deferred to the first browser command (it retries automatically)."
-exit 0
+npm install --global=false --prefix "$RT/ab" --cache "$RT/npm-cache" --no-fund --no-audit --no-update-notifier agent-browser@0.45.1
+cli="$RT/ab/node_modules/.bin/agent-browser"
+"$cli" install
+# Verify a real local executable, not just a partially downloaded directory.
+for chrome in "$HOME"/.agent-browser/browsers/chrome-*/chrome \
+              "$HOME"/.agent-browser/browsers/chrome-*/chrome.exe \
+              "$HOME"/.agent-browser/browsers/chrome-*/*.app/Contents/MacOS/'Google Chrome for Testing'; do
+    if [ -x "$chrome" ]; then
+        "$chrome" --version
+        printf '%s\n' "${chrome#"$RT/"}" > ready
+        exit 0
+    fi
+done
+echo 'agent-browser: Chrome executable missing after install' >&2
+exit 1

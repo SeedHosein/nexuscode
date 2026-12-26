@@ -16,8 +16,8 @@
   },
   "checksums": {
     "bin/tool.sh": "278906e0fef442ab7e26ff8ccebc71f30be05a1cb025586d44277fe501aec45a",
-    "agents/greeter.md": "771dc840ae608eb32456102abbab430ab89d010bf63dcfef81e5585a8bbe3713",
-    "skills/plugin-demo.md": "4c50e5ea5580e897a15d2a64bb13948b774b0588fd14b69cd73b267234eb68a2",
-    "commands/greet.md": "058852a93d5291faf466b498d7972a8f17385cabddfcf44706e03efd8053f045"
+    "agents/greeter.md": "ab2f05eedb42887041772e770fa5061f8237bf79e661db583f949b08e1cce094",
+    "skills/plugin-demo.md": "8a05a3d1e86a3091feceb114ca3ca75ffc71085b161d8c9524d2f17c22312835",
+    "commands/greet.md": "b56e7a83c78050098bbd3c27d00c9da805cd2bff2a7b5d31bce86c885613c088"
   }
 }

@@ -5,6 +5,8 @@
 - Package-per-concern layout under internal/; keep the core plugin-agnostic (C-3).
 - Every shipped feature carries a test in its package (FR-20.1).
 
+- Plugin install must provision all dependencies. Keep them plugin-local and remove only owned files, never pre-existing or shared dependencies. Test clean and preinstalled cases.
+
 ## Workflow
 1. Read before writing; keep diffs minimal; verify with `go build ./... && go test ./...`.
 2. After every write/edit, read the file back before reporting success.

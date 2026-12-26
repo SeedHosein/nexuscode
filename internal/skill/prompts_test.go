@@ -18,7 +18,7 @@ func TestNewSkillRequiresInstructionsBeforeUse(t *testing.T) {
 
 func TestBundledSkills(t *testing.T) {
 	r := &Registry{Root: t.TempDir(), GlobalDir: t.TempDir()}
-	for plugin, name := range map[string]string{"agent-browser": "agent-browser", "hello-nexus": "plugin-demo", "template-go-service": "go-test-first"} {
+	for plugin, name := range map[string]string{"agent-terminal": "agent-terminal", "agent-browser": "agent-browser", "hello-nexus": "plugin-demo", "template-go-service": "go-test-first"} {
 		r.ExtendDir("../../plugins/" + plugin + "/skills")
 		s, ok := r.Get(name)
 		if !ok || s.Source != "plugin" || s.Description == "" || s.Body == "" {

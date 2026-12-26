@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current source: **v1.8.20**. Separate planning, worker briefs and review verdicts. [Download v1.8.18](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.18). See [verification scope](qa-1.8.20.md).
+Current source: **v1.8.21**. Official `agent-terminal` plugin for Linux amd64. Install hook errors now fail installation. [Download v1.8.18](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.18). See [verification scope](qa-1.8.21.md).
 
 ## Shipped since v1.6
 

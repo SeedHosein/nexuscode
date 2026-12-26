@@ -5,7 +5,7 @@
 <tr><th>Field</th><th>Value</th></tr>
 <tr><td>Product</td><td><strong>nexuscode</strong> — portable, single-binary, plugin-extensible AI coding agent</td></tr>
 <tr><td>Module</td><td>the complete binary: <code>main.go</code>, <code>cmd_*.go</code> and 23 <code>internal/*</code> packages</td></tr>
-<tr><td>Covered version</td><td><strong>v1.8.20</strong> (<code>internal/app/app.go</code>, <code>const Version</code>)</td></tr>
+<tr><td>Covered version</td><td><strong>v1.8.21</strong> (<code>internal/app/app.go</code>, <code>const Version</code>)</td></tr>
 <tr><td>Status legend</td><td><span class="badge ok">Shipped v1.6.0</span> in this tree, tested where testable · <span class="badge">Partial (v1.6.0)</span> core path works, remainder specified · <span class="badge">Proposed (v1.7)</span> specified, not built</td></tr>
 <tr><td>Related docs</td><td><a href="docs/cli/commands.html">command guide</a> · <a href="docs/getting-started/install.html">setup</a> · <a href="docs/config/reference.html">configuration</a> · <a href="docs/getting-started/workspace.html">architecture</a> · <a href="coverage.html">testing</a> · <code>docs/reference-coverage.md</code></td></tr>
 </table></div>
@@ -378,7 +378,7 @@
 <tr><th>Interface</th><th>Direction</th><th>Contract</th></tr>
 <tr><td><strong>Provider APIs</strong></td><td>outbound HTTPS</td><td>five adapter types; SSE chat completions; keys via env → <code>&lt;NAME&gt;_FILE</code> → store; optional <code>headers{}</code> and <code>base_url</code> overrides</td></tr>
 <tr><td><strong>Tool protocol</strong></td><td>model ↔ engine</td><td>one <code>&lt;tool&gt;{"name","args"}</code> per line; balanced-JSON scan; <code>Stop ["&lt;/tool&gt;"]</code>; results echoed as <code>TOOL RESULTS for &lt;name&gt;:</code> on the user role</td></tr>
-<tr><td><strong>Plugin tools</strong></td><td>subprocess stdio</td><td><code>&lt;bin&gt; --nexus-tool</code>; JSON <code>{"name","args"}</code> in; JSON <code>{"ok","result"|"error"}</code> out; lazy builds from plugin sources</td></tr>
+<tr><td><strong>Plugin tools</strong></td><td>subprocess stdio</td><td><code>&lt;bin&gt; --nexus-tool</code>; JSON <code>{"name","args"}</code> in; JSON <code>{"ok","result"|"error"}</code> out; install-time builds for missing executables</td></tr>
 <tr><td><strong>Plugin hub</strong></td><td>outbound HTTPS</td><td><code>index.json</code> entries with sha256 payload checksums; optional ed25519 signatures verified against <code>plugin_trust[]</code>; <code>name@vX.Y.Z</code> pinning</td></tr>
 <tr><td><strong>MCP</strong></td><td>stdio / HTTPS</td><td>JSON-RPC 2.0 (<code>initialize/tools/list/tools/call/resources/list</code>); streamable-HTTP or HTTP+SSE remote; OAuth 2.0 + PKCE + refresh</td></tr>
 <tr><td><strong>ACP</strong></td><td>stdio ndjson</td><td><code>initialize</code>, <code>session/new</code>, <code>session/load</code>, <code>prompt</code>; streamed <code>session/update</code> chunks</td></tr>

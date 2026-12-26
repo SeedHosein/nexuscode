@@ -2,7 +2,7 @@
 
 **nexuscode** is a portable, single-binary, plugin-extensible AI coding agent that runs in the terminal and behind headless protocol surfaces. One static Go binary embeds the engine, tools, registries and TUI; all model inference, MCP servers, LSP servers, plugin tools and browsers are external processes or endpoints the binary orchestrates. The core is dependency-free and plugin-agnostic: any optional capability lives inside a plugin and disappears when the plugin is removed.
 
-Current source: **v1.8.20** — Separate planning, worker briefs and review verdicts. [Download v1.8.18](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.18). See [changes](docs/changelog.md) and [verification scope](docs/qa-1.8.20.md).
+Current source: **v1.8.21** — Official `agent-terminal` plugin for Linux amd64. Install hook errors now fail installation. [Download v1.8.18](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.18). See [changes](docs/changelog.md) and [verification scope](docs/qa-1.8.21.md).
 
 [Documentation](https://seedhosein.github.io/nexuscode/) · [Command reference](https://seedhosein.github.io/nexuscode/docs/cli/commands.html) · [Releases and downloads](https://github.com/SeedHosein/nexuscode/releases) · [MIT license](LICENSE)
 
@@ -55,7 +55,7 @@ nexuscode update --force    # reinstall the current version
 - **Orchestration** (FR-7): plan → 1–8 parallel subagents (isolated tool environments, per-subtask provider/model, path-scoped writes) → mandatory reviewer verdict gate → fix loop; fixed `team` runs; dynamic replan; shared scratchpad.
 - **Safety** (FR-8): six permission modes, operation-scoped glob rules, protected paths, OS sandbox profiles (Seatbelt/Bubblewrap), secret redaction, deny-by-ask in non-interactive runs.
 - **Snapshots** (FR-9): portable before/after snapshots powering undo/redo, and git-native snapshots — real blob/tree/commit objects written with stdlib zlib+sha1 under `refs/nexuscode/auto`.
-- **Extensions** (FR-11/12): MCP client (stdio + remote HTTP/SSE, OAuth 2.0 incl. PKCE + refresh grants, allowlists, spawn hardening), plugin hubs with sha256-verified manifests, ed25519 signing/pinning, executable plugin tools over JSON-stdio, self-contained lifecycle (install/remove hooks leave no trace); the official store lives in this repository's `plugins/` dir and is fetched over the network by standalone binaries, so `plugin install agent-browser` works everywhere and drops a real browser into the agent (open → snapshot with refs → click/type/fill → screenshot).
+- **Extensions** (FR-11/12): MCP client (stdio + remote HTTP/SSE, OAuth 2.0 incl. PKCE + refresh grants, allowlists, spawn hardening), plugin hubs with sha256-verified manifests, ed25519 signing/pinning, executable plugin tools over JSON-stdio, self-contained lifecycle (install/remove hooks leave no trace); the official store lives in this repository's `plugins/` dir and is fetched over the network by standalone binaries, so `plugin install agent-browser` installs the CLI and Chrome for Testing together for browser automation (open → snapshot with refs → click/type/fill → screenshot).
 - **Surfaces** (FR-13/14/15): four UIs (below), full CLI, HTTP API with SSE + Basic auth/CORS + first-party dashboard + remote runner, ACP over ndjson stdio, headless `--json` / `--stream-json` / `--json-schema`.
 - **Ops** (FR-16–20): lifecycle hooks (8 points), layered config with typed `set` and hints, opt-in telemetry honoring `DO_NOT_TRACK` (flushed on every exit path), stats + cost analytics, doctor, first-run wizard, golden-session eval harness, 11-platform release pipeline.
 
@@ -132,6 +132,8 @@ go build -trimpath -ldflags "-s -w" -o nexuscode .
 ./nexuscode acp
 
 # plugins from the official GitHub store (also: search / list / info / update / remove)
+./nexuscode plugin install agent-terminal         # Linux amd64: terminal tool, agent-terminal skill, terminal-driver agent
+./nexuscode plugin remove agent-terminal          # removes private dependencies, not shared or pre-existing tools
 ./nexuscode plugin install agent-browser          # real browser for the agent — fully self-provisioning:
                                                   #   the CLI and its Chrome for Testing download into the
                                                   #   plugin's own .runtime (scoped HOME), no global install;
@@ -179,7 +181,7 @@ runs, not exhaustive assurance: read-only modes voluntarily refused edits, and
 JSON-output/persona-mode fixes have deterministic regression coverage but await
 a post-fix live CLI rerun. All 11 v1.8.13 downloads matched SHA256SUMS; the downloaded Linux amd64 binary reports `1.8.13`. See the [v1.8.13 verification scope](docs/qa-1.8.13.md).
 
-See [v1.8.20 verification scope](docs/qa-1.8.20.md).
+See [v1.8.21 verification scope](docs/qa-1.8.21.md).
 
 ## Development
 
