@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.8.18 (unreleased)
+## v1.8.18 (2026-12-26)
 
 - Set `permissions.disable_always` to ignore existing grants and disable saving new approvals without changing explicit rules.
 - Wait for the resumed Company turn to finish saving before test cleanup.
