@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.8.22 (unreleased)
+
+- In Company mode, `hire` no longer prompts for approval by default, including in `acceptEdits`. Explicit `company` rules for `ask` and `deny` still apply. Employee tool permissions are unchanged.
+
 ## v1.8.21 (unreleased)
 
 - The official `agent-terminal` plugin for Linux amd64 provides the `terminal` tool, `agent-terminal` skill and `terminal-driver` agent. Use `nexuscode plugin install agent-terminal` and `nexuscode plugin remove agent-terminal`.

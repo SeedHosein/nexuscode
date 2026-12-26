@@ -18,7 +18,7 @@
 <a class="skip-link" href="#main-content">Skip to content</a>
 <header class="docs-header">
 <div class="docs-header-inner">
-<a class="docs-brand" href="../../index.html"><img class="docs-logo" src="../../assets/logo.svg" width="32" height="32" alt="" aria-hidden="true"> nexuscode <span class="docs-version">v1.8.21</span></a>
+<a class="docs-brand" href="../../index.html"><img class="docs-logo" src="../../assets/logo.svg" width="32" height="32" alt="" aria-hidden="true"> nexuscode <span class="docs-version">v1.8.22</span></a>
 <details class="site-menu" open>
 <summary>Site navigation</summary>
 <nav aria-label="Main navigation"><a href="../../index.html">Home</a><a href="../index.html" aria-current="page">Docs</a><a href="company-mode.html" aria-current="page">Company</a><a href="../../spec.html">Specification</a><a href="../../coverage.html">Testing</a><a href="https://github.com/SeedHosein/nexuscode">GitHub ↗</a></nav>
@@ -278,6 +278,7 @@ There is no automatic per-employee branch/worktree, file lock, merge or conflict
 resolution. Give non-overlapping file ownership in the task and review the diff.
 A manager's confidence or a <code>done</code> node is not independent verification.</p>
 <h2 class="text-xl font-bold tracking-tight mt-6">Capacity and permissions</h2>
+<p>In Company mode, <code>hire</code> no longer prompts for approval by default, including in <code>acceptEdits</code>. Explicit <code>company</code> rules for <code>ask</code> and <code>deny</code> still apply. Employee tool permissions are unchanged.</p>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -547,7 +548,7 @@ controls; a shared parser accepting a flag does not establish end-to-end support
 </main>
 </div>
 <footer class="docs-footer">
-<div><a href="../../index.html">nexuscode</a> <span>v1.8.21 · portable AI coding agent in Go</span></div>
+<div><a href="../../index.html">nexuscode</a> <span>v1.8.22 · portable AI coding agent in Go</span></div>
 <nav aria-label="Footer navigation"><a href="../../docs/index.html">Documentation</a><a href="../../spec.html">Specification</a><a href="../../coverage.html">Testing</a><a href="https://github.com/SeedHosein/nexuscode">Source ↗</a></nav>
 </footer>
 

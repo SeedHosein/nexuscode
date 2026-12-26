@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current source: **v1.8.21**. Official `agent-terminal` plugin for Linux amd64. Install hook errors now fail installation. [Download v1.8.18](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.18). See [verification scope](qa-1.8.21.md).
+Current source: **v1.8.22**. In Company mode, `hire` no longer prompts for approval by default, including in `acceptEdits`. Explicit `company` rules for `ask` and `deny` still apply. Employee tool permissions are unchanged. [Download v1.8.18](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.18). See [verification scope](qa-1.8.22.md).
 
 ## Shipped since v1.6
 

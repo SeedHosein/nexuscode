@@ -138,6 +138,8 @@ A manager's confidence or a `done` node is not independent verification.
 
 ## Capacity and permissions
 
+In Company mode, `hire` no longer prompts for approval by default, including in `acceptEdits`. Explicit `company` rules for `ask` and `deny` still apply. Employee tool permissions are unchanged.
+
 | Activity | Holds a parallel-work slot? |
 | --- | --- |
 | Provider generation | Yes |

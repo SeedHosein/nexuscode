@@ -69,3 +69,38 @@ func TestCompanyRunWaitsForEmployeeCompletionEvents(t *testing.T) {
 		t.Fatal("Run did not finish")
 	}
 }
+
+func TestCompanyHireApproval(t *testing.T) {
+	for _, tc := range []struct {
+		mode, rule     string
+		hires, prompts int
+	}{
+		{"default", "", 1, 0}, {"acceptEdits", "", 1, 0}, {"acceptEdits", "ask", 0, 1}, {"acceptEdits", "deny", 0, 0},
+	} {
+		t.Run(tc.mode+"/"+tc.rule, func(t *testing.T) {
+			c, _, _ := companyHarnessMode(t, []model.MockStep{
+				{Tool: "hire", Args: json.RawMessage(`{"name":"worker","task":"report","agent":"build","provider":"mockwork","model":"fast"}`)}, {Text: "done"},
+			}, []model.MockStep{{Text: "reported"}}, nil, tc.mode)
+			if tc.rule == "ask" {
+				c.base.Perms.Ask = []string{"company:**"}
+			}
+			if tc.rule == "deny" {
+				c.base.Perms.Deny = []string{"company:**"}
+			}
+			c.base.Events = func(Event) {
+				for _, req := range c.PendingPerms() {
+					c.DecidePerm(req.ID, "denied")
+				}
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			if _, err := c.Run(ctx); err != nil {
+				t.Fatal(err)
+			}
+			state := c.State()
+			if len(state.Nodes) != 1+tc.hires || len(state.PermLog) != tc.prompts {
+				t.Fatalf("nodes=%d prompts=%v", len(state.Nodes), state.PermLog)
+			}
+		})
+	}
+}

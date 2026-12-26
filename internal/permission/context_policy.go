@@ -27,6 +27,14 @@ func (r *Review) inspect(e *Engine, op, target string) bool {
 	}
 	return false
 }
+
+// CompanyHire delegates work, not permission to use the employee's tools.
+// Keep legacy empty-target rules alongside the explicit company:hire target.
+func (r *Review) CompanyHire(e *Engine) {
+	r.inspect(e, "company", "")
+	r.inspect(e, "company", "hire")
+}
+
 func (r *Review) Target(e *Engine, op, target string, special bool) {
 	allowed := r.inspect(e, op, target)
 	if special || FreshConsent(op) {

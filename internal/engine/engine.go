@@ -547,6 +547,9 @@ func (e *Engine) gatedExec(ctx context.Context, tool tools.Tool, args map[string
 	var shell permission.ShellContext
 	var identity any = targets
 	switch {
+	case op == "company" && tool.Name() == "hire":
+		target = "hire"
+		review.CompanyHire(policy)
 	case op == "bash":
 		shell = permission.AnalyzeShell(root, target)
 		review.Shell(policy, root, target, shell)

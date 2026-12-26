@@ -185,6 +185,7 @@ There is no automatic per-employee branch/worktree, file lock, merge or conflict
 resolution. Give non-overlapping file ownership in the task and review the diff.
 A manager's confidence or a <code>done</code> node is not independent verification.</p>
 <h2 class="text-xl font-bold tracking-tight mt-6">Capacity and permissions</h2>
+<p>In Company mode, <code>hire</code> no longer prompts for approval by default, including in <code>acceptEdits</code>. Explicit <code>company</code> rules for <code>ask</code> and <code>deny</code> still apply. Employee tool permissions are unchanged.</p>
 <div class="tw"><table>
 <thead>
 <tr>
