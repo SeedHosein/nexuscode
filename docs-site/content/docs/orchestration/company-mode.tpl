@@ -249,7 +249,11 @@ custom tools/MCP integrations and keep secrets out of the project/task material.
 <h2 class="text-xl font-bold tracking-tight mt-6">Terminal surfaces and controls</h2>
 <p class="text-zinc-300 text-sm leading-7">In v1.8.7 company identity, navigation, task, counters and control hints use separate rows. Graph scrolling keeps the selected node in view rather than always showing the tail. Press <code>v</code> for split chats: narrow terminals show only the focused pane, <code>Tab</code> changes pane focus, and widening restores side-by-side panes. Selection and per-pane scroll offsets are retained. Leaving the company surface stops and joins its input reader before classic input resumes. Linux native-terminal checks cover this transition; Windows and Darwin runtime behavior has not been tested.</p>
 <p class="text-zinc-300 text-sm leading-7">The dedicated company surface opens on the permanent graph tab, with the root
-chat available. Nodes show status, provider/model routing and token counts.
+chat available. Follow the tree to see which agent hired each employee. The
+summary counts done, failed and stopped agents separately. On wide screens,
+select a node to inspect its brief, report and any error alongside the tree.
+Press Enter to open its chat. The header stays pinned while you scroll.
+Errors appear in the chat, and messages retain their original agent attribution.
 Statuses include pending, working, waiting, done, failed and stopped. You can steer
 a working node or continue a finished chat. The <code>talk</code> tool is for parent agents.</p>
 <div class="tw"><table>

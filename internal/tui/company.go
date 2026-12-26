@@ -576,7 +576,20 @@ func (cv *companyView) render() {
 
 	sideW := cv.sideWidth()
 	chatW := usable - sideW
-	b.WriteString2(p.bar(fitLeftRight(" n  nexuscode  /  Company", cv.headerStats(), usable)), "\r\n", cv.tabBar(usable), "\x1b[K\r\n")
+	runID := companyRowText.Replace(orDash(cv.st.ID))
+	if cv.st.ID == "" {
+		if cv.live != nil {
+			runID = "live"
+		} else {
+			runID = "saved"
+		}
+	}
+	title := p.bar(" n  nexuscode") + p.dim("  /  Company  ·  ") + p.strong(truncVisible(runID, 28))
+	stats := cv.headerStats()
+	if usable < 90 {
+		title = p.bar(" n  Company")
+	}
+	b.WriteString2(companyHeaderLine(title, stats, usable), "\r\n", cv.tabBar(usable), "\x1b[K\r\n")
 	bodyRows := cv.rows - 5
 	var body, side []string
 	if chatW > 0 {
@@ -605,41 +618,85 @@ func (cv *companyView) render() {
 }
 
 func (cv *companyView) headerStats() string {
-	if cv.live == nil {
-		return "history — read-only "
-	}
-	work, wait, done := 0, 0, 0
+	p := cv.pal
+	counts := map[string]int{}
+	tokens := 0
 	for _, n := range cv.st.Nodes {
-		switch n.Status {
-		case "working":
-			work++
-		case "waiting":
-			wait++
-		case "done", "failed", "stopped":
-			done++
+		counts[n.Status]++
+		tokens += n.Tokens
+	}
+	var parts []string
+	sep := p.dim(" · ")
+	if cv.live == nil {
+		parts = append(parts, p.dim("read-only"))
+	} else {
+		if len(cv.perms) > 0 {
+			word := "approvals"
+			if len(cv.perms) == 1 {
+				word = "approval"
+			}
+			parts = append(parts, p.warn(fmt.Sprintf("⚠ %d %s", len(cv.perms), word)))
+		}
+		root := cv.st.Nodes[cv.st.Root]
+		switch {
+		case cv.running && (root == nil || root.Status != "stopped"):
+			max := "∞"
+			if cv.st.MaxParallel > 0 {
+				max = fmt.Sprint(cv.st.MaxParallel)
+			}
+			parts = append(parts, fmt.Sprintf("running %d/%s", counts["working"], max))
+		case cv.running:
+			parts = append(parts, p.dim("idle"))
+		default:
+			parts = append(parts, p.dim("finished"))
 		}
 	}
-	max := "∞"
-	if cv.st.MaxParallel > 0 {
-		max = fmt.Sprint(cv.st.MaxParallel)
+	if counts["waiting"] > 0 {
+		parts = append(parts, fmt.Sprintf("waiting %d", counts["waiting"]))
 	}
-	return fmt.Sprintf("running %d/%s · waiting %d · done %d/%d · %s", work, max, wait, done, len(cv.st.Nodes), companyRowText.Replace(orDash(cv.st.RootAgent)))
+	if counts["done"] > 0 {
+		parts = append(parts, p.ok(fmt.Sprintf("done %d", counts["done"])))
+	}
+	if counts["failed"] > 0 {
+		parts = append(parts, p.err(fmt.Sprintf("failed %d", counts["failed"])))
+	}
+	if counts["stopped"] > 0 {
+		parts = append(parts, p.dim(fmt.Sprintf("stopped %d", counts["stopped"])))
+	}
+	if len(cv.st.Nodes) > 0 {
+		if cv.width >= 90 {
+			parts = append(parts, fmt.Sprintf("%d agents", len(cv.st.Nodes)))
+		}
+	}
+	if tokens > 0 && cv.width >= 90 {
+		parts = append(parts, p.dim(companyTokenCount(tokens)))
+	}
+	return strings.Join(parts, sep)
 }
 
 func (cv *companyView) runningStats() string {
+	p := cv.pal
 	if cv.live == nil {
-		return "company history"
+		return p.dim(" company history · read-only")
 	}
 	if len(cv.perms) > 0 {
-		return fmt.Sprintf(" %d permissions pending", len(cv.perms))
+		word := "approvals"
+		if len(cv.perms) == 1 {
+			word = "approval"
+		}
+		return p.warn(fmt.Sprintf(" ⚠ %d %s pending — Ctrl+B to review", len(cv.perms), word))
 	}
-	if !cv.running || (cv.st.Nodes[cv.st.Root] != nil && cv.st.Nodes[cv.st.Root].Status == "stopped") {
-		return " Root waiting for prompt"
+	root := cv.st.Nodes[cv.st.Root]
+	if !cv.running || (root != nil && root.Status == "stopped") {
+		if cv.st.Done {
+			return p.dim(" Company finished — Ctrl+Q to quit")
+		}
+		return p.accent(" Root idle — i messages the selected agent")
 	}
 	if len(cv.log) > 0 {
-		return companyRowText.Replace(cv.log[len(cv.log)-1])
+		return p.dim(" " + companyRowText.Replace(cv.log[len(cv.log)-1]))
 	}
-	return " " + oneLine(cv.st.Task)
+	return p.dim(" " + oneLine(cv.st.Task))
 }
 
 // renderMini keeps the company usable on very narrow or short terminals
@@ -683,73 +740,272 @@ func (cv *companyView) graphLines(w, rows int) []string {
 	return lines
 }
 
+// graphColumns splits the graph pane into the agent tree and a selected-agent
+// inspector when the pane is wide enough to make the inspector useful.
+func (cv *companyView) graphColumns(w int) (treeW, inspW int) {
+	if len(cv.graphRows) == 0 || w < 96 || cv.rows < 12 {
+		return w, 0
+	}
+	inspW = w * 36 / 100
+	if inspW < 34 {
+		inspW = 34
+	}
+	if inspW > 46 {
+		inspW = 46
+	}
+	treeW = w - inspW - 3
+	if treeW < 48 {
+		return w, 0
+	}
+	return treeW, inspW
+}
+
 func (cv *companyView) graphVisibleRows(w, rows int) []graphDisplayRow {
 	if rows <= 0 {
 		return nil
 	}
 	p := cv.pal
-	var lines []graphDisplayRow
-	appendLine := func(text string, index int) {
-		for _, line := range strings.Split(wrapVisible(truncVisible(text, w), w), "\n") {
-			lines = append(lines, graphDisplayRow{text: line, index: index})
+	treeW, inspW := cv.graphColumns(w)
+	var tree []graphDisplayRow
+	add := func(text string, idx int) {
+		for _, l := range strings.Split(wrapVisible(truncVisible(text, treeW), treeW), "\n") {
+			tree = append(tree, graphDisplayRow{text: l, index: idx})
 		}
 	}
-
-	appendLine("", -1)
-	selected := len(lines)
+	if len(cv.graphRows) == 0 {
+		msg := "No company agents yet — waiting for the first hire…"
+		if cv.live == nil {
+			msg = "No agents in this company history."
+		}
+		add("", -1)
+		add(p.dim(msg), -1)
+		if strings.TrimSpace(cv.st.Task) != "" {
+			add("", -1)
+			add(p.dim("task · "+oneLine(cv.st.Task)), -1)
+		}
+		return padGraphRows(tree, rows)
+	}
+	lastChild := map[string]string{}
+	for _, row := range cv.graphRows {
+		if n := cv.st.Nodes[row.id]; n != nil {
+			lastChild[n.Parent] = row.id
+		}
+	}
+	lastAt := map[int]bool{}
+	selected := 0
 	for i, r := range cv.graphRows {
 		n := cv.st.Nodes[r.id]
 		if n == nil {
 			continue
 		}
-		icon, status := cv.status(r.id)
-		branch := "├─"
-		line := fmt.Sprintf("%s%s%s %s · %s [%s/%s] · %s", strings.Repeat("  ", r.depth), branch+" ", icon, n.Name, n.Agent, n.Provider, n.Model, status)
-		if n.Tokens > 0 {
-			line += fmt.Sprintf(" · %d tok", n.Tokens)
+		prefix := ""
+		for d := 1; d <= r.depth; d++ {
+			switch {
+			case d < r.depth && lastAt[d]:
+				prefix += "   "
+			case d < r.depth:
+				prefix += "│  "
+			case lastChild[n.Parent] == r.id:
+				prefix += "└─ "
+			default:
+				prefix += "├─ "
+			}
 		}
-		if n.Summary != "" && (n.Status == "done" || n.Status == "failed") {
-			line += " · " + firstLineStr(n.Summary)
+		lastAt[r.depth] = lastChild[n.Parent] == r.id
+
+		icon, statusLabel := cv.status(r.id)
+		marker, markerPlain := "  ", 2
+		selectedRow := i == cv.graphSel && cv.focus != 2 && cv.activeTab() == companyGraphTab
+		if selectedRow {
+			marker = p.accent("▌ ")
 		}
-		if i == cv.graphSel && cv.focus != 2 && cv.activeTab() == companyGraphTab {
-			line = p.rev("> ") + line
+		name := companyRowText.Replace(n.Name)
+		short := companyShortStatus(statusLabel)
+		rightStyled := companyStatusStyle(p, short)
+		rightPlain := short
+		if tok := companyTokenCount(n.Tokens); tok != "" {
+			rightStyled = p.dim(tok) + "  " + rightStyled
+			rightPlain = tok + "  " + short
+		}
+		meta := ""
+		if n.Agent != "" || n.Model != "" {
+			m := n.Agent
+			if model := companyShortModel(n.Provider, n.Model); model != "" {
+				if m != "" {
+					m += " · "
+				}
+				m += model
+			}
+			if m != "" {
+				meta = "  " + companyRowText.Replace(m)
+			}
+		}
+		baseLen := markerPlain + visibleLen(prefix) + 2 // icon + space
+		nameRoom := treeW - baseLen - visibleLen(rightPlain) - 1
+		// Drop secondary columns before truncating the agent name.
+		if visibleLen(meta) > nameRoom-visibleLen(name) {
+			meta = ""
+		}
+		if nameRoom < 6 {
+			rightStyled, rightPlain = companyStatusStyle(p, short), short
+			nameRoom = treeW - baseLen - visibleLen(short) - 1
+		}
+		name = truncVisible(name, maxInt(6, nameRoom))
+		line := marker + p.dim(prefix) + icon + " "
+		if statusLabel == "failed" {
+			line += p.err(p.bold(name))
 		} else {
-			line = "  " + line
+			line += p.bold(name)
 		}
+		line += p.dim(meta)
+		gap := treeW - baseLen - visibleLen(name) - visibleLen(meta) - visibleLen(rightPlain)
+		if gap < 1 {
+			gap = 1
+		}
+		line += strings.Repeat(" ", gap) + rightStyled
 		if i == cv.graphSel {
-			selected = len(lines)
+			selected = len(tree)
 		}
-		appendLine(line, i)
+		add(line, i)
 	}
-	appendLine("", -1)
-	if len(lines) > rows {
-		// Window around the selected node, not the tail of the organization.
+	// Window around the selected row, never the tail of the organization.
+	if len(tree) > rows {
 		top := maxInt(0, selected-rows/2)
-		top = minInt(top, len(lines)-rows)
-		lines = lines[top : top+rows]
+		top = minInt(top, len(tree)-rows)
+		tree = tree[top : top+rows]
 	}
-	for len(lines) < rows {
-		lines = append(lines, graphDisplayRow{index: -1})
+	tree = padGraphRows(tree, rows)
+	if inspW == 0 {
+		return tree
 	}
-	return lines
+	id := cv.st.Root
+	if cv.graphSel >= 0 && cv.graphSel < len(cv.graphRows) {
+		id = cv.graphRows[cv.graphSel].id
+	}
+	insp := cv.graphInspector(id, inspW, rows)
+	texts := make([]string, rows)
+	for r := range texts {
+		texts[r] = tree[r].text
+	}
+	out := make([]graphDisplayRow, rows)
+	for r := 0; r < rows; r++ {
+		out[r] = graphDisplayRow{
+			text:  companyCell(texts, r, treeW) + " " + p.dim("│") + " " + companyCell(insp, r, inspW),
+			index: tree[r].index,
+		}
+	}
+	return out
 }
 
-// chatLinesFor renders one agent's chat: live feed rows when the run is
-// active, the persisted transcript for history.
-func (cv *companyView) chatLinesFor(id string, w, rows, scroll int) []string {
+func padGraphRows(rows []graphDisplayRow, n int) []graphDisplayRow {
+	for len(rows) < n {
+		rows = append(rows, graphDisplayRow{index: -1})
+	}
+	if len(rows) > n {
+		rows = rows[:n]
+	}
+	return rows
+}
+
+// graphInspector renders the selected agent's full brief, report or error so
+// the graph does not have to squeeze them into truncated one-liners.
+func (cv *companyView) graphInspector(id string, w, rows int) []string {
 	p := cv.pal
-	var lines []string
 	n := cv.st.Nodes[id]
 	if n == nil {
-		lines = append(lines, p.dim("(node gone)"))
-		return padTo(lines, rows)
+		return padTo([]string{p.dim("Select an agent to inspect.")}, rows)
 	}
-	icon, _ := cv.status(id)
-	head := fmt.Sprintf("%s %s — %s [%s/%s]", icon, n.Name, n.Agent, n.Provider, n.Model)
-	lines = append(lines, p.accent(p.bold(head)))
+	icon, label := cv.status(id)
+	var lines []string
+	lines = append(lines, icon+" "+p.bold(truncVisible(companyRowText.Replace(n.Name), w-2)))
+	lines = append(lines, companyStatusStyle(p, label))
+	var meta []string
+	if n.Agent != "" {
+		meta = append(meta, n.Agent)
+	}
+	if n.Provider != "" || n.Model != "" {
+		meta = append(meta, strings.Trim(strings.TrimSpace(n.Provider)+"/"+strings.TrimSpace(n.Model), "/"))
+	}
+	if len(meta) > 0 {
+		lines = append(lines, wrapAll(p.dim(companyRowText.Replace(strings.Join(meta, " · "))), w)...)
+	}
+	var info []string
+	if n.Tokens > 0 {
+		info = append(info, companyTokenCount(n.Tokens))
+	}
+	if n.Depth > 0 || n.Parent != "" {
+		info = append(info, fmt.Sprintf("depth %d", n.Depth))
+	}
+	if kids := orderChildren(&cv.st, id); len(kids) > 0 {
+		info = append(info, fmt.Sprintf("%d children", len(kids)))
+	}
+	if len(info) > 0 {
+		lines = append(lines, wrapAll(p.dim(strings.Join(info, " · ")), w)...)
+	}
+	section := func(title, text string, style func(string) string) {
+		if strings.TrimSpace(text) == "" {
+			return
+		}
+		lines = append(lines, "")
+		lines = append(lines, style(title))
+		for _, l := range strings.Split(wrap(companyRowText.Replace(text), w), "\n") {
+			lines = append(lines, l)
+		}
+	}
+	if label == "permission" {
+		section("APPROVAL", "Waiting for your approval — open the sidebar with Ctrl+B.", p.phase)
+	}
+	section("ERROR", n.Err, p.err)
+	section("REPORT", n.Summary, p.ok)
+	section("BRIEF", n.Instruction, p.dim)
+	if cv.live != nil && len(cv.chatFeed[id]) > 0 {
+		last := cv.chatFeed[id][len(cv.chatFeed[id])-1]
+		section("LATEST", oneLine(last.Text), p.dim)
+	}
+	if len(lines) > rows {
+		lines = lines[:rows]
+		if rows > 0 {
+			lines[rows-1] = p.dim("…")
+		}
+	}
+	return padTo(lines, rows)
+}
+
+// parentLabel names a parent sender without the redundant "parent · parent".
+func (cv *companyView) parentLabel(author, self string) string {
+	author = strings.TrimSpace(author)
+	if author == "" || author == "parent" || author == self {
+		return "parent"
+	}
+	return "parent · " + author
+}
+
+func (cv *companyView) chatLinesFor(id string, w, rows, scroll int) []string {
+	p := cv.pal
+	n := cv.st.Nodes[id]
+	if n == nil {
+		return padTo([]string{p.dim("(node gone)")}, rows)
+	}
+	if w < 8 {
+		w = 8
+	}
+	icon, label := cv.status(id)
+	headParts := []string{icon + " " + p.accent(p.bold(companyRowText.Replace(n.Name)))}
+	if n.Agent != "" {
+		headParts = append(headParts, p.dim(n.Agent))
+	}
+	if route := strings.Trim(strings.TrimSpace(n.Provider)+"/"+strings.TrimSpace(n.Model), "/"); route != "" {
+		headParts = append(headParts, p.dim(route))
+	}
+	if n.Tokens > 0 {
+		headParts = append(headParts, p.dim(companyTokenCount(n.Tokens)))
+	}
+	headParts = append(headParts, companyStatusStyle(p, label))
+	head := companyRowText.Replace(strings.Join(headParts, p.dim(" · ")))
+
 	// History uses the persisted conversation, not the ephemeral live feed.
 	// Keep brief/report fallbacks for older or partially saved runs, but do
-	// not repeat them when they are already present in the transcript.
+	// not repeat them when they already appear in the transcript or feed.
 	history := cv.live == nil && len(n.Messages) > 0
 	briefShown, reportShown := false, false
 	if history {
@@ -761,90 +1017,117 @@ func (cv *companyView) chatLinesFor(id string, w, rows, scroll int) []string {
 				reportShown = true
 			}
 		}
-	}
-	if !briefShown {
-		lines = append(lines, p.dim("▼ brief: "+oneLine(n.Instruction)))
-	}
-	if history {
-		for _, m := range n.Messages {
-			text := m.Content
-			switch m.Role {
-			case "user":
-				label := "[user]"
-				if m.Origin == "steer" {
-					label = "[user · steering]"
-				} else if m.Origin == "parent" {
-					label = "[parent" + agentSuffix(m.Agent) + "]"
-				}
-				text = p.warn("▼ " + label + " " + text)
-			case "assistant":
-				text = p.accent("[agent"+agentSuffix(n.Name)+"] ") + strings.TrimSpace(toolSpanRe.ReplaceAllString(text, ""))
-			case "tool":
-				text = p.dim("→ [tool] " + text)
-			default:
-				continue // system prompts are not chat rows
+	} else {
+		for _, l := range cv.chatFeed[id] {
+			t := strings.TrimSpace(l.Text)
+			if t == "" {
+				continue
 			}
-			if strings.TrimSpace(text) != "" {
-				lines = append(lines, strings.Split(text, "\n")...)
+			switch l.Kind {
+			case "parent", "user", "steer", "brief":
+				if t == strings.TrimSpace(n.Instruction) {
+					briefShown = true
+				}
+			case "reply":
+				if t == strings.TrimSpace(n.Summary) {
+					reportShown = true
+				}
 			}
 		}
 	}
-	if cv.live != nil && len(cv.chatFeed[id]) > 0 {
+
+	body := []string{}
+	appendMsg := func(badge, text string) {
+		text = strings.ReplaceAll(text, "\r\n", "\n")
+		for i, seg := range strings.Split(text, "\n") {
+			seg = companyRowText.Replace(seg)
+			if i == 0 {
+				body = append(body, companyRowText.Replace(badge)+seg)
+			} else {
+				body = append(body, "  "+seg)
+			}
+		}
+	}
+	if !briefShown && strings.TrimSpace(n.Instruction) != "" {
+		appendMsg(p.dim("▼ brief: "), n.Instruction)
+	}
+	if history {
+		for _, m := range n.Messages {
+			if strings.TrimSpace(m.Content) == "" {
+				continue
+			}
+			switch m.Role {
+			case "user":
+				label, badge := "user", p.warn
+				if m.Origin == "parent" {
+					label, badge = cv.parentLabel(m.Agent, ""), p.phase
+				} else if m.Origin == "steer" {
+					label = "user · steering"
+				}
+				appendMsg(badge("["+label+"] "), m.Content)
+			case "assistant":
+				appendMsg(p.accent("[agent"+agentSuffix(n.Name)+"] "), strings.TrimSpace(toolSpanRe.ReplaceAllString(m.Content, "")))
+			case "tool":
+				appendMsg(p.dim("→ [tool] "), m.Content)
+			}
+		}
+	}
+	if cv.live != nil {
 		for _, l := range cv.chatFeed[id] {
 			author := l.Author
-			if author == "" {
+			if author == "" && (l.Kind == "reply" || l.Kind == "steer") {
 				author = n.Name
 			}
-			badge := "[agent" + agentSuffix(author) + "] "
 			switch l.Kind {
 			case "reply":
-				for i, seg := range strings.Split(l.Text, "\n") {
-					if i == 0 {
-						lines = append(lines, p.accent(badge)+seg)
-					} else {
-						lines = append(lines, seg)
-					}
-				}
+				appendMsg(p.accent("[agent"+agentSuffix(author)+"] "), l.Text)
 			case "steer":
-				for i, seg := range strings.Split(l.Text, "\n") {
-					if i == 0 {
-						lines = append(lines, p.ok("[agent · steering"+agentSuffix(author)+"] ")+seg)
-					} else {
-						lines = append(lines, seg)
-					}
-				}
+				appendMsg(p.ok("[agent · steering"+agentSuffix(author)+"] "), l.Text)
 			case "user":
-				lines = append(lines, p.warn("[user · steering] "+oneLine(l.Text)))
+				appendMsg(p.warn("[user · steering] "), l.Text)
 			case "parent":
-				lines = append(lines, p.phase("[parent"+agentSuffix(l.Author)+"] "+oneLine(l.Text)))
+				appendMsg(p.phase("["+cv.parentLabel(l.Author, n.Name)+"] "), l.Text)
 			case "tool":
-				lines = append(lines, p.dim("[tool"+agentSuffix(l.Author)+"] "+oneLine(l.Text)))
+				appendMsg(p.dim("[tool"+agentSuffix(author)+"] "), l.Text)
 			case "note":
-				lines = append(lines, p.phase("[system] "+oneLine(l.Text)))
+				appendMsg(p.phase("[system] "), l.Text)
 			default:
-				lines = append(lines, p.dim("["+l.Kind+"] "+oneLine(l.Text)))
+				appendMsg(p.dim("["+l.Kind+"] "), l.Text)
 			}
 		}
 	}
 	if n.Summary != "" && !reportShown {
-		lines = append(lines, p.ok("✓ report: "+oneLine(n.Summary)))
+		appendMsg(p.ok("✓ report: "), n.Summary)
 	}
-	// scroll offset: 0 = pinned to the newest rows
-	wrapped := []string{}
-	for _, l := range lines {
+	if n.Err != "" {
+		appendMsg(p.err("✗ error: "), n.Err)
+	}
+	if len(body) == 0 {
+		body = append(body, p.dim("No activity yet — this agent has not replied."))
+	}
+	if rows < 2 {
+		return padTo([]string{truncVisible(head, w)}, rows)
+	}
+
+	bodyRows := rows - 1
+	var wrapped []string
+	for _, l := range body {
 		wrapped = append(wrapped, strings.Split(wrapVisible(l, w), "\n")...)
 	}
-	if scroll > 0 && len(wrapped) > rows {
-		off := scroll
-		if off > len(wrapped)-rows {
-			off = len(wrapped) - rows
-		}
-		wrapped = wrapped[:len(wrapped)-off]
+	maxOff := maxInt(0, len(wrapped)-bodyRows)
+	off := minInt(maxInt(0, scroll), maxOff)
+	end := len(wrapped) - off
+	if end > len(wrapped) {
+		end = len(wrapped)
 	}
-	if len(wrapped) > rows {
-		wrapped = wrapped[len(wrapped)-rows:]
+	start := maxInt(0, end-bodyRows)
+	tag := ""
+	if start > 0 {
+		tag = "  " + p.dim(fmt.Sprintf("↑ %d earlier", start))
 	}
-	return padTo(wrapped, rows)
+	out := []string{truncVisible(head+tag, w)}
+	out = append(out, wrapped[start:end]...)
+	return padTo(out, rows)
 }
 
 func padTo(lines []string, rows int) []string {

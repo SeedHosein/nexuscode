@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.8.23 (unreleased)
+
+- The Company TUI shows agents in a tree and counts done, failed and stopped agents separately. On wide screens, an inspector shows the selected agent’s brief, report and any error.
+- The chat header stays visible while you scroll. Errors appear in chat, and messages keep their original agent attribution.
+
 ## v1.8.22 (unreleased)
 
 - In Company mode, `hire` no longer prompts for approval by default, including in `acceptEdits`. Explicit `company` rules for `ask` and `deny` still apply. Employee tool permissions are unchanged.

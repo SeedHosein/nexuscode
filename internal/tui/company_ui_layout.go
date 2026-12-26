@@ -379,7 +379,8 @@ func (cv *companyView) pointer(col, row, delta int) {
 			r.h--
 			y--
 		}
-		if y >= 0 {
+		treeW, _ := cv.graphColumns(r.w)
+		if y >= 0 && x-r.x < treeW {
 			idx := cv.graphVisibleRows(r.w, r.h)[y].index
 			if idx >= 0 {
 				cv.park()

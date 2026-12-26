@@ -18,7 +18,7 @@
 <a class="skip-link" href="#main-content">Skip to content</a>
 <header class="docs-header">
 <div class="docs-header-inner">
-<a class="docs-brand" href="../../index.html"><img class="docs-logo" src="../../assets/logo.svg" width="32" height="32" alt="" aria-hidden="true"> nexuscode <span class="docs-version">v1.8.22</span></a>
+<a class="docs-brand" href="../../index.html"><img class="docs-logo" src="../../assets/logo.svg" width="32" height="32" alt="" aria-hidden="true"> nexuscode <span class="docs-version">v1.8.23</span></a>
 <details class="site-menu" open>
 <summary>Site navigation</summary>
 <nav aria-label="Main navigation"><a href="../../index.html">Home</a><a href="../index.html" aria-current="page">Docs</a><a href="company-mode.html" aria-current="page">Company</a><a href="../../spec.html">Specification</a><a href="../../coverage.html">Testing</a><a href="https://github.com/SeedHosein/nexuscode">GitHub ↗</a></nav>
@@ -342,7 +342,11 @@ custom tools/MCP integrations and keep secrets out of the project/task material.
 <h2 class="text-xl font-bold tracking-tight mt-6">Terminal surfaces and controls</h2>
 <p class="text-zinc-300 text-sm leading-7">In v1.8.7 company identity, navigation, task, counters and control hints use separate rows. Graph scrolling keeps the selected node in view rather than always showing the tail. Press <code>v</code> for split chats: narrow terminals show only the focused pane, <code>Tab</code> changes pane focus, and widening restores side-by-side panes. Selection and per-pane scroll offsets are retained. Leaving the company surface stops and joins its input reader before classic input resumes. Linux native-terminal checks cover this transition; Windows and Darwin runtime behavior has not been tested.</p>
 <p class="text-zinc-300 text-sm leading-7">The dedicated company surface opens on the permanent graph tab, with the root
-chat available. Nodes show status, provider/model routing and token counts.
+chat available. Follow the tree to see which agent hired each employee. The
+summary counts done, failed and stopped agents separately. On wide screens,
+select a node to inspect its brief, report and any error alongside the tree.
+Press Enter to open its chat. The header stays pinned while you scroll.
+Errors appear in the chat, and messages retain their original agent attribution.
 Statuses include pending, working, waiting, done, failed and stopped. You can steer
 a working node or continue a finished chat. The <code>talk</code> tool is for parent agents.</p>
 <div class="tw"><table>
@@ -548,7 +552,7 @@ controls; a shared parser accepting a flag does not establish end-to-end support
 </main>
 </div>
 <footer class="docs-footer">
-<div><a href="../../index.html">nexuscode</a> <span>v1.8.22 · portable AI coding agent in Go</span></div>
+<div><a href="../../index.html">nexuscode</a> <span>v1.8.23 · portable AI coding agent in Go</span></div>
 <nav aria-label="Footer navigation"><a href="../../docs/index.html">Documentation</a><a href="../../spec.html">Specification</a><a href="../../coverage.html">Testing</a><a href="https://github.com/SeedHosein/nexuscode">Source ↗</a></nav>
 </footer>
 

@@ -50,7 +50,7 @@ func TestCompanyClickUsesRenderedGraphRow(t *testing.T) {
 			}
 			frame := strings.Split(captureFrame(t, cv.render), "\r\n")
 			for row, line := range frame {
-				if !strings.Contains(line, fmt.Sprintf("node-%02d ·", selected)) {
+				if !strings.Contains(strings.SplitN(line, "│", 2)[0], fmt.Sprintf("node-%02d", selected)) {
 					continue
 				}
 				cv.key([]byte(fmt.Sprintf("\x1b[<0;5;%dM", row+1)))

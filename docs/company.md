@@ -183,7 +183,11 @@ custom tools/MCP integrations and keep secrets out of the project/task material.
 ## Terminal surfaces and controls
 
 The dedicated company surface opens on the permanent graph tab, with the root
-chat available. Nodes show status, provider/model routing and token counts.
+chat available. Follow the tree to see which agent hired each employee. The
+summary counts done, failed and stopped agents separately. On wide screens,
+select a node to inspect its brief, report and any error alongside the tree.
+Press Enter to open its chat. The header stays pinned while you scroll.
+Errors appear in the chat, and messages retain their original agent attribution.
 Statuses include pending, working, waiting, done, failed and stopped. You can steer
 a working node or continue a finished chat. The `talk` tool is for parent agents.
 
