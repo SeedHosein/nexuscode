@@ -135,7 +135,7 @@ func (w *fsWorkspace) load(root, id string) error {
 	if err != nil {
 		return err
 	}
-	v := &UI{a: a, sess: sess, store: store, reader: u.reader, color: u.color, agent: sess.Agent, mode: sess.Mode, provider: sess.Provider, model: sess.Model}
+	v := &UI{a: a, sess: sess, store: store, reader: u.reader, maxSteps: u.maxSteps, color: u.color, agent: sess.Agent, mode: sess.Mode, provider: sess.Provider, model: sess.Model}
 	if v.provider == "" {
 		v.provider = a.Cfg.Provider
 	}

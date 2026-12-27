@@ -97,3 +97,11 @@ func TestTUICompanyQueuesHistoryOpen(t *testing.T) {
 		t.Fatalf("company request = %q, want open (same as /company open)", u.companyTask)
 	}
 }
+func TestCompanyTurnStepLimit(t *testing.T) {
+	for _, limit := range []int{150, 3, 0} {
+		u := &UI{maxSteps: limit}
+		if got := engineOptsFor(u).MaxSteps; got != limit {
+			t.Errorf("Company engine options: got MaxSteps=%d, want %d", got, limit)
+		}
+	}
+}

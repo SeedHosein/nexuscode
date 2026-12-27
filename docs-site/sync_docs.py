@@ -13,7 +13,7 @@ from pathlib import Path
 from string import Template
 
 ROOT = Path(__file__).resolve().parent
-VERSION = '1.8.23'
+VERSION = '1.8.24'
 
 
 def load_data(root=ROOT):

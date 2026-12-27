@@ -53,6 +53,7 @@ type UI struct {
 	reader    *bufio.Reader
 	agent     string
 	mode      string
+	maxSteps  int
 	provider  string
 	model     string
 	last      string
@@ -109,6 +110,7 @@ func Run(o Options) error {
 		reader:   bufio.NewReader(os.Stdin),
 		agent:    o.Agent,
 		mode:     o.Mode,
+		maxSteps: o.MaxSteps,
 		color:    os.Getenv("NO_COLOR") == "" && tty,
 		provider: a.Cfg.Provider,
 		model:    a.Cfg.Model,
@@ -262,6 +264,7 @@ func (u *UI) prompt(prompt string) {
 	u.last = prompt
 	eng, err := u.a.NewEngine(app.EngineOpts{
 		Agent:    u.agent,
+		MaxSteps: u.maxSteps,
 		Mode:     u.mode,
 		Provider: u.provider,
 		Model:    u.model,
@@ -657,7 +660,7 @@ func (u *UI) slash(rest string) int {
 			fmt.Println("usage: fix <instruction>")
 			return actionNone
 		}
-		eng, err := u.a.NewEngine(app.EngineOpts{Agent: u.agent, Mode: u.mode, Provider: u.provider, Model: u.model, Ask: u.ask, Events: u.render}, u.sess)
+		eng, err := u.a.NewEngine(app.EngineOpts{Agent: u.agent, MaxSteps: u.maxSteps, Mode: u.mode, Provider: u.provider, Model: u.model, Ask: u.ask, Events: u.render}, u.sess)
 		if err != nil {
 			fmt.Println("engine:", err)
 			return actionNone
@@ -767,7 +770,7 @@ func (u *UI) orchestrate(args string) {
 		fmt.Println(`usage: /orchestrate "task"`)
 		return
 	}
-	eng, err := u.a.NewEngine(app.EngineOpts{Agent: u.agent, Provider: u.provider, Model: u.model, Ask: u.ask, Events: u.render}, u.sess)
+	eng, err := u.a.NewEngine(app.EngineOpts{Agent: u.agent, MaxSteps: u.maxSteps, Provider: u.provider, Model: u.model, Ask: u.ask, Events: u.render}, u.sess)
 	if err != nil {
 		fmt.Println("engine:", err)
 		return

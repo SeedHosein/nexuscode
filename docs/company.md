@@ -182,6 +182,8 @@ custom tools/MCP integrations and keep secrets out of the project/task material.
 
 ## Terminal surfaces and controls
 
+For example, `nexuscode tui --max-steps 40` passes 40 to the engine for normal turns and when you start or reopen a Company run. Without the flag, the TUI uses the configured limit (default: 25). A custom agent’s own step limit can take precedence.
+
 The dedicated company surface opens on the permanent graph tab, with the root
 chat available. Follow the tree to see which agent hired each employee. The
 summary counts done, failed and stopped agents separately. On wide screens,

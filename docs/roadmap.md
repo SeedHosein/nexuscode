@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current source: **v1.8.23** — The Company TUI shows agents in a tree and counts done, failed and stopped agents separately. On wide screens, an inspector shows the selected agent’s brief, report and any error. The chat header stays visible while you scroll. Errors appear in chat, and messages keep their original agent attribution. [Download v1.8.23](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.23). See [verification scope](qa-1.8.23.md).
+Current source: **v1.8.24** (unreleased) — The TUI now forwards `--max-steps` to the engine for normal turns and when you start or reopen a Company run. Previously, the TUI silently used the configured limit (default: 25) even when you supplied the flag. Custom agents can still set their own limits. [Download v1.8.23](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.23). See [QA pending](qa-1.8.24.md).
 
 ## Shipped since v1.6
 
