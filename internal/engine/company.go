@@ -44,6 +44,7 @@ const (
 	nodeWaiting = "waiting" // blocked in hire/talk waiting for employees
 	nodeDone    = "done"
 	nodeFailed  = "failed"
+	nodePaused  = "paused"
 	nodeStopped = "stopped" // user interrupt
 )
 
@@ -70,6 +71,7 @@ type CompanyNode struct {
 	ctx        context.Context
 	cancel     context.CancelFunc
 	waitingFor string
+	childPause error
 	notices    []string
 	eng        *Engine `json:"-"`
 }
@@ -107,6 +109,16 @@ type CompanyState struct {
 	Final            string                  `json:"final,omitempty"`
 	PermLog          []PermRequest           `json:"perm_log,omitempty"`
 	AlwaysAllowed    []string                `json:"always_allowed,omitempty"` // Legacy snapshots only; never grants permission.
+}
+
+// Paused reports unresolved recovery even when Done (all turns drained).
+func (s *CompanyState) Paused() bool {
+	for _, n := range s.Nodes {
+		if n != nil && n.Status == nodePaused {
+			return true
+		}
+	}
+	return false
 }
 
 // Company runs the hierarchy. Build one per run via NewCompany.
@@ -512,7 +524,7 @@ func RenderTree(st *CompanyState) string {
 	var b strings.Builder
 	icon := map[string]string{
 		nodePending: "◌", nodeWorking: "▶", nodeWaiting: "⏳",
-		nodeDone: "✓", nodeFailed: "✗", nodeStopped: "⏹",
+		nodeDone: "✓", nodeFailed: "✗", nodePaused: "⏸", nodeStopped: "⏹",
 	}
 	var walk func(id string, prefix string, last bool)
 	walk = func(id, prefix string, last bool) {

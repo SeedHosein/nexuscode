@@ -32,7 +32,7 @@ func companyStatusStyle(p palette, label string) string {
 		return p.err(label)
 	case "permission":
 		return p.phase(label)
-	case "waiting", "waiting for children":
+	case "paused", "waiting", "waiting for children":
 		return p.warn(label)
 	case "waiting for prompt":
 		return p.accent(label)

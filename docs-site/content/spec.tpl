@@ -5,7 +5,7 @@
 <tr><th>Field</th><th>Value</th></tr>
 <tr><td>Product</td><td><strong>nexuscode</strong> — portable, single-binary, plugin-extensible AI coding agent</td></tr>
 <tr><td>Module</td><td>the complete binary: <code>main.go</code>, <code>cmd_*.go</code> and 23 <code>internal/*</code> packages</td></tr>
-<tr><td>Covered version</td><td><strong>v1.8.24</strong> (<code>internal/app/app.go</code>, <code>const Version</code>)</td></tr>
+<tr><td>Covered version</td><td><strong>v1.8.25</strong> (<code>internal/app/app.go</code>, <code>const Version</code>)</td></tr>
 <tr><td>Status legend</td><td><span class="badge ok">Shipped v1.6.0</span> in this tree, tested where testable · <span class="badge">Partial (v1.6.0)</span> core path works, remainder specified · <span class="badge">Proposed (v1.7)</span> specified, not built</td></tr>
 <tr><td>Related docs</td><td><a href="docs/cli/commands.html">command guide</a> · <a href="docs/getting-started/install.html">setup</a> · <a href="docs/config/reference.html">configuration</a> · <a href="docs/getting-started/workspace.html">architecture</a> · <a href="coverage.html">testing</a> · <code>docs/reference-coverage.md</code></td></tr>
 </table></div>
@@ -140,7 +140,7 @@
 <tr><td>FR-1.2</td><td>The engine SHALL parse single-line <code>&lt;tool&gt;{"name","args"}</code> calls with balanced-JSON scanning and surface a <code>parse_error</code> result the model can self-correct.</td><td><span class="badge ok">Shipped v1.6.0</span></td><td>Must</td></tr>
 <tr><td>FR-1.3</td><td>Every provider request SHALL set <code>Stop: ["&lt;/tool&gt;"]</code>.</td><td><span class="badge ok">Shipped v1.6.0</span></td><td>Must</td></tr>
 <tr><td>FR-1.4</td><td>Requests SHALL be token-economical: <strong>60-message</strong> history cap, <strong>24,000-char</strong> tool-output cap, <strong>6 KB</strong> AGENTS.md excerpt, depth-2/120-entry workspace tree.</td><td><span class="badge ok">Shipped v1.6.0</span></td><td>Must</td></tr>
-<tr><td>FR-1.5</td><td>The engine SHALL reject an empty prompt and convert an empty provider response into an actionable error.</td><td><span class="badge ok">Shipped v1.6.0</span></td><td>Must</td></tr>
+<tr><td>FR-1.5</td><td>The engine SHALL reject an empty prompt and report an actionable error if an empty final response persists after bounded recovery within request and cost budgets.</td><td><span class="badge ok">Shipped v1.6.0</span></td><td>Must</td></tr>
 <tr><td>FR-1.6</td><td>The engine SHALL stream typed events to attached listeners (TUI, <code>serve</code>, <code>--stream-json</code>).</td><td><span class="badge ok">Shipped v1.6.0</span></td><td>Must</td></tr>
 <tr><td>FR-1.7</td><td>The engine SHALL run the hook chain around every run and tool call.</td><td><span class="badge ok">Shipped v1.6.0</span></td><td>Should</td></tr>
 <tr><td>FR-1.8</td><td>Write/edit executions SHALL trigger git snapshots when <code>git_snapshots</code> is enabled.</td><td><span class="badge ok">Shipped v1.6.0</span></td><td>Should</td></tr>

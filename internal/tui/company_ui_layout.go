@@ -21,6 +21,8 @@ func (cv *companyView) status(id string) (string, string) {
 		return p.ok("▶"), "running"
 	case "waiting":
 		return p.warn("◇"), "waiting for children"
+	case "paused":
+		return p.warn(companyIcon["paused"]), "paused"
 	case "failed":
 		return p.err("✗"), "failed"
 	case "stopped":

@@ -24,7 +24,7 @@ const (
 )
 
 var companyIcon = map[string]string{
-	"pending": "◌", "working": "▶", "waiting": "⏳", "done": "✓", "failed": "✗", "stopped": "⏹",
+	"pending": "◌", "working": "▶", "waiting": "⏳", "done": "✓", "failed": "✗", "stopped": "⏹", "paused": "⏸",
 }
 
 // companyView is one company surface session.
@@ -647,9 +647,12 @@ func (cv *companyView) headerStats() string {
 			parts = append(parts, fmt.Sprintf("running %d/%s", counts["working"], max))
 		case cv.running:
 			parts = append(parts, p.dim("idle"))
-		default:
+		case counts["paused"] == 0:
 			parts = append(parts, p.dim("finished"))
 		}
+	}
+	if counts["paused"] > 0 {
+		parts = append(parts, p.warn(fmt.Sprintf("paused %d", counts["paused"])))
 	}
 	if counts["waiting"] > 0 {
 		parts = append(parts, fmt.Sprintf("waiting %d", counts["waiting"]))
@@ -688,6 +691,9 @@ func (cv *companyView) runningStats() string {
 	}
 	root := cv.st.Nodes[cv.st.Root]
 	if !cv.running || (root != nil && root.Status == "stopped") {
+		if cv.st.Paused() {
+			return p.warn(" Recovery paused — select a paused agent and press i to resume")
+		}
 		if cv.st.Done {
 			return p.dim(" Company finished — Ctrl+Q to quit")
 		}
@@ -955,7 +961,11 @@ func (cv *companyView) graphInspector(id string, w, rows int) []string {
 	if label == "permission" {
 		section("APPROVAL", "Waiting for your approval — open the sidebar with Ctrl+B.", p.phase)
 	}
-	section("ERROR", n.Err, p.err)
+	if n.Status == "paused" {
+		section("RECOVERY", n.Err, p.warn)
+	} else {
+		section("ERROR", n.Err, p.err)
+	}
 	section("REPORT", n.Summary, p.ok)
 	section("BRIEF", n.Instruction, p.dim)
 	if cv.live != nil && len(cv.chatFeed[id]) > 0 {
@@ -1099,7 +1109,9 @@ func (cv *companyView) chatLinesFor(id string, w, rows, scroll int) []string {
 	if n.Summary != "" && !reportShown {
 		appendMsg(p.ok("✓ report: "), n.Summary)
 	}
-	if n.Err != "" {
+	if n.Status == "paused" {
+		appendMsg(p.warn("⏸ paused: "), n.Err)
+	} else if n.Err != "" {
 		appendMsg(p.err("✗ error: "), n.Err)
 	}
 	if len(body) == 0 {

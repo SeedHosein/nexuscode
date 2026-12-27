@@ -158,6 +158,10 @@ func (h *hireTool) Exec(ctx context.Context, args map[string]any, _ func(string)
 		h.node.Status = nodeWorking
 	}
 	h.node.waitingFor = ""
+	if errors.Is(err, ErrRecoveryPaused) && ctx.Err() == nil {
+		h.node.childPause = fmt.Errorf("employee %s (%s) paused: %w", node.ID, node.Name, err)
+		return h.node.childPause.Error(), nil
+	}
 	if errors.Is(err, context.Canceled) {
 		return stopReport(node), nil
 	}
@@ -174,6 +178,11 @@ func (c *Company) notifyParentOfDeny(node *CompanyNode, op, target string) {
 	defer c.mu.Unlock()
 	parent := c.st.Nodes[node.Parent]
 	if c.closing || parent == nil || parent.Status == nodeStopped || node.ctx == nil || node.ctx.Err() != nil {
+		return
+	}
+	if parent.Status == nodePaused {
+		c.appendChat(parent, ChatLine{Kind: "note", Text: esc, Source: "system", Author: "company"})
+		c.recordNotice(parent, esc)
 		return
 	}
 	if parent.cancel != nil {
@@ -269,6 +278,10 @@ func (t *talkTool) Exec(ctx context.Context, args map[string]any, _ func(string)
 	t.node.waitingFor = ""
 	if ctx.Err() == nil {
 		t.node.Status = nodeWorking
+	}
+	if errors.Is(err, ErrRecoveryPaused) && ctx.Err() == nil {
+		t.node.childPause = fmt.Errorf("employee %s (%s) paused: %w", child.ID, child.Name, err)
+		return t.node.childPause.Error(), nil
 	}
 	if errors.Is(err, context.Canceled) {
 		return stopReport(child), nil

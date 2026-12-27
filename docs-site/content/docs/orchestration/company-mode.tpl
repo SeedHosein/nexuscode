@@ -256,7 +256,7 @@ summary counts done, failed and stopped agents separately. On wide screens,
 select a node to inspect its brief, report and any error alongside the tree.
 Press Enter to open its chat. The header stays pinned while you scroll.
 Errors appear in the chat, and messages retain their original agent attribution.
-Statuses include pending, working, waiting, done, failed and stopped. You can steer
+Statuses include pending, working, waiting, paused, done, failed and stopped. You can steer
 a working node or continue a finished chat. The <code>talk</code> tool is for parent agents.</p>
 <div class="tw"><table>
 <thead>
@@ -335,6 +335,10 @@ the session. Ctrl+T opens a new session tab.</p>
 <p class="text-zinc-300 text-sm leading-7">The web/GUI workspace can start and follow live company runs, poll graph and per-node chats, steer one node or active nodes, and reopen saved runs as live continuable companies through <code>GET /api/company/live</code>, <code>GET /api/company/live/{id}</code> and <code>POST /api/company/steer</code>. The stored-history routes <code>GET /api/company/runs</code> and <code>GET /api/company/runs/{id}</code> remain read-only snapshots with graph and transcript data. Browser permission asks appear in a modal (Allow once / Always Allow when available / Deny) and post to <code>POST /api/permission</code> or <code>POST /api/company/permission</code>; headless permission asks remain denied by default.</p>
 <p class="text-zinc-300 text-sm leading-7">The Company view draws the run as a node-and-edge tree: director, team,
 sub-team and further pod levels are laid out in depth columns with SVG connectors and child ports, each card shows its status icon, role, tokens and model, and the header counts nodes and statuses with a colour legend. Selecting a card highlights the path to the director and opens that node's chat; arrow keys, Home and End move between nodes. The stage is centred when it fits and scrolls inside its frame when it does not, and the session header shows the company run id.</p>
+<h3 class="text-lg font-bold tracking-tight mt-4">Empty final responses</h3>
+<p>When a provider returns an empty final response, the engine retries once without streaming, then once with locally compressed context. If the reply is still empty, it tries the configured fallback providers in order until one answers. Recovery requests count toward <code>--max-requests</code> and estimated <code>--max-cost</code>. The engine does not retain provider reasoning text.</p>
+<p>If recovery fails, select the <code>paused</code> Company node, press <code>i</code>, type a follow-up and press Enter. Check the workspace and tool results first: a resumed agent may repeat an action. See <a href="../config/providers.html#recovery">provider recovery settings</a>.</p>
+
 <h2 class="text-xl font-bold tracking-tight mt-6">Persistence, history and interruption</h2>
 <p class="text-zinc-300 text-sm leading-7">Runs are saved under the project root at <code>.nexuscode/company/&lt;id&gt;.json</code> as state
 changes and at termination. Saved state includes the task, root, parallel setting,

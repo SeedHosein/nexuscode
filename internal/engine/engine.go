@@ -255,7 +255,6 @@ func (e *Engine) loop(ctx context.Context, prompt string) (string, error) {
 	if e.system == "" {
 		e.system = e.composeSystem()
 	}
-	var validationErrs []string
 	retries := 0
 	for step := 1; step <= e.opts.MaxSteps; step++ {
 		// a cancelled context aborts the turn immediately — a provider that
@@ -273,22 +272,21 @@ func (e *Engine) loop(ctx context.Context, prompt string) (string, error) {
 			e.handleSteer(ctx, s)
 		}
 		// request budget (FR-1.12)
-		if e.opts.MaxRequests > 0 && e.requests >= e.opts.MaxRequests {
-			return e.finalize(fmt.Sprintf("Request budget reached (%d requests); run aborted.", e.opts.MaxRequests))
+		if limit := e.budgetReached(); limit != "" {
+			return e.finalize(limit)
 		}
-		if e.opts.MaxCostUSD > 0 && e.spend >= e.opts.MaxCostUSD {
-			return e.finalize(fmt.Sprintf("Cost budget reached ($%.2f ≥ $%.2f); run aborted.", e.spend, e.opts.MaxCostUSD))
+		view := e.turnView(ctx)
+		if limit := e.budgetReached(); limit != "" {
+			return e.finalize(limit)
 		}
-		// compaction view of the transcript (FR-5.1)
-		view := e.transcriptView(prompt, validationErrs)
 		req := model.Request{System: e.system, Messages: view, Stop: []string{"</tool>"}}
 		e.emit(Event{Type: "step", Data: map[string]any{"step": step, "messages": len(req.Messages)}})
 		resp, perr := e.callProvider(ctx, req)
-		if perr == nil && strings.TrimSpace(resp.Content) == "" && resp.Usage.Completion > 0 && ctx.Err() == nil {
-			// reasoning models sometimes spend the whole completion thinking and
-			// return no content — one immediate retry usually recovers
-			e.emit(Event{Type: "info", Content: "empty completion (likely reasoning-only reply) — retrying once"})
-			resp, perr = e.callProvider(ctx, req)
+		if errors.Is(perr, ErrRecoveryPaused) {
+			if err := e.opts.Store.Save(e.opts.Session); err != nil {
+				return "", fmt.Errorf("%w; checkpoint failed: %v", perr, err)
+			}
+			return "", perr
 		}
 		if perr != nil {
 			telemetry.Event(e.opts.Telemetry, "tool_error", map[string]any{"stage": "provider", "error": perr.Error()})
@@ -296,18 +294,6 @@ func (e *Engine) loop(ctx context.Context, prompt string) (string, error) {
 			_ = e.opts.Store.Save(e.opts.Session)
 			return "", fmt.Errorf("provider %s failed: %w", e.Provider.Name(), perr)
 		}
-		if strings.TrimSpace(resp.Content) == "" {
-			// FR-1.5: empty responses surface actionable errors
-			hint := "check connectivity and /doctor"
-			if resp.Usage.Completion > 0 {
-				hint = fmt.Sprintf("%d completion tokens were consumed but no content arrived — the model likely produced a reasoning-only reply; pick a non-reasoning model or retry", resp.Usage.Completion)
-			}
-			return "", fmt.Errorf("provider %s returned an empty response (prompt=%d, completion=%d tokens); %s", e.Provider.Name(), resp.Usage.Prompt, resp.Usage.Completion, hint)
-		}
-		e.requests++
-		e.opts.Session.Tokens += resp.Usage.Prompt + resp.Usage.Completion
-		e.spend += estimateCost(e.opts.Pricing, e.opts.ProviderName, e.Model, resp.Usage)
-
 		calls := parseToolCalls(resp.Content)
 		e.opts.Session.Messages = append(e.opts.Session.Messages, model.Message{Role: "assistant", Content: resp.Content, Origin: "assistant", Agent: e.agentLabel(), Tokens: resp.Usage.Completion, Time: stamp()})
 		if len(calls) == 0 {
@@ -320,7 +306,6 @@ func (e *Engine) loop(ctx context.Context, prompt string) (string, error) {
 			// candidate final answer; structured-output validation (FR-13.4)
 			if e.opts.JSONSchema != "" && retries < e.opts.StructuredRetries {
 				if errs := validateSchemaText(e.opts.JSONSchema, resp.Content); len(errs) > 0 {
-					validationErrs = errs
 					retries++
 					e.emit(Event{Type: "info", Content: "structured output failed validation; retrying with errors fed back"})
 					e.opts.Session.Messages = append(e.opts.Session.Messages, model.Message{
@@ -377,38 +362,10 @@ func (e *Engine) providerCallFn(ctx context.Context, req model.Request, streamFn
 	} else if e.opts.Events != nil {
 		onToken = func(tok string) { e.emit(Event{Type: "token", Content: tok}) }
 	}
-	resp, err := e.attempt(ctx, req, onToken)
-	if err == nil {
-		return resp, nil
+	if streamFn != nil {
+		return e.billed(ctx, e.Provider, req, onToken)
 	}
-	if !isTransportErr(err) {
-		return resp, err
-	}
-	for _, fb := range e.opts.Fallbacks {
-		if fb == e.opts.ProviderName {
-			continue
-		}
-		prov, berr := e.opts.Reg.Build(fb)
-		if berr != nil {
-			continue
-		}
-		e.emit(Event{Type: "status", Content: fmt.Sprintf("failing over to provider %s", fb)})
-		prev := e.Provider
-		e.Provider = prov
-		resp, err = e.attempt(ctx, req, onToken)
-		if err == nil {
-			e.opts.Session.Provider = fb // failover noted in session metadata
-			return resp, nil
-		}
-		e.Provider = prev
-	}
-	return resp, err
-}
-
-func (e *Engine) attempt(ctx context.Context, req model.Request, onToken func(string)) (model.Response, error) {
-	e.emit(Event{Type: "status", Content: "requesting " + e.Provider.Name()})
-	resp, err := e.Provider.Complete(ctx, req, onToken)
-	return resp, err
+	return e.recoverCompletion(ctx, req, onToken)
 }
 
 func isTransportErr(err error) bool {

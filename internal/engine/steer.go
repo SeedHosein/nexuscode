@@ -167,13 +167,13 @@ func (e *Engine) handleSteer(ctx context.Context, s steerSignal) {
 		}})
 		return
 	}
+	if resp.Incomplete || resp.HasToolCalls {
+		return
+	}
 	reply := strings.TrimSpace(resp.Content)
 	if i := strings.Index(reply, "<tool>"); i >= 0 {
 		reply = strings.TrimSpace(reply[:i])
 	}
-	e.requests++
-	e.opts.Session.Tokens += resp.Usage.Prompt + resp.Usage.Completion
-	e.spend += estimateCost(e.opts.Pricing, e.opts.ProviderName, e.Model, resp.Usage)
 	if reply != "" {
 		e.opts.Session.Messages = append(e.opts.Session.Messages, model.Message{
 			Role: "assistant", Content: reply, Origin: "assistant", Agent: label,

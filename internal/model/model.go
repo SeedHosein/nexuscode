@@ -31,10 +31,11 @@ type Message struct {
 
 // Request is one provider call; tool results travel as user-role messages.
 type Request struct {
-	System    string
-	Messages  []Message
-	Stop      []string
-	MaxTokens int
+	System          string
+	Messages        []Message
+	Stop            []string
+	MaxTokens       int
+	ReasoningEffort string
 }
 
 // Usage carries token accounting (FR-1.9); CacheRead reports prompt-cache
@@ -47,9 +48,76 @@ type Usage struct {
 
 // Response is one completion.
 type Response struct {
-	Content string
-	Usage   Usage
-	Err     string // provider-classified transport error text, empty on success
+	Content      string
+	Usage        Usage
+	Err          string // provider-classified transport error text, empty on success
+	FinishReason string // allowlisted: length|stop|tool_calls|content_filter|refusal|unknown
+	HasReasoning bool
+	HasToolCalls bool
+	Incomplete   bool
+}
+
+// normalizeFinishReason maps provider-specific stop reasons onto the safe,
+// fixed allowlist; any unrecognized value becomes "unknown" so provider
+// internals are never surfaced.
+func normalizeFinishReason(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "stop", "end_turn", "stop_sequence", "end":
+		return "stop"
+	case "length", "max_tokens", "max_output_tokens":
+		return "length"
+	case "tool_calls", "tool_use", "function_call":
+		return "tool_calls"
+	case "content_filter":
+		return "content_filter"
+	case "refusal":
+		return "refusal"
+	default:
+		return "unknown"
+	}
+}
+
+// A stream may end with a reason, a terminal marker, or both.
+type completion struct {
+	Response
+	text      strings.Builder
+	terminal  bool
+	malformed bool
+}
+
+func (c *completion) finish(raw string) {
+	if strings.TrimSpace(raw) == "" {
+		return
+	}
+	c.terminal = true
+	c.FinishReason = normalizeFinishReason(raw)
+	if c.FinishReason == "tool_calls" {
+		c.HasToolCalls = true
+	}
+}
+
+func (c *completion) result(err error) (Response, error) {
+	c.Content = c.text.String()
+	if c.FinishReason == "" {
+		c.FinishReason = "unknown"
+	}
+	c.Incomplete = err != nil || c.malformed || !c.terminal || c.FinishReason == "length" || c.FinishReason == "content_filter" || c.FinishReason == "refusal"
+	return c.Response, err
+}
+
+func (c *completion) emit(text string, onToken func(string)) {
+	if text == "" {
+		return
+	}
+	c.text.WriteString(text)
+	if onToken != nil {
+		onToken(text)
+	}
+}
+
+func nonEmptyJSON(raw json.RawMessage) bool {
+	s := strings.TrimSpace(string(raw))
+	return s != "" && s != "null" && s != `""` && s != "[]" && s != "{}"
 }
 
 // Provider is the minimal surface every adapter implements.
@@ -92,6 +160,15 @@ type ProviderCfg struct {
 	Headers           map[string]string `json:"headers,omitempty"`
 	Script            string            `json:"script,omitempty"`       // mock provider fixture
 	PromptCache       bool              `json:"prompt_cache,omitempty"` // Anthropic cache_control on the system prompt (FR-1.11)
+	Recovery          RecoveryCfg       `json:"recovery,omitempty"`
+}
+
+// RecoveryCfg tunes provider recovery behavior for incomplete turns.
+type RecoveryCfg struct {
+	Disabled        bool `json:"disabled,omitempty"`
+	LowEffort       bool `json:"low_effort,omitempty"`
+	MaxOutputTokens int  `json:"max_output_tokens,omitempty"`
+	ContextChars    int  `json:"context_chars,omitempty"`
 }
 
 func (c ProviderCfg) endpoint() string {
@@ -135,12 +212,13 @@ func NewOpenAI(name, typ, baseURL, apiKey, model string, headers map[string]stri
 }
 
 type oaReq struct {
-	Model      string       `json:"model"`
-	Messages   []oaMsg      `json:"messages"`
-	Stop       []string     `json:"stop,omitempty"`
-	Stream     bool         `json:"stream"`
-	MaxToks    int          `json:"max_tokens,omitempty"`
-	StreamOpts *oaStreamOpt `json:"stream_options,omitempty"`
+	Model           string       `json:"model"`
+	Messages        []oaMsg      `json:"messages"`
+	Stop            []string     `json:"stop,omitempty"`
+	Stream          bool         `json:"stream"`
+	MaxToks         int          `json:"max_tokens,omitempty"`
+	ReasoningEffort string       `json:"reasoning_effort,omitempty"`
+	StreamOpts      *oaStreamOpt `json:"stream_options,omitempty"`
 }
 type oaStreamOpt struct {
 	IncludeUsage bool `json:"include_usage"`
@@ -148,6 +226,23 @@ type oaStreamOpt struct {
 type oaMsg struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
+}
+
+// Only Content is visible; other fields contribute presence flags only.
+type oaMessage struct {
+	Content          string          `json:"content"`
+	ReasoningContent json.RawMessage `json:"reasoning_content"`
+	Reasoning        json.RawMessage `json:"reasoning"`
+	ReasoningDetails json.RawMessage `json:"reasoning_details"`
+	ToolCalls        json.RawMessage `json:"tool_calls"`
+	FunctionCall     json.RawMessage `json:"function_call"`
+}
+
+func (c *completion) openAI(m oaMessage, reason string, onToken func(string)) {
+	c.finish(reason)
+	c.HasReasoning = c.HasReasoning || nonEmptyJSON(m.ReasoningContent) || nonEmptyJSON(m.Reasoning) || nonEmptyJSON(m.ReasoningDetails)
+	c.HasToolCalls = c.HasToolCalls || nonEmptyJSON(m.ToolCalls) || nonEmptyJSON(m.FunctionCall)
+	c.emit(m.Content, onToken)
 }
 
 func (p *openaiProvider) Name() string { return p.name }
@@ -160,6 +255,7 @@ func (p *openaiProvider) Complete(ctx context.Context, req Request, onToken func
 	}
 	body.Stop = req.Stop
 	body.MaxToks = req.MaxTokens
+	body.ReasoningEffort = strings.TrimSpace(req.ReasoningEffort)
 	if req.System != "" {
 		body.Messages = append(body.Messages, oaMsg{Role: "system", Content: req.System})
 	}
@@ -182,7 +278,8 @@ func (p *openaiProvider) Complete(ctx context.Context, req Request, onToken func
 		var out struct {
 			errorFrame
 			Choices []struct {
-				Message struct{ Content string } `json:"message"`
+				Message      oaMessage `json:"message"`
+				FinishReason string    `json:"finish_reason"`
 			} `json:"choices"`
 			Usage Usage `json:"usage"`
 		}
@@ -192,61 +289,65 @@ func (p *openaiProvider) Complete(ctx context.Context, req Request, onToken func
 			}
 			return Response{}, errResponse
 		}
-		content := ""
+		c := completion{terminal: true}
+		c.Usage = out.Usage
 		if len(out.Choices) > 0 {
-			content = out.Choices[0].Message.Content
+			ch := out.Choices[0]
+			c.openAI(ch.Message, ch.FinishReason, nil)
 		}
-		return Response{Content: content, Usage: out.Usage}, nil
+		return c.result(nil)
 	}
 	return p.streamSSE(resp, onToken)
 }
 
 // streamSSE parses the OpenAI SSE shape and returns the accumulated response.
 func (p *openaiProvider) streamSSE(resp *http.Response, onToken func(string)) (Response, error) {
-	var content strings.Builder
-	var usage Usage
+	var c completion
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if event, ok := strings.CutPrefix(line, "event:"); ok && strings.TrimSpace(event) == "error" {
-			return Response{Content: content.String(), Usage: usage}, errStream
+			return c.result(errStream)
 		}
 		if !strings.HasPrefix(line, "data:") {
 			continue
 		}
 		payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 		if payload == "[DONE]" {
+			c.terminal = true
 			break
 		}
 		var ev struct {
 			errorFrame
 			Choices []struct {
-				Delta struct{ Content string } `json:"delta"`
+				Delta        oaMessage `json:"delta"`
+				FinishReason string    `json:"finish_reason"`
 			} `json:"choices"`
 			Usage *Usage `json:"usage"`
 		}
 		err := json.Unmarshal([]byte(payload), &ev)
 		if ev.failed() {
-			return Response{Content: content.String(), Usage: usage}, errStream
+			return c.result(errStream)
 		}
 		if err != nil {
-			continue // tolerate keep-alives and partial events
+			// A damaged data frame means the stream cannot be trusted as complete.
+			if payload != "" {
+				c.malformed = true
+			}
+			continue
 		}
 		if ev.Usage != nil {
-			usage = *ev.Usage
+			c.Usage = *ev.Usage
 		}
 		for _, ch := range ev.Choices {
-			if ch.Delta.Content != "" {
-				content.WriteString(ch.Delta.Content)
-				onToken(ch.Delta.Content)
-			}
+			c.openAI(ch.Delta, ch.FinishReason, onToken)
 		}
 	}
 	if err := sc.Err(); err != nil {
-		return Response{Content: content.String(), Usage: usage}, transportError(err)
+		return c.result(transportError(err))
 	}
-	return Response{Content: content.String(), Usage: usage}, nil
+	return c.result(nil)
 }
 
 func (p *openaiProvider) post(ctx context.Context, path string, body any) (*http.Response, error) {
@@ -374,6 +475,23 @@ func (p *anthropicProvider) systemBlock(system string) json.RawMessage {
 	return b
 }
 
+type anBlock struct {
+	Type       string `json:"type"`
+	Text       string `json:"text"`
+	StopReason string `json:"stop_reason"`
+}
+
+func (c *completion) anthropic(block anBlock, onToken func(string)) {
+	switch block.Type {
+	case "text", "text_delta":
+		c.emit(block.Text, onToken)
+	case "thinking", "redacted_thinking", "thinking_delta", "signature_delta":
+		c.HasReasoning = true
+	case "tool_use", "server_tool_use", "input_json_delta":
+		c.HasToolCalls = true
+	}
+}
+
 func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken func(string)) (Response, error) {
 	body := anReq{Model: p.model, System: p.systemBlock(req.System), StopSeqs: req.Stop, Stream: onToken != nil, MaxTokens: req.MaxTokens}
 	if body.MaxTokens == 0 {
@@ -432,10 +550,9 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken f
 	if onToken == nil {
 		var out struct {
 			errorFrame
-			Content []struct {
-				Text string `json:"text"`
-			} `json:"content"`
-			Usage struct {
+			Content    []anBlock `json:"content"`
+			StopReason string    `json:"stop_reason"`
+			Usage      struct {
 				Input     int `json:"input_tokens"`
 				Output    int `json:"output_tokens"`
 				CacheRead int `json:"cache_read_input_tokens"`
@@ -447,20 +564,21 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken f
 			}
 			return Response{}, errResponse
 		}
-		var sb strings.Builder
-		for _, c := range out.Content {
-			sb.WriteString(c.Text)
+		c := completion{terminal: true}
+		c.finish(out.StopReason)
+		c.Usage = Usage{Prompt: out.Usage.Input, Completion: out.Usage.Output, CacheRead: out.Usage.CacheRead}
+		for _, block := range out.Content {
+			c.anthropic(block, nil)
 		}
-		return Response{Content: sb.String(), Usage: Usage{Prompt: out.Usage.Input, Completion: out.Usage.Output, CacheRead: out.Usage.CacheRead}}, nil
+		return c.result(nil)
 	}
-	var content strings.Builder
-	var usage Usage
+	var c completion
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if event, ok := strings.CutPrefix(line, "event:"); ok && strings.TrimSpace(event) == "error" {
-			return Response{Content: content.String(), Usage: usage}, errStream
+			return c.result(errStream)
 		}
 		if !strings.HasPrefix(line, "data:") {
 			continue
@@ -469,9 +587,8 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken f
 		var ev struct {
 			errorFrame
 
-			Delta struct {
-				Text string `json:"text"`
-			} `json:"delta"`
+			Block   anBlock `json:"content_block"`
+			Delta   anBlock `json:"delta"`
 			Message struct {
 				Usage struct {
 					Input     int `json:"input_tokens"`
@@ -487,33 +604,39 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken f
 		}
 		err := json.Unmarshal([]byte(payload), &ev)
 		if ev.failed() {
-			return Response{Content: content.String(), Usage: usage}, errStream
+			return c.result(errStream)
 		}
 		if err != nil {
+			if payload != "" {
+				c.malformed = true
+			}
 			continue
 		}
 		switch ev.Type {
+		case "content_block_start":
+			c.anthropic(ev.Block, onToken)
 		case "content_block_delta":
-			if ev.Delta.Text != "" {
-				content.WriteString(ev.Delta.Text)
-				onToken(ev.Delta.Text)
-			}
+			c.anthropic(ev.Delta, onToken)
+		case "message_stop":
+			c.terminal = true
+			return c.result(nil)
 		case "message_start":
-			usage.Prompt = ev.Message.Usage.Input
-			usage.CacheRead = ev.Message.Usage.CacheRead
+			c.Usage.Prompt = ev.Message.Usage.Input
+			c.Usage.CacheRead = ev.Message.Usage.CacheRead
 		case "message_delta":
+			c.finish(ev.Delta.StopReason)
 			if ev.Usage != nil {
-				usage.Completion = ev.Usage.Output
+				c.Usage.Completion = ev.Usage.Output
 				if ev.Usage.CacheRead > 0 {
-					usage.CacheRead = ev.Usage.CacheRead
+					c.Usage.CacheRead = ev.Usage.CacheRead
 				}
 			}
 		}
 	}
 	if err := sc.Err(); err != nil {
-		return Response{Content: content.String(), Usage: usage}, transportError(err)
+		return c.result(transportError(err))
 	}
-	return Response{Content: content.String(), Usage: usage}, nil
+	return c.result(nil)
 }
 
 // --- mock provider ------------------------------------------------------

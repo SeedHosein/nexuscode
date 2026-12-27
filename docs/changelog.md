@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.8.25 (unreleased)
+
+- When a provider returns an empty final response, the engine retries once without streaming, then once with locally compressed context. If the reply is still empty, it tries the configured fallback providers in order until one answers. Recovery requests count toward `--max-requests` and estimated `--max-cost`. The engine does not retain provider reasoning text.
+- If recovery fails, select the `paused` Company node, press `i`, type a follow-up and press Enter. Check the workspace and tool results first: a resumed agent may repeat an action.
+
 ## v1.8.24 (2026-12-27)
 
 - The TUI now forwards `--max-steps` to the engine for normal turns and when you start or reopen a Company run. Previously, the TUI silently used the configured limit (default: 25) even when you supplied the flag. Custom agents can still set their own limits.

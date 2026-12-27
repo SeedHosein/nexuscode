@@ -190,7 +190,7 @@ summary counts done, failed and stopped agents separately. On wide screens,
 select a node to inspect its brief, report and any error alongside the tree.
 Press Enter to open its chat. The header stays pinned while you scroll.
 Errors appear in the chat, and messages retain their original agent attribution.
-Statuses include pending, working, waiting, done, failed and stopped. You can steer
+Statuses include pending, working, waiting, paused, done, failed and stopped. You can steer
 a working node or continue a finished chat. The `talk` tool is for parent agents.
 
 | Control | Action in the dedicated company surface |
@@ -228,6 +228,14 @@ counts nodes and statuses with a colour legend. Selecting a card highlights the
 path to the director and opens that node's chat; arrow keys, Home and End move
 between nodes. The stage is centred when it fits and scrolls inside its frame
 when it does not, and the session header shows the company run id.
+
+### Empty final responses
+
+When a provider returns an empty final response, the engine retries once without streaming, then once with locally compressed context. If the reply is still empty, it tries the configured fallback providers in order until one answers. Recovery requests count toward `--max-requests` and estimated `--max-cost`. The engine does not retain provider reasoning text.
+
+If recovery fails, select the `paused` Company node, press `i`, type a follow-up and press Enter. Check the workspace and tool results first: a resumed agent may repeat an action.
+
+In `providers.<name>.recovery`, set `disabled` to `true` to turn off empty-response recovery. `low_effort: true` opts into low reasoning effort on retries for OpenAI models that support it. `max_output_tokens` sets a ceiling for a retry after a `length` finish, not a default for every request. `context_chars` sets the character threshold for proactive local compression before sending a long request.
 
 ## Persistence, history and interruption
 

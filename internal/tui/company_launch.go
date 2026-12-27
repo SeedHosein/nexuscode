@@ -103,16 +103,16 @@ func (u *UI) companyRunChain(task string) error {
 	// after the surface: report the outcome into the REPL transcript
 	st := comp.State()
 	fmt.Println()
-	if rootNode := st.Nodes[st.Root]; st.Done && rootNode != nil && rootNode.Status != "stopped" {
-		fmt.Println(engine.RenderTree(&st))
-		fmt.Println()
+	fmt.Println(engine.RenderTree(&st))
+	fmt.Println()
+	if rootNode := st.Nodes[st.Root]; st.Paused() {
+		fmt.Println(u.paint("company paused — resume: /company open " + st.ID))
+	} else if st.Done && rootNode != nil && rootNode.Status != "stopped" {
 		fmt.Println(u.paint("company finished — history: /company open " + st.ID))
 		if ex := firstLineStr(st.Final); ex != "" {
 			fmt.Println(u.paint("final: " + ex))
 		}
 	} else {
-		fmt.Println(engine.RenderTree(&st))
-		fmt.Println()
 		fmt.Println(u.paint("company stopped — partial reports stay in the graph (/company open " + st.ID + ")"))
 	}
 	u.companyLive = nil

@@ -2,7 +2,7 @@
 
 **nexuscode** is a portable, single-binary, plugin-extensible AI coding agent that runs in the terminal and behind headless protocol surfaces. One static Go binary embeds the engine, tools, registries and TUI; all model inference, MCP servers, LSP servers, plugin tools and browsers are external processes or endpoints the binary orchestrates. The core is dependency-free and plugin-agnostic: any optional capability lives inside a plugin and disappears when the plugin is removed.
 
-Current source: **v1.8.24** — The TUI now forwards `--max-steps` to the engine for normal turns and when you start or reopen a Company run. Previously, the TUI silently used the configured limit (default: 25) even when you supplied the flag. Custom agents can still set their own limits. [Download v1.8.24](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.24). See [changes](docs/changelog.md) and [QA report](docs/qa-1.8.24.md).
+Current source: **v1.8.25** — If a provider returns an empty final response, the engine retries within the request and cost budgets. If recovery fails, select the paused Company node and press `i` to send a follow-up. [Download v1.8.24](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.24). See [changes](docs/changelog.md) and [QA report](docs/qa-1.8.25.md).
 
 [Documentation](https://seedhosein.github.io/nexuscode/) · [Command reference](https://seedhosein.github.io/nexuscode/docs/cli/commands.html) · [Releases and downloads](https://github.com/SeedHosein/nexuscode/releases) · [MIT license](LICENSE)
 
@@ -181,7 +181,7 @@ runs, not exhaustive assurance: read-only modes voluntarily refused edits, and
 JSON-output/persona-mode fixes have deterministic regression coverage but await
 a post-fix live CLI rerun. All 11 v1.8.13 downloads matched SHA256SUMS; the downloaded Linux amd64 binary reports `1.8.13`. See the [v1.8.13 verification scope](docs/qa-1.8.13.md).
 
-See [v1.8.24 QA (pending)](docs/qa-1.8.24.md).
+See [v1.8.25 QA (pending)](docs/qa-1.8.25.md).
 
 ## Development
 

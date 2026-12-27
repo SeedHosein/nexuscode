@@ -75,7 +75,9 @@ func (c *Company) StopNode(id string) error {
 	if parent := c.st.Nodes[target.Parent]; !c.closing && parent != nil && parent.Status != nodeStopped {
 		notice := stopReport(target)
 		c.appendChat(parent, ChatLine{Kind: "note", Text: notice, Source: "system", Author: "company"})
-		if parent.cancel == nil {
+		if parent.Status == nodePaused {
+			c.recordNotice(parent, notice)
+		} else if parent.cancel == nil {
 			ctx := c.reserveLocked(parent)
 			go c.continueTurn(ctx, parent, notice)
 		} else if parent.waitingFor != id && parent.ctx.Err() == nil {

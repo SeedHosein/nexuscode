@@ -1,6 +1,6 @@
 # Requirement reference coverage
 
-Covered version: **v1.8.24**. See [verification scope](qa-1.8.24.md). Requirement-introduction versions remain historical.
+Covered version: **v1.8.25**. See [verification scope](qa-1.8.25.md). Requirement-introduction versions remain historical.
 
 Status legend: **implemented** (this tree, with tests where testable) · **partial** (core path works, remainder planned) · **planned** (specified, not in this build).
 
@@ -10,7 +10,7 @@ Status legend: **implemented** (this tree, with tests where testable) · **parti
 | FR-1.2 | `<tool>{…}</tool>` single-line protocol, parse_error self-correction | implemented | `engine.go` (`parseToolCalls`, balanced JSON) |
 | FR-1.3 | `Stop: ["</tool>"]` on every request | implemented | `engine.go` loop |
 | FR-1.4 | token-economical requests (60 msgs, 24 KB tool cap, 6 KB AGENTS.md, depth-2/120 tree) | implemented | `compact.go` (`bounded`), `tools.OutCap`, `modes.go` |
-| FR-1.5 | empty prompt rejected; empty response actionable error | implemented | `engine.go` |
+| FR-1.5 | empty prompt rejected; bounded recovery for empty final responses, then actionable error | implemented | `engine.go` |
 | FR-1.6 | streaming when a UI listener is attached; typed events | implemented | `Event` types; TUI/serve/`--stream-json` |
 | FR-1.7 | hook chain per run/call | implemented | `engine.go` + `internal/hooks` |
 | FR-1.8 | write/edit trigger git snapshots when enabled | implemented | `app.NewEngine` PostSnapshot → `gitsnap` |

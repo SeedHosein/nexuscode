@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current source: **v1.8.24** — The TUI now forwards `--max-steps` to the engine for normal turns and when you start or reopen a Company run. Previously, the TUI silently used the configured limit (default: 25) even when you supplied the flag. Custom agents can still set their own limits. [Download v1.8.24](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.24). See [QA report](qa-1.8.24.md).
+Current source: **v1.8.25** — If a provider returns an empty final response, the engine retries within the request and cost budgets. If recovery fails, select the paused Company node and press `i` to send a follow-up. [Download v1.8.24](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.24). See [QA report](qa-1.8.25.md).
 
 ## Shipped since v1.6
 

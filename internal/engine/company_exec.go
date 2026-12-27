@@ -17,6 +17,9 @@ import (
 	"github.com/SeedHosein/nexuscode/internal/tools"
 )
 
+// ErrRecoveryPaused signals a resumable turn, not a successful report.
+var ErrRecoveryPaused = errors.New("empty response; recovery paused")
+
 // Run executes the whole company: a root agent over the task, recursively
 // delegating through hire/talk, until it reports the final result.
 func (c *Company) Run(ctx context.Context) (string, error) {
@@ -69,7 +72,9 @@ func (c *Company) Run(ctx context.Context) (string, error) {
 	c.save()
 
 	final, err := c.runNode(ctx, root, root.Instruction)
-	if err != nil && !errors.Is(err, context.Canceled) {
+	if errors.Is(err, ErrRecoveryPaused) {
+		c.emitNode(root, "phase", "company: paused — resume with /company open "+id, nil)
+	} else if err != nil && !errors.Is(err, context.Canceled) {
 		c.emitNode(root, "phase", "company: failed — "+err.Error(), nil)
 	} else if errors.Is(err, context.Canceled) {
 		c.emitNode(root, "phase", "company: stopped by user — partial reports stay in the graph (/company open "+id+")", nil)
@@ -107,6 +112,7 @@ func (c *Company) finishTurn() {
 func (c *Company) startLocked(n *CompanyNode, ctx context.Context) context.Context {
 	n.ctx, n.cancel = context.WithCancel(ctx)
 	n.Status = nodeWorking
+	n.childPause = nil
 	n.Err = ""
 	n.EndedAt = ""
 	return n.ctx
@@ -134,12 +140,24 @@ func (c *Company) runNode(ctx context.Context, node *CompanyNode, prompt string)
 			final, err = eng.Run(ctx, prompt)
 		}
 		c.mu.Lock()
-		if ctx.Err() != nil {
+		if node.childPause != nil && node.Status != nodeStopped {
+			err = node.childPause
+			final = ""
+		} else if ctx.Err() != nil {
 			err = ctx.Err()
 		}
 		if eng != nil {
 			node.Tokens = eng.opts.Session.Tokens
 			node.Messages = append([]model.Message(nil), eng.opts.Session.Messages...)
+		}
+		if errors.Is(err, ErrRecoveryPaused) {
+			for _, notice := range node.notices {
+				c.recordNotice(node, notice)
+			}
+			// A resumed node rebuilds a fresh engine so budget counters and
+			// provider state do not carry over from the paused attempt.
+			node.eng = nil
+			break
 		}
 		if len(node.notices) > 0 && ctx.Err() == nil && eng != nil {
 			prompt = strings.Join(node.notices, "\n")
@@ -157,6 +175,10 @@ func (c *Company) runNode(ctx context.Context, node *CompanyNode, prompt string)
 	node.EndedAt = stamp()
 	tokens := node.Tokens
 	switch {
+	case errors.Is(err, ErrRecoveryPaused):
+		node.Status = nodePaused
+		node.Err = err.Error()
+		final = ""
 	case err == nil:
 		node.Status = nodeDone
 	case errors.Is(err, context.Canceled):
@@ -177,6 +199,8 @@ func (c *Company) runNode(ctx context.Context, node *CompanyNode, prompt string)
 	}
 	if err == nil {
 		c.emitNode(node, "phase", fmt.Sprintf("company: %s finished (%d tok)", node.Name, tokens), nil)
+	} else if errors.Is(err, ErrRecoveryPaused) {
+		c.emitNode(node, "phase", "company: "+node.Name+" paused — "+firstLine(err.Error()), nil)
 	} else if errors.Is(err, context.Canceled) {
 		c.emitNode(node, "phase", "company: "+node.Name+" stopped by user", nil)
 	} else {
@@ -202,14 +226,32 @@ func (c *Company) buildNodeEngine(node *CompanyNode, ag *agent.Agent) (*Engine, 
 	opts.ProviderName = node.Provider
 	opts.ModelName = node.Model
 	opts.Slots = c.slots
+	// Both failover and compaction build fallback routes directly from the
+	// registry, without the employee's explicit model override.
+	if len(c.opts.AllowedProviders) > 0 || len(c.opts.AllowedModels) > 0 {
+		opts.Fallbacks = nil
+		for _, name := range c.base.Fallbacks {
+			cfg, ok := opts.Reg.Cfg[name]
+			if !ok || name == "" || !providerAllowed(c.opts.AllowedProviders, name) {
+				continue
+			}
+			mdl := cfg.Model
+			if name == opts.Reg.Active && opts.Reg.Model != "" {
+				mdl = opts.Reg.Model
+			}
+			if providerAllowed(c.opts.AllowedModels, mdl) {
+				opts.Fallbacks = append(opts.Fallbacks, name)
+			}
+		}
+	}
 
 	// per-node isolated transcript, persisted with the company state
 	ephemeral := *c.base.Session
-	ephemeral.ID = c.st.ID + "/" + node.ID
+	ephemeral.ID = c.st.ID + "-" + node.ID
 	ephemeral.Name = node.Name
 	ephemeral.Messages = append([]model.Message(nil), node.Messages...)
 	ephemeral.Todos = nil
-	ephemeral.Tokens = 0
+	ephemeral.Tokens = node.Tokens
 	opts.Session = &ephemeral
 	opts.Store = c.store
 	opts.Events = c.nodeEvents(node)
@@ -288,6 +330,11 @@ func (c *Company) nodeEvents(node *CompanyNode) func(Event) {
 		case "tool_start":
 			c.appendChat(node, ChatLine{Kind: "tool", Text: "→ " + ev.Tool + " " + truncate(argsPreview(ev.Data), 160), Detail: argsPreview(ev.Data), Author: ev.Tool, Source: "tool"})
 		case "tool_end":
+			// The engine records the tool result before this event. Interrupting
+			// inside hire/talk instead would race the append and lose the report.
+			if node.childPause != nil && (ev.Tool == "hire" || ev.Tool == "talk") {
+				node.cancel()
+			}
 			c.appendChat(node, ChatLine{Kind: "tool", Text: "← " + ev.Tool + " [" + fmt.Sprint(ev.Data["status"]) + "]", Detail: ev.Content, Author: ev.Tool, Source: "tool"})
 		case "tool_token":
 			// live tool output is previewed in the expandable tool row; tokens
@@ -304,6 +351,10 @@ func (c *Company) nodeEvents(node *CompanyNode) func(Event) {
 			}
 		case "parent_guidance":
 			c.appendChat(node, ChatLine{Kind: "parent", Text: ev.Content, Author: fmt.Sprint(ev.Data["parent_agent"]), Source: "parent"})
+		case "phase":
+			if strings.HasPrefix(ev.Content, "recovery:") {
+				c.appendChat(node, ChatLine{Kind: "note", Text: ev.Content, Author: node.Name, Source: "system"})
+			}
 		case "info":
 			if ev.Content != "" && !strings.HasPrefix(ev.Content, "step ") {
 				c.appendChat(node, ChatLine{Kind: "note", Text: ev.Content, Author: node.Name, Source: "system"})
@@ -350,6 +401,11 @@ func (c *Company) emitNode(node *CompanyNode, typ, content string, data map[stri
 		d[k] = v
 	}
 	c.base.Events(Event{Type: typ, Content: content, Data: d})
+}
+
+// recordNotice retains supervisor context without restarting paused work.
+func (c *Company) recordNotice(node *CompanyNode, notice string) {
+	c.appendMessage(node, model.Message{Role: "user", Origin: "parent", Agent: "company", Content: notice, Time: stamp()})
 }
 
 // appendMessage adds a message to a node's transcript (parent-side writes:
