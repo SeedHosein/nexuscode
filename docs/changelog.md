@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.8.24 (unreleased)
+## v1.8.24 (2026-12-27)
 
 - The TUI now forwards `--max-steps` to the engine for normal turns and when you start or reopen a Company run. Previously, the TUI silently used the configured limit (default: 25) even when you supplied the flag. Custom agents can still set their own limits.
 
