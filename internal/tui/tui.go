@@ -19,6 +19,7 @@ import (
 
 	"github.com/SeedHosein/nexuscode/internal/app"
 	"github.com/SeedHosein/nexuscode/internal/engine"
+	"github.com/SeedHosein/nexuscode/internal/model"
 	"github.com/SeedHosein/nexuscode/internal/permission"
 	"github.com/SeedHosein/nexuscode/internal/session"
 )
@@ -43,6 +44,7 @@ type Options struct {
 	Fullscreen bool
 	NoSession  bool
 	MaxSteps   int
+	Effort     string
 }
 
 // UI holds one interactive session's state.
@@ -56,6 +58,7 @@ type UI struct {
 	maxSteps  int
 	provider  string
 	model     string
+	effort    string
 	last      string
 	color     bool
 	sf        streamFilter // strips raw <tool> spans from streamed text
@@ -114,6 +117,7 @@ func Run(o Options) error {
 		color:    os.Getenv("NO_COLOR") == "" && tty,
 		provider: a.Cfg.Provider,
 		model:    a.Cfg.Model,
+		effort:   o.Effort,
 	}
 	u.render = u.renderClassic
 	restoreConsole := consoleSetup()
@@ -263,13 +267,14 @@ func (u *UI) prompt(prompt string) {
 	})
 	u.last = prompt
 	eng, err := u.a.NewEngine(app.EngineOpts{
-		Agent:    u.agent,
-		MaxSteps: u.maxSteps,
-		Mode:     u.mode,
-		Provider: u.provider,
-		Model:    u.model,
-		Ask:      u.ask,
-		Events:   u.render,
+		Agent:           u.agent,
+		MaxSteps:        u.maxSteps,
+		Mode:            u.mode,
+		Provider:        u.provider,
+		Model:           u.model,
+		ReasoningEffort: u.effort,
+		Ask:             u.ask,
+		Events:          u.render,
 	}, u.sess)
 	if err != nil {
 		fmt.Println("engine error:", err)
@@ -530,6 +535,23 @@ func (u *UI) slash(rest string) int {
 		} else {
 			fmt.Println("current model:", u.model)
 		}
+	case "effort":
+		if args == "" {
+			if u.effort == "" {
+				fmt.Println("current effort: default (provider)")
+			} else {
+				fmt.Println("current effort:", u.effort)
+			}
+		} else if v, err := model.NormalizeEffort(args); err != nil {
+			fmt.Println("/effort:", err)
+		} else {
+			u.effort = v
+			if v == "" {
+				fmt.Println("reasoning effort: default (provider)")
+			} else {
+				fmt.Println("reasoning effort:", v)
+			}
+		}
 	case "config":
 		if args == "sources" {
 			fmt.Print(u.a.Cfg.Sources())
@@ -660,7 +682,7 @@ func (u *UI) slash(rest string) int {
 			fmt.Println("usage: fix <instruction>")
 			return actionNone
 		}
-		eng, err := u.a.NewEngine(app.EngineOpts{Agent: u.agent, MaxSteps: u.maxSteps, Mode: u.mode, Provider: u.provider, Model: u.model, Ask: u.ask, Events: u.render}, u.sess)
+		eng, err := u.a.NewEngine(app.EngineOpts{Agent: u.agent, MaxSteps: u.maxSteps, Mode: u.mode, Provider: u.provider, Model: u.model, ReasoningEffort: u.effort, Ask: u.ask, Events: u.render}, u.sess)
 		if err != nil {
 			fmt.Println("engine:", err)
 			return actionNone
@@ -770,7 +792,7 @@ func (u *UI) orchestrate(args string) {
 		fmt.Println(`usage: /orchestrate "task"`)
 		return
 	}
-	eng, err := u.a.NewEngine(app.EngineOpts{Agent: u.agent, MaxSteps: u.maxSteps, Provider: u.provider, Model: u.model, Ask: u.ask, Events: u.render}, u.sess)
+	eng, err := u.a.NewEngine(app.EngineOpts{Agent: u.agent, MaxSteps: u.maxSteps, Provider: u.provider, Model: u.model, ReasoningEffort: u.effort, Ask: u.ask, Events: u.render}, u.sess)
 	if err != nil {
 		fmt.Println("engine:", err)
 		return

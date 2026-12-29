@@ -12,21 +12,24 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/SeedHosein/nexuscode/internal/model"
 )
 
 // Agent is a named persona overriding prompt/tools/provider for a run.
 type Agent struct {
-	Name        string   `json:"name"`
-	Description string   `json:"description,omitempty"`
-	Mode        string   `json:"mode,omitempty"`
-	Provider    string   `json:"provider,omitempty"`
-	Model       string   `json:"model,omitempty"`
-	Tools       []string `json:"tools,omitempty"`
-	MaxSteps    int      `json:"max_steps,omitempty"`
-	ReadOnly    bool     `json:"read_only,omitempty"`
-	Extends     string   `json:"extends,omitempty"`
-	Prompt      string   `json:"prompt,omitempty"`
-	Source      string   `json:"source,omitempty"` // builtin | project | global
+	Name            string   `json:"name"`
+	Description     string   `json:"description,omitempty"`
+	Mode            string   `json:"mode,omitempty"`
+	Provider        string   `json:"provider,omitempty"`
+	Model           string   `json:"model,omitempty"`
+	ReasoningEffort string   `json:"reasoning_effort,omitempty"`
+	Tools           []string `json:"tools,omitempty"`
+	MaxSteps        int      `json:"max_steps,omitempty"`
+	ReadOnly        bool     `json:"read_only,omitempty"`
+	Extends         string   `json:"extends,omitempty"`
+	Prompt          string   `json:"prompt,omitempty"`
+	Source          string   `json:"source,omitempty"` // builtin | project | global
 }
 
 // NameRe is the accepted name pattern.
@@ -130,6 +133,9 @@ func resolveExtends(all map[string]*Agent, name string, seen map[string]bool) *A
 	}
 	if cp.Model == "" {
 		cp.Model = parent.Model
+	}
+	if cp.ReasoningEffort == "" {
+		cp.ReasoningEffort = parent.ReasoningEffort
 	}
 	if cp.MaxSteps == 0 {
 		cp.MaxSteps = parent.MaxSteps
@@ -243,6 +249,10 @@ func parse(text string) (*Agent, error) {
 						if t = strings.TrimSpace(t); t != "" {
 							a.Tools = append(a.Tools, t)
 						}
+					}
+				case "reasoning_effort":
+					if v, err := model.NormalizeEffort(v); err == nil {
+						a.ReasoningEffort = v
 					}
 				case "max_steps":
 					if n, err := strconv.Atoi(v); err == nil {

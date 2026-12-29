@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current source: **v1.8.25** — If a provider returns an empty final response, the engine retries within the request and cost budgets. If recovery fails, select the paused Company node and press `i` to send a follow-up. [Download v1.8.25](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.25). See [QA report](qa-1.8.25.md).
+Current source: **v1.8.26** (unreleased) — Reasoning effort is configurable per agent (`reasoning_effort`), per run (`--effort`), per TUI session (`/effort`), per provider and globally. [Download v1.8.25](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.25). See [QA report](qa-1.8.26.md).
 
 ## Shipped since v1.6
 

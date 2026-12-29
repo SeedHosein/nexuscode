@@ -2,7 +2,7 @@
 
 **nexuscode** is a portable, single-binary, plugin-extensible AI coding agent that runs in the terminal and behind headless protocol surfaces. One static Go binary embeds the engine, tools, registries and TUI; all model inference, MCP servers, LSP servers, plugin tools and browsers are external processes or endpoints the binary orchestrates. The core is dependency-free and plugin-agnostic: any optional capability lives inside a plugin and disappears when the plugin is removed.
 
-Current source: **v1.8.25** — If a provider returns an empty final response, the engine retries within the request and cost budgets. If recovery fails, select the paused Company node and press `i` to send a follow-up. [Download v1.8.25](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.25). See [changes](docs/changelog.md) and [QA report](docs/qa-1.8.25.md).
+Current source: **v1.8.26** (unreleased) — Reasoning effort is configurable: `--effort`, TUI `/effort`, `reasoning_effort` in config, provider config and agent frontmatter, with agent persona taking precedence. Empty keeps the provider default. [Download v1.8.25](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.25). See [changes](docs/changelog.md) and [QA report](docs/qa-1.8.25.md).
 
 [Documentation](https://seedhosein.github.io/nexuscode/) · [Command reference](https://seedhosein.github.io/nexuscode/docs/cli/commands.html) · [Releases and downloads](https://github.com/SeedHosein/nexuscode/releases) · [MIT license](LICENSE)
 

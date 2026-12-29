@@ -199,3 +199,19 @@ func TestStatsAndCost(t *testing.T) {
 		t.Fatalf("cost breakdown: %s", out)
 	}
 }
+
+func TestPickEffortPrecedence(t *testing.T) {
+	cases := []struct{ flag, prov, cfg, want string }{
+		{"low", "high", "medium", "low"},
+		{"", "high", "medium", "high"},
+		{"", "", "medium", "medium"},
+		{"", "", "", ""},
+		{"bogus", "high", "", "bogus"},
+		{"default", "high", "", ""},
+	}
+	for _, c := range cases {
+		if got := pickEffort(c.flag, c.prov, c.cfg); got != c.want {
+			t.Fatalf("pickEffort(%q,%q,%q)=%q want %q", c.flag, c.prov, c.cfg, got, c.want)
+		}
+	}
+}

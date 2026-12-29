@@ -112,6 +112,10 @@ cap and no employee routing filters. There is no in-surface cap editor.</p>
 <td>Base per-agent loop limit; shared parser defaults to 0 (normal config/engine resolution, engine fallback 25). If both are supplied their maximum is used. A persona's own positive step limit takes precedence in its node engine. Not a company-wide turn quota.</td>
 </tr>
 <tr>
+<td><code>--effort low|medium|high</code></td>
+<td>Reasoning effort sent with node requests unless the node&#x27;s agent sets its own. Unset means the provider/config default.</td>
+</tr>
+<tr>
 <td><code>--max-cost USD</code>, <code>--max-requests N</code></td>
 <td>Default 0 (no such limit). Copied to node engines; counters are per engine, <strong>not an aggregate company budget</strong>. Estimated cost depends on configured pricing.</td>
 </tr>

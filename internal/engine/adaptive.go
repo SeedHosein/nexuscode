@@ -194,7 +194,7 @@ func (e *Engine) recoverCompletion(ctx context.Context, req model.Request, strea
 
 	// Stage 3: configured fallback providers in order.
 	req.MaxTokens = 0
-	req.ReasoningEffort = ""
+	req.ReasoningEffort = e.Effort
 	for _, name := range e.opts.Fallbacks {
 		if name == "" || name == e.Provider.Name() || name == e.opts.ProviderName {
 			continue

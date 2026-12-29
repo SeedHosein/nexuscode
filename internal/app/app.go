@@ -29,7 +29,7 @@ import (
 )
 
 // Version is the shipped+proposed unified spec version.
-const Version = "1.8.25"
+const Version = "1.8.26"
 
 // App is the wired runtime.
 type App struct {
@@ -205,20 +205,21 @@ func (a *App) defaultEnv() *tools.Env {
 
 // EngineOpts are the per-run overrides merged over config.
 type EngineOpts struct {
-	Mode          string
-	Agent         string
-	Provider      string
-	Model         string
-	Permission    string
-	MaxSteps      int
-	AppendSystem  string
-	ReplaceSystem string
-	JSONSchema    string
-	MaxCost       float64
-	MaxRequests   int
-	ReadOnly      bool
-	Ask           func(op, target string) bool
-	Events        func(engine.Event)
+	Mode            string
+	Agent           string
+	Provider        string
+	Model           string
+	ReasoningEffort string
+	Permission      string
+	MaxSteps        int
+	AppendSystem    string
+	ReplaceSystem   string
+	JSONSchema      string
+	MaxCost         float64
+	MaxRequests     int
+	ReadOnly        bool
+	Ask             func(op, target string) bool
+	Events          func(engine.Event)
 }
 
 // NewSession resolves the session for a run: --session → load, -c → continue
@@ -326,32 +327,33 @@ func (a *App) NewEngine(o EngineOpts, sess *session.Session) (*engine.Engine, er
 
 	// redaction layer (FR-3.9/8.6)
 	eng, err := engine.New(engine.Options{
-		Root:          a.Root,
-		Reg:           a.Reg,
-		ProviderName:  provider,
-		ModelName:     modelName,
-		Mode:          sess.Mode,
-		Agent:         ag,
-		SystemExtra:   o.AppendSystem,
-		SystemReplace: o.ReplaceSystem,
-		MaxSteps:      pickMaxSteps(o.MaxSteps, a.Cfg.MaxSteps, ag),
-		JSONSchema:    o.JSONSchema,
-		MaxCostUSD:    o.MaxCost,
-		MaxRequests:   o.MaxRequests,
-		Pricing:       a.Cfg.Pricing,
-		Perms:         perms,
-		Tools:         toolsReg,
-		Hooks:         a.Hooks,
-		Session:       sess,
-		Store:         a.Store,
-		Env:           toolsEnv,
-		Compaction:    a.Cfg.Compaction,
-		GitSnapshots:  a.Cfg.GitSnapshots,
-		Fallbacks:     fallbacks,
-		ReadOnly:      o.ReadOnly || sess.Mode == "planner" || sess.Mode == "architect" || sess.Mode == "ask",
-		Events:        o.Events,
-		Telemetry:     a.Telemetry,
-		Ask:           o.Ask,
+		Root:            a.Root,
+		Reg:             a.Reg,
+		ProviderName:    provider,
+		ModelName:       modelName,
+		ReasoningEffort: pickEffort(o.ReasoningEffort, provCfg.ReasoningEffort, a.Cfg.ReasoningEffort),
+		Mode:            sess.Mode,
+		Agent:           ag,
+		SystemExtra:     o.AppendSystem,
+		SystemReplace:   o.ReplaceSystem,
+		MaxSteps:        pickMaxSteps(o.MaxSteps, a.Cfg.MaxSteps, ag),
+		JSONSchema:      o.JSONSchema,
+		MaxCostUSD:      o.MaxCost,
+		MaxRequests:     o.MaxRequests,
+		Pricing:         a.Cfg.Pricing,
+		Perms:           perms,
+		Tools:           toolsReg,
+		Hooks:           a.Hooks,
+		Session:         sess,
+		Store:           a.Store,
+		Env:             toolsEnv,
+		Compaction:      a.Cfg.Compaction,
+		GitSnapshots:    a.Cfg.GitSnapshots,
+		Fallbacks:       fallbacks,
+		ReadOnly:        o.ReadOnly || sess.Mode == "planner" || sess.Mode == "architect" || sess.Mode == "ask",
+		Events:          o.Events,
+		Telemetry:       a.Telemetry,
+		Ask:             o.Ask,
 	})
 	if err != nil {
 		return nil, err
@@ -363,6 +365,23 @@ func (a *App) NewEngine(o EngineOpts, sess *session.Session) (*engine.Engine, er
 	sess.Provider = resolved.ProviderName
 	sess.Model = resolved.ModelName
 	return eng, nil
+}
+
+// pickEffort resolves the run effort: explicit flag, then the provider's
+// configuration, then the global setting. Agent personas override this in
+// engine.New (persona routing wins, matching model/max_steps precedence).
+func pickEffort(flag, prov, cfg string) string {
+	for _, raw := range []string{flag, prov, cfg} {
+		if strings.TrimSpace(raw) == "" {
+			continue
+		}
+		v, err := model.NormalizeEffort(raw)
+		if err != nil {
+			return strings.TrimSpace(raw) // engine.New rejects the invalid value with a clear error
+		}
+		return v // "" (default/cleared) stops the chain at this source
+	}
+	return ""
 }
 
 func pickMaxSteps(flag, cfg int, ag *agent.Agent) int {

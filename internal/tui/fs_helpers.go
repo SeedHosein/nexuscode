@@ -32,13 +32,14 @@ func providerModels(ctx context.Context, cfg model.ProviderCfg) ([]string, error
 // engineOptsFor builds the interactive engine options for fullscreen and Company.
 func engineOptsFor(u *UI) app.EngineOpts {
 	return app.EngineOpts{
-		Agent:    u.agent,
-		MaxSteps: u.maxSteps,
-		Mode:     u.mode,
-		Provider: u.provider,
-		Model:    u.model,
-		Ask:      u.askFS,
-		Events:   u.render,
+		Agent:           u.agent,
+		MaxSteps:        u.maxSteps,
+		Mode:            u.mode,
+		Provider:        u.provider,
+		Model:           u.model,
+		ReasoningEffort: u.effort,
+		Ask:             u.askFS,
+		Events:          u.render,
 	}
 }
 

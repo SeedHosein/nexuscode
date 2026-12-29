@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.8.26 (2026-12-29)
+
+- Reasoning effort is now configurable instead of fixed at the provider default. Set it per run with `--effort low|medium|high` (alias `--reasoning-effort`), in the TUI with `/effort` (`/effort default` clears it), at the top level with `config set reasoning_effort low|medium|high`, per provider with `providers.<name>.reasoning_effort`, or per agent with `reasoning_effort` in the agent frontmatter. Precedence: agent persona, then `--effort`, then provider, then global; empty sends no `reasoning_effort` field. Parent agents, orchestrated subagents and Company nodes inherit the resolved effort. `recovery.low_effort` still forces low only on recovery retries.
+
 ## v1.8.25 (2026-12-27)
 
 - When a provider returns an empty final response, the engine retries once without streaming, then once with locally compressed context. If the reply is still empty, it tries the configured fallback providers in order until one answers. Recovery requests count toward `--max-requests` and estimated `--max-cost`. The engine does not retain provider reasoning text.

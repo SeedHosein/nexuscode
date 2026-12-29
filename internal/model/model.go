@@ -57,6 +57,19 @@ type Response struct {
 	Incomplete   bool
 }
 
+// NormalizeEffort validates a reasoning-effort setting. Empty means "do not
+// send the field" (the provider default); otherwise low, medium or high.
+func NormalizeEffort(raw string) (string, error) {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	switch v {
+	case "", "default":
+		return "", nil
+	case "low", "medium", "high":
+		return v, nil
+	}
+	return "", fmt.Errorf("invalid reasoning effort %q; valid: low, medium, high, default", raw)
+}
+
 // normalizeFinishReason maps provider-specific stop reasons onto the safe,
 // fixed allowlist; any unrecognized value becomes "unknown" so provider
 // internals are never surfaced.
@@ -160,6 +173,7 @@ type ProviderCfg struct {
 	Headers           map[string]string `json:"headers,omitempty"`
 	Script            string            `json:"script,omitempty"`       // mock provider fixture
 	PromptCache       bool              `json:"prompt_cache,omitempty"` // Anthropic cache_control on the system prompt (FR-1.11)
+	ReasoningEffort   string            `json:"reasoning_effort,omitempty"`
 	Recovery          RecoveryCfg       `json:"recovery,omitempty"`
 }
 

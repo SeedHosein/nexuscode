@@ -10,6 +10,8 @@ func setStr(c *Config, key, v string) error {
 		c.Provider = v
 	case "model":
 		c.Model = v
+	case "reasoning_effort":
+		c.ReasoningEffort = v
 	case "sandbox.profile":
 		c.Sandbox.Profile = v
 	case "search.backend":

@@ -11,6 +11,7 @@ import (
 	"github.com/SeedHosein/nexuscode/internal/acp"
 	"github.com/SeedHosein/nexuscode/internal/app"
 	"github.com/SeedHosein/nexuscode/internal/eval"
+	"github.com/SeedHosein/nexuscode/internal/model"
 	"github.com/SeedHosein/nexuscode/internal/server"
 	"github.com/SeedHosein/nexuscode/internal/tui"
 )
@@ -60,8 +61,14 @@ func runTUI(args []string) int {
 	fs.BoolVar(&opts.Fullscreen, "fullscreen", false, "start in fullscreen v2")
 	fs.BoolVar(&opts.NoSession, "no-session", false, "ephemeral session")
 	fs.IntVar(&opts.MaxSteps, "max-steps", 0, "max steps per turn")
+	fs.StringVar(&opts.Effort, "effort", "", "reasoning effort: low|medium|high")
 	if err := fs.Parse(args); err != nil {
 		return fail(err)
+	}
+	if v, err := model.NormalizeEffort(opts.Effort); err != nil {
+		return fail(err)
+	} else {
+		opts.Effort = v
 	}
 	root, err := os.Getwd()
 	if err != nil {

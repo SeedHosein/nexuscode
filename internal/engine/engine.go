@@ -41,6 +41,7 @@ type Options struct {
 	Reg               *model.Registry
 	ProviderName      string
 	ModelName         string
+	ReasoningEffort   string
 	Mode              string
 	Agent             *agent.Agent
 	SystemExtra       string // --append-system-prompt
@@ -72,6 +73,7 @@ type Engine struct {
 	joinTools       bool // wait for in-flight tools on cancellation
 	Provider        model.Provider
 	Model           string
+	Effort          string // validated reasoning effort sent with requests ("" = provider default)
 	Mode            string
 	opts            Options
 	agent           *agent.Agent
@@ -118,6 +120,9 @@ func New(opts Options) (*Engine, error) {
 		if a.MaxSteps > 0 {
 			opts.MaxSteps = a.MaxSteps
 		}
+		if a.ReasoningEffort != "" {
+			opts.ReasoningEffort = a.ReasoningEffort
+		}
 		if a.ReadOnly {
 			opts.ReadOnly = true
 		}
@@ -125,6 +130,11 @@ func New(opts Options) (*Engine, error) {
 			opts.Tools = opts.Tools.Filter(a.Tools)
 		}
 	}
+	effort, err := model.NormalizeEffort(opts.ReasoningEffort)
+	if err != nil {
+		return nil, err
+	}
+	opts.ReasoningEffort = effort
 	if opts.Perms == nil {
 		opts.Perms = permission.New("default")
 	}
@@ -150,6 +160,7 @@ func New(opts Options) (*Engine, error) {
 		}
 	}
 	e.Model = opts.ModelName
+	e.Effort = effort
 	e.opts = opts
 	e.opts.Perms.AskFn = opts.Ask
 	e.opts.Compaction.Normalize()
@@ -279,7 +290,7 @@ func (e *Engine) loop(ctx context.Context, prompt string) (string, error) {
 		if limit := e.budgetReached(); limit != "" {
 			return e.finalize(limit)
 		}
-		req := model.Request{System: e.system, Messages: view, Stop: []string{"</tool>"}}
+		req := model.Request{System: e.system, Messages: view, Stop: []string{"</tool>"}, ReasoningEffort: e.Effort}
 		e.emit(Event{Type: "step", Data: map[string]any{"step": step, "messages": len(req.Messages)}})
 		resp, perr := e.callProvider(ctx, req)
 		if errors.Is(perr, ErrRecoveryPaused) {

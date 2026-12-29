@@ -316,6 +316,7 @@ func (e *Engine) runSubtask(ctx context.Context, task string, st subtaskPlan, oo
 	sub := &Engine{
 		Provider:   e.Provider,
 		Model:      st.Model,
+		Effort:     e.Effort,
 		Mode:       modeOr(st.Mode, e.opts.Root),
 		opts:       e.opts,
 		agent:      ag,
@@ -342,6 +343,10 @@ func (e *Engine) runSubtask(ctx context.Context, task string, st subtaskPlan, oo
 	sub.opts.Perms = &policy
 	sub.opts.JSONSchema = "" // The parent's output contract is not the worker brief.
 	sub.opts.Tools = e.opts.Tools.Filter(ag.Tools)
+	if ag.ReasoningEffort != "" {
+		sub.Effort = ag.ReasoningEffort
+		sub.opts.ReasoningEffort = ag.ReasoningEffort
+	}
 	if oo.Scratchpad != "" {
 		instruction += "\nShared notes (if readable): " + oo.Scratchpad
 		if !policy.ReadOnly && len(st.Paths) == 0 {

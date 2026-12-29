@@ -116,3 +116,16 @@ func TestProviderCfgAliasesSharedShape(t *testing.T) {
 		t.Fatal("default mock provider missing")
 	}
 }
+
+func TestSetReasoningEffort(t *testing.T) {
+	cfg := Default()
+	if err := cfg.SetKey("reasoning_effort", " High "); err != nil || cfg.ReasoningEffort != "high" {
+		t.Fatalf("effort set: %v %q", err, cfg.ReasoningEffort)
+	}
+	if err := cfg.SetKey("reasoning_effort", "turbo"); err == nil {
+		t.Fatal("invalid effort must be rejected")
+	}
+	if err := cfg.SetKey("reasoning_effort", "default"); err != nil || cfg.ReasoningEffort != "" {
+		t.Fatalf("effort reset: %v %q", err, cfg.ReasoningEffort)
+	}
+}

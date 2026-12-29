@@ -25,6 +25,7 @@ import (
 
 type runFlags struct {
 	mode, agent, provider, model, permission   string
+	effort                                     string
 	jsonOut, streamJSON, autoYes, cont, noSess bool
 	maxSteps, maxTurns                         int
 	sessionID                                  string
@@ -42,6 +43,8 @@ func parseRunFlags(fs *flag.FlagSet, r *runFlags) {
 	fs.StringVar(&r.agent, "agent", "", "agent persona name")
 	fs.StringVar(&r.provider, "provider", "", "provider name")
 	fs.StringVar(&r.model, "model", "", "model name, or provider/model shorthand")
+	fs.StringVar(&r.effort, "effort", "", "reasoning effort: low|medium|high (default: provider/config)")
+	fs.StringVar(&r.effort, "reasoning-effort", "", "alias of --effort")
 	fs.StringVar(&r.permission, "permission", "", "permission mode")
 	fs.BoolVar(&r.jsonOut, "json", false, "emit one structured JSON result")
 	fs.BoolVar(&r.streamJSON, "stream-json", false, "emit typed JSON events")
@@ -120,7 +123,7 @@ func (r *runFlags) engineOpts(events func(engine.Event)) app.EngineOpts {
 	stdin, err := os.Stdin.Stat()
 	tty := err == nil && stdin.Mode()&os.ModeCharDevice != 0
 	return app.EngineOpts{
-		Mode: r.mode, Agent: r.agent, Provider: r.provider, Model: r.model,
+		Mode: r.mode, Agent: r.agent, Provider: r.provider, Model: r.model, ReasoningEffort: r.effort,
 		Permission: r.permission, MaxSteps: maxInt(r.maxSteps, r.maxTurns),
 		AppendSystem:  firstNonEmpty(r.appendSys, readIfSet(r.appendSysFile)),
 		ReplaceSystem: firstNonEmpty(r.sysPrompt, readIfSet(r.sysPromptFile)),

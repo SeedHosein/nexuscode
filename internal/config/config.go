@@ -141,6 +141,7 @@ type Config struct {
 	Providers       map[string]ProviderCfg  `json:"providers,omitempty"`
 	Model           string                  `json:"model,omitempty"`
 	MaxSteps        int                     `json:"max_steps,omitempty"`
+	ReasoningEffort string                  `json:"reasoning_effort,omitempty"`
 	Compaction      CompactionCfg           `json:"compaction,omitempty"`
 	Permission      string                  `json:"permission,omitempty"`
 	PermissionRules PermRules               `json:"permission_rules,omitempty"`
@@ -260,7 +261,8 @@ func applyEnv(c *Config) {
 // validKeys enumerates settable dotted keys with their value types.
 var validKeys = map[string]string{
 	"provider": "string", "model": "string", "max_steps": "int", "permission": "mode",
-	"git_snapshots": "bool", "memory_enabled": "bool",
+	"reasoning_effort": "effort",
+	"git_snapshots":    "bool", "memory_enabled": "bool",
 	"compaction.enabled": "bool", "compaction.threshold_chars": "int", "compaction.keep_recent": "int",
 	"permissions.disable_always": "bool",
 	"sandbox.enabled":            "bool", "sandbox.profile": "string",
@@ -315,6 +317,12 @@ func (c *Config) setKey(key, value string) error {
 			return fmt.Errorf("%s expects an integer, got %q", key, value)
 		}
 		return setInt(c, key, n)
+	case "effort":
+		v, err := model.NormalizeEffort(value)
+		if err != nil {
+			return err
+		}
+		return setStr(c, key, v)
 	case "bool":
 		b, err := strconv.ParseBool(value)
 		if err != nil {
