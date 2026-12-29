@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.8.28 (2026-12-29)
+
+- In `acceptEdits` (as well as `auto` and `bypassPermissions`), the shell policy now actually analyzes recognized read-only local commands — `pwd`, `ls`, `cat`, `grep`, `find`, `head`, `tail`, `wc` and local `cd` — including their supported flags and simple pipelines or `&&`/`;` chains. If every resolved path operand stays inside the workspace and no read ask/deny rule applies, the command runs without a prompt. Paths outside the workspace, writes, redirects, globbing, subshells, unknown commands or flags, and Docker commands still ask; external reads can be allowed with a `read:` rule. Recursive `grep -r`, `find` and `ls -R` also respect read ask/deny rules aimed at files below the directory they scan. Unsupported syntax fails closed.
+- `acceptEdits` now matches its intended behavior for inspection commands while keeping every mutating or unclassified shell call behind approval. Existing scoped `read:`, `bash:`, `ask` and `deny` rules still take precedence.
+
 ## v1.8.27 (2026-12-29)
 
 - Failed provider calls (stream errors, transport errors, HTTP 429/5xx and malformed provider responses) are now retried instead of failing the run immediately. Delays grow exponentially between attempts: 0.5s, 1s, 2s, and so on. The default is 3 retries (4 attempts total); set `retries` in config or run `nexuscode config set retries N` to change it (`0` disables retries). Retries never repeat a streaming attempt that already emitted visible tokens, and non-transient errors such as invalid credentials are not retried.

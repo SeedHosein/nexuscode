@@ -3,7 +3,59 @@ package permission
 import (
 	"github.com/SeedHosein/nexuscode/internal/pathmatch"
 	"path/filepath"
+	"strings"
 )
+
+func hasGlobSegment(s string) bool { return strings.ContainsAny(s, "*?[{") }
+
+// ruleTargetsBelow reports whether a rule pattern may name a descendant of the
+// directory target. Direct matches are handled by inspect; this guards
+// recursive reads against a rule aimed at one file inside the scanned tree.
+func ruleTargetsBelow(pattern, target string) bool {
+	p := strings.TrimSuffix(filepath.ToSlash(pattern), "/")
+	t := strings.TrimSuffix(filepath.ToSlash(target), "/")
+	if p == "" || p == "." || p == t {
+		return false
+	}
+	absP, absT := strings.HasPrefix(p, "/"), strings.HasPrefix(t, "/")
+	if absP != absT {
+		return false
+	}
+	split := func(s string) []string {
+		s = strings.TrimPrefix(strings.TrimPrefix(s, "/"), "./")
+		if s == "" || s == "." {
+			return nil
+		}
+		return strings.Split(s, "/")
+	}
+	tSegs := split(t)
+	pSegs := split(p)
+	if len(pSegs) <= len(tSegs) {
+		return false
+	}
+	for i, ts := range tSegs {
+		ps := pSegs[i]
+		if ps != ts && !hasGlobSegment(ps) {
+			return false
+		}
+	}
+	return true
+}
+
+func (r *Review) inspectDescendants(e *Engine, target string) {
+	for _, rule := range e.Ask {
+		kind, pat := splitRule(rule)
+		if kind == "read" && ruleTargetsBelow(pat, target) {
+			r.Forced = true
+		}
+	}
+	for _, rule := range e.Deny {
+		kind, pat := splitRule(rule)
+		if kind == "read" && ruleTargetsBelow(pat, target) {
+			r.Blocked = true
+		}
+	}
+}
 
 // Review combines the strictest applicable restriction across a request.
 // Missing grants prompt; they are not explicit denials.
@@ -51,7 +103,7 @@ func (r *Review) Shell(e *Engine, root, command string, c ShellContext) {
 		allowed = r.inspect(e, "docker", command)
 	}
 	r.Opaque = !c.Stable
-	automatic := c.Safe && c.Kind == "host" && (e.Mode == Auto || e.Mode == Bypass)
+	automatic := c.Safe && c.Kind == "host" && (e.Mode == AcceptEdits || e.Mode == Auto || e.Mode == Bypass)
 	for _, path := range c.Paths {
 		rel, err := filepath.Rel(root, path)
 		external := err != nil || !filepath.IsLocal(rel)
@@ -59,6 +111,9 @@ func (r *Review) Shell(e *Engine, root, command string, c ShellContext) {
 			rel = path
 		}
 		rel = filepath.ToSlash(rel)
+		if c.Recursive {
+			r.inspectDescendants(e, rel)
+		}
 		read := r.inspect(e, "read", rel)
 		if !c.Safe {
 			r.inspect(e, "write", rel)

@@ -2,7 +2,7 @@
 
 **nexuscode** is a portable, single-binary, plugin-extensible AI coding agent that runs in the terminal and behind headless protocol surfaces. One static Go binary embeds the engine, tools, registries and TUI; all model inference, MCP servers, LSP servers, plugin tools and browsers are external processes or endpoints the binary orchestrates. The core is dependency-free and plugin-agnostic: any optional capability lives inside a plugin and disappears when the plugin is removed.
 
-Current source: **v1.8.27** — Failed provider calls retry automatically: 3 retries by default with exponential backoff (0.5s, 1s, 2s, …), configurable with `retries` or `config set retries N`. [Download v1.8.27](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.27). See [changes](docs/changelog.md) and [QA report](docs/qa-1.8.27.md).
+Current source: **v1.8.28** — Recognized read-only local shell commands (`pwd`, `ls`, `cat`, `grep`, `find`, `head`, `tail`, `wc` and simple pipes/chains) run without a prompt in `acceptEdits`, `auto` and `bypassPermissions` when their paths stay inside the workspace; external paths, writes and unclassified commands still ask. [Download v1.8.28](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.28). See [changes](docs/changelog.md) and [QA report](docs/qa-1.8.28.md).
 
 [Documentation](https://seedhosein.github.io/nexuscode/) · [Command reference](https://seedhosein.github.io/nexuscode/docs/cli/commands.html) · [Releases and downloads](https://github.com/SeedHosein/nexuscode/releases) · [MIT license](LICENSE)
 
@@ -61,7 +61,7 @@ nexuscode update --force    # reinstall the current version
 
 ## Tool permissions and host safety
 
-In `auto` and `bypassPermissions`, recognized simple read-only local commands such as `pwd` can run without a prompt. External operations, Docker and unclassified commands prompt by default unless a scoped rule applies. Opaque commands require one-time approval.
+In `acceptEdits`, `auto` and `bypassPermissions`, recognized read-only local shell commands (`pwd`, `ls`, `cat`, `grep`, `find`, `head`, `tail`, `wc`, and simple pipelines or chains of them) run without a prompt when every resolved path operand stays inside the workspace. External paths, writes, redirects, globs, subshells, Docker and unclassified commands prompt by default unless a scoped rule applies. Read ask/deny rules also cover files below a directory scanned by recursive `grep`, `find` or `ls -R`. Opaque commands require one-time approval.
 
 Use `permission_rules.allow`, `permission_rules.ask` and `permission_rules.deny` with operation and target pairs such as `read:src/**`, `write:src/**`, `bash:pwd`, `docker:docker ps`, `plugin:toolname` and `mcp:server/tool`. To allow a shell read outside the workspace, match the path with `read:/absolute/path/**`; a `bash:` rule alone is insufficient.
 
@@ -181,7 +181,7 @@ runs, not exhaustive assurance: read-only modes voluntarily refused edits, and
 JSON-output/persona-mode fixes have deterministic regression coverage but await
 a post-fix live CLI rerun. All 11 v1.8.13 downloads matched SHA256SUMS; the downloaded Linux amd64 binary reports `1.8.13`. See the [v1.8.13 verification scope](docs/qa-1.8.13.md).
 
-See [v1.8.27 QA](docs/qa-1.8.27.md).
+See [v1.8.28 QA](docs/qa-1.8.28.md).
 
 ## Development
 

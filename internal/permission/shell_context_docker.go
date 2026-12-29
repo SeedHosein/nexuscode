@@ -77,7 +77,7 @@ func (c *ShellContext) dockerOperands(args []string) (paths []string) {
 	}
 	c.Detail += fmt.Sprintf(" container=%q", args[0])
 	if len(args) > 1 && shellContainer.MatchString(args[0]) {
-		_, _, c.Stable = hostOperands(args[1:])
+		_, _, c.Stable = hostOperands(args[1:], false)
 	}
 	return paths
 }
