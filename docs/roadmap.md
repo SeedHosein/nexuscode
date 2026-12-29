@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current source: **v1.8.26** (unreleased) — Reasoning effort is configurable per agent (`reasoning_effort`), per run (`--effort`), per TUI session (`/effort`), per provider and globally. [Download v1.8.25](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.25). See [QA report](qa-1.8.26.md).
+Current source: **v1.8.26** — Reasoning effort is configurable per agent (`reasoning_effort`), per run (`--effort`), per TUI session (`/effort`), per provider and globally. [Download v1.8.26](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.26). See [QA report](qa-1.8.26.md).
 
 ## Shipped since v1.6
 
