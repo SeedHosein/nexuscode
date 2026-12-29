@@ -26,6 +26,11 @@
   - No `retries` key (default 3): 4 requests, gaps **0.503s**, **1.001s**, **2.003s**, final reply `hello after retries`.
   - `nexuscode config set retries 5` in a disposable workspace wrote `"retries": 5` (number) and a fresh process loaded it.
 
+## Release verification
+
+- Source commit `a0c5e76bb0322c53d53c0046b77f6177658818f2`, tag `v1.8.27`. GitHub Actions `release` run 52583692296 succeeded and published 11 platform binaries plus `SHA256SUMS`.
+- All 11 assets were downloaded and matched their SHA-256 entries in `SHA256SUMS`; the published native `nexuscode-v1.8.27-linux-amd64` reports `nexuscode 1.8.27 (linux/amd64, go1.27.5)`.
+
 ## Not claimed
 
 - No live external provider call was made; verification used loopback mocks and unit tests.
