@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current source: **v1.8.26** — Reasoning effort is configurable per agent (`reasoning_effort`), per run (`--effort`), per TUI session (`/effort`), per provider and globally. [Download v1.8.26](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.26). See [QA report](qa-1.8.26.md).
+Current source: **v1.8.27** — Failed provider calls retry automatically with exponential backoff (0.5s, 1s, 2s, …): 3 retries by default, configurable with `retries` / `config set retries N`. [Download v1.8.27](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.27). See [QA report](qa-1.8.27.md).
 
 ## Shipped since v1.6
 

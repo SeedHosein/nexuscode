@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -141,8 +142,25 @@ func TestSetConfigKeyPersists(t *testing.T) {
 	if !strings.Contains(string(b), "17") {
 		t.Fatalf("persisted config: %s", b)
 	}
+	var persisted struct {
+		MaxSteps int `json:"max_steps"`
+	}
+	if err := json.Unmarshal(b, &persisted); err != nil || persisted.MaxSteps != 17 {
+		t.Fatalf("persisted max_steps must be a number: %s (err %v)", b, err)
+	}
 	if a.Cfg.MaxSteps != 17 {
 		t.Fatalf("in-memory apply: %d", a.Cfg.MaxSteps)
+	}
+	// retries uses the same int coercion path.
+	if err := a.SetConfigKey("retries", "4", true); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = os.ReadFile(filepath.Join(a.Root, ".nexuscode", "config.json"))
+	var persistedRetries struct {
+		Retries int `json:"retries"`
+	}
+	if err := json.Unmarshal(b, &persistedRetries); err != nil || persistedRetries.Retries != 4 {
+		t.Fatalf("persisted retries must be a number: %s (err %v)", b, err)
 	}
 }
 

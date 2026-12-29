@@ -29,7 +29,7 @@ import (
 )
 
 // Version is the shipped+proposed unified spec version.
-const Version = "1.8.26"
+const Version = "1.8.27"
 
 // App is the wired runtime.
 type App struct {
@@ -113,7 +113,7 @@ func Load(root string) (*App, error) {
 		Hidden:    hidden,
 		Telemetry: telemetry.New(config.DataDir(), cfg.Telemetry.Enabled, cfg.Telemetry.OTLPEnd),
 	}
-	a.Reg = &model.Registry{Cfg: cfg.Providers, Active: cfg.Provider, Model: cfg.Model, Keys: a.resolveKey, Status: nil}
+	a.Reg = &model.Registry{Cfg: cfg.Providers, Active: cfg.Provider, Model: cfg.Model, Keys: a.resolveKey, Status: nil, Retries: cfg.Retries, RetriesSet: true}
 	a.Plugins = plugin.NewManager(root, cfg, OfficialHub())
 	a.Plugins.ExtendRegistries(a.Agents, a.Skills)
 	return a, nil

@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
+	"github.com/SeedHosein/nexuscode/internal/config"
 	"github.com/SeedHosein/nexuscode/internal/session"
 )
 
@@ -179,7 +181,31 @@ func PersistConfigKey(root, key, value string) error {
 		}
 		cur = next
 	}
-	cur[parts[len(parts)-1]] = value
+	// Persist typed values so reloading the JSON yields the same kind that
+	// SetKey accepted (numbers as numbers, booleans as booleans, lists as arrays).
+	var stored any = value
+	switch config.KeyKind(key) {
+	case "int":
+		if n, err := strconv.Atoi(value); err == nil {
+			stored = n
+		}
+	case "bool":
+		if b, err := strconv.ParseBool(value); err == nil {
+			stored = b
+		}
+	case "list":
+		var list []string
+		for _, item := range strings.Split(value, ",") {
+			if item = strings.TrimSpace(item); item != "" {
+				list = append(list, item)
+			}
+		}
+		if list == nil {
+			list = []string{}
+		}
+		stored = list
+	}
+	cur[parts[len(parts)-1]] = stored
 	b, _ := json.MarshalIndent(doc, "", "  ")
 	return os.WriteFile(path, append(b, '\n'), 0o644)
 }

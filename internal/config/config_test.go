@@ -129,3 +129,19 @@ func TestSetReasoningEffort(t *testing.T) {
 		t.Fatalf("effort reset: %v %q", err, cfg.ReasoningEffort)
 	}
 }
+
+func TestSetRetries(t *testing.T) {
+	cfg := Default()
+	if cfg.Retries != 3 {
+		t.Fatalf("default retries must be 3, got %d", cfg.Retries)
+	}
+	if err := cfg.SetKey("retries", "5"); err != nil || cfg.Retries != 5 {
+		t.Fatalf("retries set: %v %d", err, cfg.Retries)
+	}
+	if err := cfg.SetKey("retries", "0"); err != nil || cfg.Retries != 0 {
+		t.Fatalf("retries zero must disable retries: %v %d", err, cfg.Retries)
+	}
+	if err := cfg.SetKey("retries", "many"); err == nil {
+		t.Fatal("non-integer retries must be rejected")
+	}
+}

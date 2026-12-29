@@ -141,6 +141,7 @@ type Config struct {
 	Providers       map[string]ProviderCfg  `json:"providers,omitempty"`
 	Model           string                  `json:"model,omitempty"`
 	MaxSteps        int                     `json:"max_steps,omitempty"`
+	Retries         int                     `json:"retries"`
 	ReasoningEffort string                  `json:"reasoning_effort,omitempty"`
 	Compaction      CompactionCfg           `json:"compaction,omitempty"`
 	Permission      string                  `json:"permission,omitempty"`
@@ -173,6 +174,7 @@ func Default() *Config {
 			"mock":      {Type: "mock"},
 		},
 		MaxSteps:   25,
+		Retries:    3,
 		Compaction: CompactionCfg{Enabled: true, ThresholdChars: 60000, KeepRecent: 6},
 		Permission: "default",
 	}
@@ -260,7 +262,7 @@ func applyEnv(c *Config) {
 
 // validKeys enumerates settable dotted keys with their value types.
 var validKeys = map[string]string{
-	"provider": "string", "model": "string", "max_steps": "int", "permission": "mode",
+	"provider": "string", "model": "string", "max_steps": "int", "retries": "int", "permission": "mode",
 	"reasoning_effort": "effort",
 	"git_snapshots":    "bool", "memory_enabled": "bool",
 	"compaction.enabled": "bool", "compaction.threshold_chars": "int", "compaction.keep_recent": "int",
@@ -284,6 +286,9 @@ func ValidKeys() []string {
 }
 
 // SetKey sets a dotted key with type validation and enumeration hints (FR-13.5).
+// KeyKind reports the value type a dotted config key expects.
+func KeyKind(key string) string { return validKeys[key] }
+
 func (c *Config) SetKey(key, value string) error {
 	if err := c.setKey(key, value); err != nil {
 		return err

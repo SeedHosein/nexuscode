@@ -210,6 +210,40 @@ func (c ProviderCfg) Destination() string {
 	return u.Scheme + "://" + u.Host
 }
 
+// defaultProviderRetries is how many times a failed provider call is retried
+// before giving up. Retry delays double from providerRetryBaseDelay.
+const (
+	defaultProviderRetries = 3
+	providerRetryBaseDelay = 500 * time.Millisecond
+)
+
+func retryDelay(attempt int) time.Duration {
+	return providerRetryBaseDelay << attempt
+}
+
+func sleepRetryDelay(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func setProviderRetries(p Provider, n int) {
+	if n < 0 {
+		n = 0
+	}
+	switch v := p.(type) {
+	case *openaiProvider:
+		v.retries = n
+	case *anthropicProvider:
+		v.retries = n
+	}
+}
+
 // --- openai-compatible -------------------------------------------------
 
 type openaiProvider struct {
@@ -218,11 +252,12 @@ type openaiProvider struct {
 	headers                    map[string]string
 	hc                         *http.Client
 	status                     StatusFn
+	retries                    int
 }
 
 // NewOpenAI builds an OpenAI-compatible provider (type openai/gemini/openai-compatible).
 func NewOpenAI(name, typ, baseURL, apiKey, model string, headers map[string]string, status StatusFn) Provider {
-	return &openaiProvider{name: name, typ: typ, baseURL: strings.TrimRight(baseURL, "/"), apiKey: apiKey, model: model, headers: headers, hc: http.DefaultClient, status: status}
+	return &openaiProvider{name: name, typ: typ, baseURL: strings.TrimRight(baseURL, "/"), apiKey: apiKey, model: model, headers: headers, hc: http.DefaultClient, status: status, retries: defaultProviderRetries}
 }
 
 type oaReq struct {
@@ -280,13 +315,61 @@ func (p *openaiProvider) Complete(ctx context.Context, req Request, onToken func
 		}
 		body.Messages = append(body.Messages, oaMsg{Role: role, Content: m.Content})
 	}
-	resp, err := p.post(ctx, "/chat/completions", body)
-	if err != nil {
-		return Response{}, err
+	retries := p.retries
+	if retries < 0 {
+		retries = 0
 	}
-	defer resp.Body.Close()
+	var emitted bool
+	cb := onToken
+	if onToken != nil {
+		cb = func(tok string) {
+			if tok != "" {
+				emitted = true
+			}
+			onToken(tok)
+		}
+	}
+	for attempt := 0; ; attempt++ {
+		if attempt > 0 {
+			delay := retryDelay(attempt - 1)
+			if p.status != nil {
+				p.status("retry %d/%d for %s in %s", attempt, retries, p.name, delay)
+			}
+			if err := sleepRetryDelay(ctx, delay); err != nil {
+				return Response{}, err
+			}
+		}
+		resp, err := p.post(ctx, "/chat/completions", body)
+		if err != nil {
+			if ctx.Err() != nil {
+				return Response{}, ctx.Err()
+			}
+			if emitted || attempt >= retries {
+				return Response{}, fmt.Errorf("%s request failed after %d attempts: %w", p.name, attempt+1, err)
+			}
+			continue
+		}
+		retry, out, err := p.consume(resp, cb)
+		resp.Body.Close()
+		if err == nil {
+			return out, nil
+		}
+		if ctx.Err() != nil {
+			return Response{}, ctx.Err()
+		}
+		if !retry || emitted || attempt >= retries {
+			return Response{}, err
+		}
+	}
+}
+
+// consume reads one HTTP response and reports whether a failure is transient
+// enough to retry: HTTP 429/5xx, damaged JSON and broken streams are; other
+// statuses are not.
+func (p *openaiProvider) consume(resp *http.Response, onToken func(string)) (bool, Response, error) {
 	if resp.StatusCode >= 300 {
-		return Response{}, statusError(p.name, resp.StatusCode)
+		retry := resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500
+		return retry, Response{}, statusError(p.name, resp.StatusCode)
 	}
 	if onToken == nil {
 		var out struct {
@@ -298,10 +381,7 @@ func (p *openaiProvider) Complete(ctx context.Context, req Request, onToken func
 			Usage Usage `json:"usage"`
 		}
 		if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&out); err != nil || out.failed() {
-			if ctx.Err() != nil {
-				return Response{}, ctx.Err()
-			}
-			return Response{}, errResponse
+			return true, Response{}, errResponse
 		}
 		c := completion{terminal: true}
 		c.Usage = out.Usage
@@ -309,9 +389,14 @@ func (p *openaiProvider) Complete(ctx context.Context, req Request, onToken func
 			ch := out.Choices[0]
 			c.openAI(ch.Message, ch.FinishReason, nil)
 		}
-		return c.result(nil)
+		r, err := c.result(nil)
+		return false, r, err
 	}
-	return p.streamSSE(resp, onToken)
+	r, err := p.streamSSE(resp, onToken)
+	if err == nil {
+		return false, r, nil
+	}
+	return true, r, err
 }
 
 // streamSSE parses the OpenAI SSE shape and returns the accumulated response.
@@ -367,41 +452,28 @@ func (p *openaiProvider) streamSSE(resp *http.Response, onToken func(string)) (R
 func (p *openaiProvider) post(ctx context.Context, path string, body any) (*http.Response, error) {
 	buf, _ := json.Marshal(body)
 	url := p.baseURL + path
-	var backoff time.Duration
-	for attempt := 0; ; attempt++ {
-		if p.status != nil && attempt == 0 {
-			p.status("connecting to %s", p.name)
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(buf))
-		if err != nil {
-			return nil, transportError(err)
-		}
-		req.Header.Set("Content-Type", "application/json")
-		if p.apiKey != "" {
-			req.Header.Set("Authorization", "Bearer "+p.apiKey)
-		}
-		for k, v := range p.headers {
-			req.Header.Set(k, v)
-		}
-		resp, err := p.hc.Do(req)
-		if err == nil && (attempt >= 2 || resp.StatusCode < 500 && resp.StatusCode != 429) {
-			if p.status != nil {
-				p.status("sent %s", p.name)
-			}
-			return resp, nil
-		}
-		if resp != nil {
-			resp.Body.Close()
-		}
-		if attempt >= 2 || ctx.Err() != nil {
-			return nil, fmt.Errorf("%s request failed after %d attempts: %w", p.name, attempt+1, transportError(err))
-		}
-		backoff = 500 * time.Millisecond << attempt
-		if p.status != nil {
-			p.status("retry %d/2 for %s in %s", attempt+1, p.name, backoff)
-		}
-		time.Sleep(backoff)
+	if p.status != nil {
+		p.status("connecting to %s", p.name)
 	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(buf))
+	if err != nil {
+		return nil, transportError(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if p.apiKey != "" {
+		req.Header.Set("Authorization", "Bearer "+p.apiKey)
+	}
+	for k, v := range p.headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := p.hc.Do(req)
+	if err != nil {
+		return nil, transportError(err)
+	}
+	if p.status != nil {
+		p.status("sent %s", p.name)
+	}
+	return resp, nil
 }
 
 // Neither provider diagnostics (even masked keys) nor transport errors
@@ -449,11 +521,12 @@ type anthropicProvider struct {
 	hc                           *http.Client
 	status                       StatusFn
 	caching                      bool // FR-1.11: cache_control on the system prompt
+	retries                      int
 }
 
 // NewAnthropic builds an Anthropic-compatible provider.
 func NewAnthropic(name, baseURL, apiKey, model string, headers map[string]string, status StatusFn) Provider {
-	return &anthropicProvider{name: name, baseURL: strings.TrimRight(baseURL, "/"), apiKey: apiKey, model: model, headers: headers, hc: http.DefaultClient, status: status}
+	return &anthropicProvider{name: name, baseURL: strings.TrimRight(baseURL, "/"), apiKey: apiKey, model: model, headers: headers, hc: http.DefaultClient, status: status, retries: defaultProviderRetries}
 }
 
 // SetCaching enables Anthropic prompt-cache headers on the system prompt.
@@ -523,43 +596,84 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken f
 	}
 	buf, _ := json.Marshal(body)
 	url := p.baseURL + "/v1/messages"
-	var resp *http.Response
-	var err error
-	for attempt := 0; ; attempt++ {
-		if p.status != nil && attempt == 0 {
-			p.status("connecting to %s", p.name)
-		}
-		var r *http.Request
-		r, err = http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(buf))
-		if err != nil {
-			return Response{}, transportError(err)
-		}
-		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("anthropic-version", "2023-06-01")
-		if p.apiKey != "" {
-			r.Header.Set("x-api-key", p.apiKey)
-		}
-		for k, v := range p.headers {
-			r.Header.Set(k, v)
-		}
-		resp, err = p.hc.Do(r)
-		if err == nil && (attempt >= 2 || resp.StatusCode < 500 && resp.StatusCode != 429) {
-			break
-		}
-		if resp != nil {
-			resp.Body.Close()
-		}
-		if attempt >= 2 || ctx.Err() != nil {
-			return Response{}, fmt.Errorf("%s request failed after %d attempts: %w", p.name, attempt+1, transportError(err))
-		}
-		if p.status != nil {
-			p.status("retry %d/2 for %s", attempt+1, p.name)
-		}
-		time.Sleep(500 * time.Millisecond << attempt)
+	retries := p.retries
+	if retries < 0 {
+		retries = 0
 	}
-	defer resp.Body.Close()
+	var emitted bool
+	cb := onToken
+	if onToken != nil {
+		cb = func(tok string) {
+			if tok != "" {
+				emitted = true
+			}
+			onToken(tok)
+		}
+	}
+	for attempt := 0; ; attempt++ {
+		if attempt > 0 {
+			delay := retryDelay(attempt - 1)
+			if p.status != nil {
+				p.status("retry %d/%d for %s in %s", attempt, retries, p.name, delay)
+			}
+			if err := sleepRetryDelay(ctx, delay); err != nil {
+				return Response{}, err
+			}
+		}
+		resp, err := p.send(ctx, url, buf)
+		if err != nil {
+			if ctx.Err() != nil {
+				return Response{}, ctx.Err()
+			}
+			if emitted || attempt >= retries {
+				return Response{}, fmt.Errorf("%s request failed after %d attempts: %w", p.name, attempt+1, err)
+			}
+			continue
+		}
+		retry, out, err := p.consume(resp, cb)
+		resp.Body.Close()
+		if err == nil {
+			return out, nil
+		}
+		if ctx.Err() != nil {
+			return Response{}, ctx.Err()
+		}
+		if !retry || emitted || attempt >= retries {
+			return Response{}, err
+		}
+	}
+}
+
+func (p *anthropicProvider) send(ctx context.Context, url string, buf []byte) (*http.Response, error) {
+	if p.status != nil {
+		p.status("connecting to %s", p.name)
+	}
+	r, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(buf))
+	if err != nil {
+		return nil, transportError(err)
+	}
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("anthropic-version", "2023-06-01")
+	if p.apiKey != "" {
+		r.Header.Set("x-api-key", p.apiKey)
+	}
+	for k, v := range p.headers {
+		r.Header.Set(k, v)
+	}
+	resp, err := p.hc.Do(r)
+	if err != nil {
+		return nil, transportError(err)
+	}
+	if p.status != nil {
+		p.status("sent %s", p.name)
+	}
+	return resp, nil
+}
+
+func (p *anthropicProvider) consume(resp *http.Response, onToken func(string)) (bool, Response, error) {
 	if resp.StatusCode >= 300 {
-		return Response{}, statusError(p.name, resp.StatusCode)
+		retry := resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500
+		return retry, Response{}, statusError(p.name, resp.StatusCode)
 	}
 	if onToken == nil {
 		var out struct {
@@ -573,10 +687,7 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken f
 			} `json:"usage"`
 		}
 		if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&out); err != nil || out.failed() {
-			if ctx.Err() != nil {
-				return Response{}, ctx.Err()
-			}
-			return Response{}, errResponse
+			return true, Response{}, errResponse
 		}
 		c := completion{terminal: true}
 		c.finish(out.StopReason)
@@ -584,7 +695,8 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken f
 		for _, block := range out.Content {
 			c.anthropic(block, nil)
 		}
-		return c.result(nil)
+		r, err := c.result(nil)
+		return false, r, err
 	}
 	var c completion
 	sc := bufio.NewScanner(resp.Body)
@@ -592,7 +704,7 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken f
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if event, ok := strings.CutPrefix(line, "event:"); ok && strings.TrimSpace(event) == "error" {
-			return c.result(errStream)
+			return true, Response{}, errStream
 		}
 		if !strings.HasPrefix(line, "data:") {
 			continue
@@ -618,7 +730,7 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken f
 		}
 		err := json.Unmarshal([]byte(payload), &ev)
 		if ev.failed() {
-			return c.result(errStream)
+			return true, Response{}, errStream
 		}
 		if err != nil {
 			if payload != "" {
@@ -633,7 +745,8 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken f
 			c.anthropic(ev.Delta, onToken)
 		case "message_stop":
 			c.terminal = true
-			return c.result(nil)
+			r, err := c.result(nil)
+			return false, r, err
 		case "message_start":
 			c.Usage.Prompt = ev.Message.Usage.Input
 			c.Usage.CacheRead = ev.Message.Usage.CacheRead
@@ -648,9 +761,13 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request, onToken f
 		}
 	}
 	if err := sc.Err(); err != nil {
-		return c.result(transportError(err))
+		return true, Response{}, transportError(err)
 	}
-	return c.result(nil)
+	r, err := c.result(nil)
+	if err != nil {
+		return true, r, err
+	}
+	return false, r, nil
 }
 
 // --- mock provider ------------------------------------------------------
@@ -718,12 +835,14 @@ func (m *MockProvider) Complete(_ context.Context, _ Request, onToken func(strin
 
 // Registry builds providers from config by name (FR-4.1, C-5).
 type Registry struct {
-	Cfg       map[string]ProviderCfg
-	Active    string // default provider name
-	Model     string // default model override
-	Keys      KeyResolver
-	Status    StatusFn
-	MockSteps []MockStep // injected by the eval harness / tests
+	Cfg        map[string]ProviderCfg
+	Active     string // default provider name
+	Model      string // default model override
+	Keys       KeyResolver
+	Status     StatusFn
+	MockSteps  []MockStep // injected by the eval harness / tests
+	Retries    int
+	RetriesSet bool // when false the provider default (3) applies
 }
 
 func (r *Registry) cfgFor(name string) (ProviderCfg, bool) {
@@ -775,9 +894,16 @@ func (r *Registry) Build(name string) (Provider, error) {
 				ap.SetCaching(true) // FR-1.11 prompt-cache headers
 			}
 		}
+		if r.RetriesSet {
+			setProviderRetries(p, r.Retries)
+		}
 		return p, nil
 	case "openai", "gemini", "openai-compatible":
-		return NewOpenAI(name, typ, base, key, model, c.Headers, r.Status), nil
+		p := NewOpenAI(name, typ, base, key, model, c.Headers, r.Status)
+		if r.RetriesSet {
+			setProviderRetries(p, r.Retries)
+		}
+		return p, nil
 	}
 	return nil, fmt.Errorf("provider %q has unsupported type %q", name, typ)
 }

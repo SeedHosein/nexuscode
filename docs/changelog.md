@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.8.27 (2026-12-29)
+
+- Failed provider calls (stream errors, transport errors, HTTP 429/5xx and malformed provider responses) are now retried instead of failing the run immediately. Delays grow exponentially between attempts: 0.5s, 1s, 2s, and so on. The default is 3 retries (4 attempts total); set `retries` in config or run `nexuscode config set retries N` to change it (`0` disables retries). Retries never repeat a streaming attempt that already emitted visible tokens, and non-transient errors such as invalid credentials are not retried.
+
 ## v1.8.26 (2026-12-29)
 
 - Reasoning effort is now configurable instead of fixed at the provider default. Set it per run with `--effort low|medium|high` (alias `--reasoning-effort`), in the TUI with `/effort` (`/effort default` clears it), at the top level with `config set reasoning_effort low|medium|high`, per provider with `providers.<name>.reasoning_effort`, or per agent with `reasoning_effort` in the agent frontmatter. Precedence: agent persona, then `--effort`, then provider, then global; empty sends no `reasoning_effort` field. Parent agents, orchestrated subagents and Company nodes inherit the resolved effort. `recovery.low_effort` still forces low only on recovery retries.

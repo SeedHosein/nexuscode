@@ -42,6 +42,8 @@ func setInt(c *Config, key string, v int) error {
 	switch key {
 	case "max_steps":
 		c.MaxSteps = v
+	case "retries":
+		c.Retries = v
 	case "compaction.threshold_chars":
 		c.Compaction.ThresholdChars = v
 	case "compaction.keep_recent":
