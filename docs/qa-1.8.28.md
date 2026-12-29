@@ -33,3 +33,8 @@
 - No live external provider call was made; shell permission verification is local and deterministic.
 - Windows/macOS runtime behavior was not exercised (cross-compilation only).
 - The `default` permission mode still asks before shell commands; only `acceptEdits`, `auto` and `bypassPermissions` use the read-only automatic path.
+
+## Release verification
+
+- Source commit `74e541017ccc6d4fc632e3ce410869d4f0b5639d`, tag `v1.8.28`. GitHub Actions `release` run 52613421987 succeeded and published 11 platform binaries plus `SHA256SUMS`.
+- All 11 assets were downloaded and matched their SHA-256 entries in `SHA256SUMS`; the published native `nexuscode-v1.8.28-linux-amd64` reports `nexuscode 1.8.28 (linux/amd64, go1.27.5)`.
