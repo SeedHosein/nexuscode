@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.8.25 (unreleased)
+## v1.8.25 (2026-12-27)
 
 - When a provider returns an empty final response, the engine retries once without streaming, then once with locally compressed context. If the reply is still empty, it tries the configured fallback providers in order until one answers. Recovery requests count toward `--max-requests` and estimated `--max-cost`. The engine does not retain provider reasoning text.
 - If recovery fails, select the `paused` Company node, press `i`, type a follow-up and press Enter. Check the workspace and tool results first: a resumed agent may repeat an action.
