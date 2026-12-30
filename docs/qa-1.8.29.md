@@ -22,3 +22,8 @@
 - No live external provider call was made; the 400 behavior is verified against local HTTP test servers and deterministic probes.
 - Windows/macOS runtime behavior was not exercised (cross-compilation only).
 - Retrying cannot make a permanently rejecting gateway accept the prompt; after the configured retries the run moves to the fallback provider chain (or surfaces the 400 if no fallback is configured).
+
+## Release verification
+
+- Source commit `8318855d310d078fc84369efc2069f3b1310a018`, tag `v1.8.29`. GitHub Actions `release` run 52674619163 succeeded and published 11 platform binaries plus `SHA256SUMS`.
+- All 11 assets were downloaded and matched their SHA-256 entries in `SHA256SUMS`; the published native `nexuscode-v1.8.29-linux-amd64` reports `nexuscode 1.8.29 (linux/amd64, go1.27.5)`.
