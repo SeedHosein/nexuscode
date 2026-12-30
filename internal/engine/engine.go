@@ -384,7 +384,7 @@ func isTransportErr(err error) bool {
 		return false
 	}
 	msg := err.Error()
-	for _, s := range []string{"failed after", "connection refused", "timeout", "HTTP 429", "HTTP 500", "HTTP 502", "HTTP 503", "stream read", "context deadline"} {
+	for _, s := range []string{"failed after", "connection refused", "timeout", "HTTP 400", "HTTP 429", "HTTP 500", "HTTP 502", "HTTP 503", "stream read", "context deadline"} {
 		if strings.Contains(msg, s) {
 			return true
 		}

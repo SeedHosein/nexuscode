@@ -5,6 +5,8 @@ import (
 	"errors"
 	"github.com/SeedHosein/nexuscode/internal/config"
 	"github.com/SeedHosein/nexuscode/internal/model"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -113,6 +115,62 @@ type failTransportProbe struct {
 func (p *failTransportProbe) Complete(context.Context, model.Request, func(string)) (model.Response, error) {
 	p.calls++
 	return model.Response{}, errors.New("mock request failed after 3 attempts: connection refused")
+}
+
+type failHTTP400Probe struct {
+	model.Provider
+	calls int
+}
+
+func (p *failHTTP400Probe) Complete(context.Context, model.Request, func(string)) (model.Response, error) {
+	p.calls++
+	return model.Response{}, errors.New("omniroute-free returned HTTP 400: check the endpoint URL, model and request settings")
+}
+
+func TestHTTP400FailoverUsesFallbackChain(t *testing.T) {
+	e, _, _, _ := engineHarness(t, []model.MockStep{{Text: "backup"}}, "coder", "default")
+	f := &failHTTP400Probe{Provider: e.Provider}
+	e.Provider = f
+	e.opts.Events = func(Event) {}
+	c := e.opts.Reg.Cfg["mock"]
+	c.Recovery.Disabled = true
+	e.opts.Reg.Cfg["mock"] = c
+	e.opts.Reg.Cfg["other"] = model.ProviderCfg{Type: "mock"}
+	e.opts.Fallbacks = []string{"other"}
+	out, err := e.Run(context.Background(), "سلام، حال شما چطور است؟")
+	if err != nil || out != "backup" || f.calls != 1 {
+		t.Fatalf("out=%q err=%v calls=%d", out, err, f.calls)
+	}
+}
+
+func TestHTTP400ProviderFailoverEndToEnd(t *testing.T) {
+	e, _, _, _ := engineHarness(t, []model.MockStep{{Text: "backup"}}, "coder", "default")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":{"message":"content-blocked"}}`))
+	}))
+	defer srv.Close()
+	reg := &model.Registry{
+		Cfg:        map[string]model.ProviderCfg{"p400": {Type: "openai", Model: "m", BaseURL: srv.URL}},
+		Active:     "p400",
+		Retries:    0,
+		RetriesSet: true,
+	}
+	primary, err := reg.Build("p400")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Provider = primary
+	e.opts.Events = func(Event) {}
+	c := e.opts.Reg.Cfg["mock"]
+	c.Recovery.Disabled = true
+	e.opts.Reg.Cfg["mock"] = c
+	e.opts.Reg.Cfg["other"] = model.ProviderCfg{Type: "mock"}
+	e.opts.Fallbacks = []string{"other"}
+	out, err := e.Run(context.Background(), "سلام، حال شما چطور است؟")
+	if err != nil || out != "backup" {
+		t.Fatalf("out=%q err=%v", out, err)
+	}
 }
 
 func TestTransportFailoverUsesFallbackChain(t *testing.T) {

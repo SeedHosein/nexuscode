@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.8.29 (2026-12-30)
+
+- HTTP 400 responses from a provider are now retried with the same exponential backoff as 429 and 5xx (0.5s, 1s, 2s, …), for both OpenAI-compatible and Anthropic adapters. Some gateways (for example OmniRoute's `omniroute-free`) return `400 content-blocked` for otherwise valid requests; retrying lets a transient block recover without failing the run.
+- Once retries for an HTTP 400 are exhausted, the error is treated as a transport failure so the configured `fallback_providers` chain runs instead of ending the turn. Other client errors (401, 403, 404, 422) still fail immediately without retries or failover.
+
 ## v1.8.28 (2026-12-29)
 
 - In `acceptEdits` (as well as `auto` and `bypassPermissions`), the shell policy now actually analyzes recognized read-only local commands — `pwd`, `ls`, `cat`, `grep`, `find`, `head`, `tail`, `wc` and local `cd` — including their supported flags and simple pipelines or `&&`/`;` chains. If every resolved path operand stays inside the workspace and no read ask/deny rule applies, the command runs without a prompt. Paths outside the workspace, writes, redirects, globbing, subshells, unknown commands or flags, and Docker commands still ask; external reads can be allowed with a `read:` rule. Recursive `grep -r`, `find` and `ls -R` also respect read ask/deny rules aimed at files below the directory they scan. Unsupported syntax fails closed.

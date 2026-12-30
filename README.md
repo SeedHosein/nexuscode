@@ -2,7 +2,7 @@
 
 **nexuscode** is a portable, single-binary, plugin-extensible AI coding agent that runs in the terminal and behind headless protocol surfaces. One static Go binary embeds the engine, tools, registries and TUI; all model inference, MCP servers, LSP servers, plugin tools and browsers are external processes or endpoints the binary orchestrates. The core is dependency-free and plugin-agnostic: any optional capability lives inside a plugin and disappears when the plugin is removed.
 
-Current source: **v1.8.28** — Recognized read-only local shell commands (`pwd`, `ls`, `cat`, `grep`, `find`, `head`, `tail`, `wc` and simple pipes/chains) run without a prompt in `acceptEdits`, `auto` and `bypassPermissions` when their paths stay inside the workspace; external paths, writes and unclassified commands still ask. [Download v1.8.28](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.28). See [changes](docs/changelog.md) and [QA report](docs/qa-1.8.28.md).
+Current source: **v1.8.29** — Provider HTTP 400 responses are now retried like 429/5xx, and once retries are exhausted the call counts as a transport failure so the fallback provider chain runs. This keeps free gateways that reject a request with `400 content-blocked` from failing the whole turn. [Download v1.8.29](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.29). See [changes](docs/changelog.md) and [QA report](docs/qa-1.8.29.md).
 
 [Documentation](https://seedhosein.github.io/nexuscode/) · [Command reference](https://seedhosein.github.io/nexuscode/docs/cli/commands.html) · [Releases and downloads](https://github.com/SeedHosein/nexuscode/releases) · [MIT license](LICENSE)
 
@@ -181,7 +181,7 @@ runs, not exhaustive assurance: read-only modes voluntarily refused edits, and
 JSON-output/persona-mode fixes have deterministic regression coverage but await
 a post-fix live CLI rerun. All 11 v1.8.13 downloads matched SHA256SUMS; the downloaded Linux amd64 binary reports `1.8.13`. See the [v1.8.13 verification scope](docs/qa-1.8.13.md).
 
-See [v1.8.28 QA](docs/qa-1.8.28.md).
+See [v1.8.29 QA](docs/qa-1.8.29.md).
 
 ## Development
 

@@ -159,3 +159,53 @@ func TestAnthropicRetryOn429(t *testing.T) {
 		t.Fatalf("calls=%d content=%q", calls, resp.Content)
 	}
 }
+
+func TestProviderRetryOn400ThenSuccess(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		if calls == 1 {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"content-blocked"}}`))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []map[string]any{{"message": map[string]string{"content": "recovered"}}}})
+	}))
+	defer srv.Close()
+	p := NewOpenAI("o", "openai", srv.URL, "", "m", nil, nil).(*openaiProvider)
+	p.retries = 1
+	resp, err := p.Complete(context.Background(), Request{}, nil)
+	if err != nil {
+		t.Fatalf("HTTP 400 should be retried: %v", err)
+	}
+	if calls != 2 || resp.Content != "recovered" {
+		t.Fatalf("calls=%d content=%q", calls, resp.Content)
+	}
+}
+
+func TestAnthropicRetryOn400ThenSuccess(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		if calls == 1 {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"content-blocked"}}`))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"content":     []map[string]any{{"type": "text", "text": "ok"}},
+			"stop_reason": "end_turn",
+			"usage":       map[string]int{"input_tokens": 1, "output_tokens": 1},
+		})
+	}))
+	defer srv.Close()
+	p := NewAnthropic("a", srv.URL, "", "m", nil, nil).(*anthropicProvider)
+	p.retries = 1
+	resp, err := p.Complete(context.Background(), Request{}, nil)
+	if err != nil {
+		t.Fatalf("HTTP 400 should be retried: %v", err)
+	}
+	if calls != 2 || resp.Content != "ok" {
+		t.Fatalf("calls=%d content=%q", calls, resp.Content)
+	}
+}

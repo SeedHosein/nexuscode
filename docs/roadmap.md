@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current source: **v1.8.28** — Recognized read-only local shell commands (`pwd`, `ls`, `cat`, `grep`, `find`, `head`, `tail`, `wc` and simple pipes/chains) run without a prompt in `acceptEdits`, `auto` and `bypassPermissions` when their paths stay inside the workspace; external paths, writes and unclassified commands still ask. [Download v1.8.28](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.28). See [QA report](qa-1.8.28.md).
+Current source: **v1.8.29** — Provider HTTP 400 responses are retried like 429/5xx; after retries are exhausted the call is treated as a transport failure so the fallback provider chain runs. [Download v1.8.29](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.29). See [QA report](qa-1.8.29.md).
 
 ## Shipped since v1.6
 

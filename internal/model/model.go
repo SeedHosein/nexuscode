@@ -364,11 +364,12 @@ func (p *openaiProvider) Complete(ctx context.Context, req Request, onToken func
 }
 
 // consume reads one HTTP response and reports whether a failure is transient
-// enough to retry: HTTP 429/5xx, damaged JSON and broken streams are; other
-// statuses are not.
+// enough to retry: HTTP 400/429/5xx, damaged JSON and broken streams are;
+// other statuses are not. Some gateways return 400 for blocked content, so it
+// is retried and can trigger provider failover.
 func (p *openaiProvider) consume(resp *http.Response, onToken func(string)) (bool, Response, error) {
 	if resp.StatusCode >= 300 {
-		retry := resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500
+		retry := retryableStatus(resp.StatusCode)
 		return retry, Response{}, statusError(p.name, resp.StatusCode)
 	}
 	if onToken == nil {
@@ -474,6 +475,13 @@ func (p *openaiProvider) post(ctx context.Context, path string, body any) (*http
 		p.status("sent %s", p.name)
 	}
 	return resp, nil
+}
+
+// retryableStatus reports whether an HTTP status is worth another attempt.
+// HTTP 400 is included because free gateways may return a transient
+// content-blocked 400; other 4xx errors still fail immediately.
+func retryableStatus(code int) bool {
+	return code == http.StatusBadRequest || code == http.StatusTooManyRequests || code >= 500
 }
 
 // Neither provider diagnostics (even masked keys) nor transport errors
@@ -672,7 +680,7 @@ func (p *anthropicProvider) send(ctx context.Context, url string, buf []byte) (*
 
 func (p *anthropicProvider) consume(resp *http.Response, onToken func(string)) (bool, Response, error) {
 	if resp.StatusCode >= 300 {
-		retry := resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500
+		retry := retryableStatus(resp.StatusCode)
 		return retry, Response{}, statusError(p.name, resp.StatusCode)
 	}
 	if onToken == nil {
