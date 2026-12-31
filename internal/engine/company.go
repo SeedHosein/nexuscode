@@ -342,7 +342,7 @@ func (c *Company) Chats() map[string][]ChatLine {
 	for k, v := range c.chats {
 		rows := make([]ChatLine, 0, len(v))
 		for _, line := range v {
-			if strings.Contains(line.Text, "<tool") || strings.Contains(line.Text, "<｜｜DSML｜｜") {
+			if strings.Contains(line.Text, "<tool") || hasDSML(line.Text) {
 				line.Text = stripToolSpans(line.Text)
 				if strings.TrimSpace(line.Text) == "" {
 					continue

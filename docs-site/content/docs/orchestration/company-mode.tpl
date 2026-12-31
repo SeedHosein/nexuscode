@@ -109,7 +109,7 @@ cap and no employee routing filters. There is no in-surface cap editor.</p>
 </tr>
 <tr>
 <td><code>--max-steps N</code>, <code>--max-turns N</code></td>
-<td>Base per-agent loop limit; shared parser defaults to 0 (normal config/engine resolution, engine fallback 25). If both are supplied their maximum is used. A persona's own positive step limit takes precedence in its node engine. Not a company-wide turn quota.</td>
+<td>Base per-agent loop limit; shared parser defaults to 0 (normal config/engine resolution, engine fallback 25). If both are supplied their maximum is used. A persona's own positive step limit takes precedence in its node engine. Company node engines enforce a minimum limit of 100 loop steps so employees are not cut off at 10–25 steps. Not a company-wide turn quota.</td>
 </tr>
 <tr>
 <td><code>--effort low|medium|high</code></td>
@@ -251,7 +251,7 @@ universal override.</p>
 <p class="text-zinc-300 text-sm leading-7">These controls are not an OS sandbox. Choose a narrow permission policy, inspect
 custom tools/MCP integrations and keep secrets out of the project/task material.</p>
 <h2 class="text-xl font-bold tracking-tight mt-6">Terminal surfaces and controls</h2>
-<p class="text-zinc-300 text-sm leading-7">For example, <code>nexuscode tui --max-steps 40</code> passes 40 to the engine for normal turns and when you start or reopen a Company run. Without the flag, the TUI uses the configured limit (default: 25). A custom agent’s own step limit can take precedence.</p>
+<p class="text-zinc-300 text-sm leading-7">For example, <code>nexuscode tui --max-steps 40</code> passes 40 to the engine for normal turns and when you start or reopen a Company run. Without the flag, the TUI uses the configured limit (default: 25). In Company mode each node engine enforces a floor of 100 loop steps (a custom agent’s own positive step limit still takes precedence).</p>
 
 <p class="text-zinc-300 text-sm leading-7">In v1.8.7 company identity, navigation, task, counters and control hints use separate rows. Graph scrolling keeps the selected node in view rather than always showing the tail. Press <code>v</code> for split chats: narrow terminals show only the focused pane, <code>Tab</code> changes pane focus, and widening restores side-by-side panes. Selection and per-pane scroll offsets are retained. Leaving the company surface stops and joins its input reader before classic input resumes. Linux native-terminal checks cover this transition; Windows and Darwin runtime behavior has not been tested.</p>
 <p class="text-zinc-300 text-sm leading-7">The dedicated company surface opens on the permanent graph tab, with the root

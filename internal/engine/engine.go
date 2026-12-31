@@ -456,7 +456,10 @@ func (e *Engine) executeTool(ctx context.Context, name string, args map[string]a
 	status := "ok"
 
 	tool, ok := e.opts.Tools.Get(name)
-	if !ok {
+	if name == "parse_error" {
+		result = "[tool] your tool call markup could not be parsed. Emit one JSON call as <tool>{\"name\":\"...\",\"args\":{...}}</tool>, or reply with plain text if you are finished."
+		status = "error"
+	} else if !ok {
 		result = fmt.Sprintf("[tool] unknown tool %q; available: %s", name, strings.Join(e.opts.Tools.Names(), ", "))
 		status = "error"
 	} else if errs := e.opts.Tools.Validate(name, args); len(errs) > 0 {
@@ -700,7 +703,15 @@ func parseToolCalls(content string) []toolCall {
 		}
 		calls = append(calls, toolCall{Name: parsed.Name, Args: args, Raw: raw})
 	}
-	return append(calls, parseDSMLCalls(content)...)
+	dsmlCalls := parseDSMLCalls(content)
+	if len(dsmlCalls) == 1 && dsmlCalls[0].Name == "parse_error" && len(calls) > 0 {
+		// A reply can contain both a textual <tool> block and leftover DSML
+		// closing tags; keep the recovered textual call without a synthetic
+		// parse error for the unreadable leftovers.
+		dsmlCalls = nil
+	}
+	calls = append(calls, dsmlCalls...)
+	return calls
 }
 
 // balancedJSON extracts the first balanced {...} starting at s[0]=='{'.

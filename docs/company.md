@@ -73,7 +73,7 @@ cap and no employee routing filters. There is no in-surface cap editor.
 | `--provider NAME`, `--model NAME` | Base/root routing from normal configuration when unset; `--model` accepts the normal provider/model shorthand. Employee routing is explicit at hire time. |
 | `--mode NAME` | Base interaction mode from configuration when unset. Personas can override mode; `director` and `manager` use `agent`. This is not the permission mode. |
 | `--permission MODE` | Configured permission mode when unset. Accepted modes: `default`, `acceptEdits`, `plan`, `auto`, `dontAsk`, `bypassPermissions`. |
-| `--max-steps N`, `--max-turns N` | Base per-agent loop limit; shared parser defaults to 0 (normal config/engine resolution, engine fallback 25). If both are supplied their maximum is used. A persona's own positive step limit takes precedence in its node engine. Not a company-wide turn quota. |
+| `--max-steps N`, `--max-turns N` | Base per-agent loop limit; shared parser defaults to 0 (normal config/engine resolution, engine fallback 25). If both are supplied their maximum is used. A persona's own positive step limit takes precedence in its node engine. Company node engines enforce a minimum limit of 100 loop steps so employees are not cut off at 10–25 steps. Not a company-wide turn quota. |
 | `--effort low|medium|high` | Reasoning effort sent with node requests unless the node's agent sets its own; unset means the provider/config default. |
 | `--max-cost USD`, `--max-requests N` | Default 0 (no such limit). Copied to node engines; counters are per engine, **not an aggregate company budget**. Estimated cost depends on configured pricing. |
 | `--system-prompt TEXT`, `--system-prompt-file PATH` | Replace the normal composed prompt; unset by default. |
@@ -183,7 +183,7 @@ custom tools/MCP integrations and keep secrets out of the project/task material.
 
 ## Terminal surfaces and controls
 
-For example, `nexuscode tui --max-steps 40` passes 40 to the engine for normal turns and when you start or reopen a Company run. Without the flag, the TUI uses the configured limit (default: 25). A custom agent’s own step limit can take precedence.
+For example, `nexuscode tui --max-steps 40` passes 40 to the engine for normal turns and when you start or reopen a Company run. Without the flag, the TUI uses the configured limit (default: 25). In Company mode each node engine enforces a floor of 100 loop steps (a custom agent’s own positive step limit still takes precedence).
 
 The dedicated company surface opens on the permanent graph tab, with the root
 chat available. Follow the tree to see which agent hired each employee. The

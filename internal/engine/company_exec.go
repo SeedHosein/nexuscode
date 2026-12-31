@@ -171,7 +171,8 @@ func (c *Company) runNode(ctx context.Context, node *CompanyNode, prompt string)
 	node.cancel()
 	node.cancel = nil
 	node.notices = nil
-	node.Summary = final
+	node.Summary = stripToolSpans(final)
+	final = node.Summary
 	node.EndedAt = stamp()
 	tokens := node.Tokens
 	switch {
@@ -275,9 +276,19 @@ func (c *Company) buildNodeEngine(node *CompanyNode, ag *agent.Agent) (*Engine, 
 	return eng, nil
 }
 
+// A company node often needs dozens of read/edit/test cycles. The global
+// max_steps setting is tuned for short interactive turns (and may be as low as
+// 8), and the engine fallback is 25; inheriting either cut employees off around
+// 10–27 steps. Company nodes therefore get a generous floor while a persona's
+// own positive step limit still takes precedence.
+const companyMinMaxSteps = 100
+
 func nodeMaxSteps(ag *agent.Agent, def int) int {
 	if ag != nil && ag.MaxSteps > 0 {
 		return ag.MaxSteps
+	}
+	if def < companyMinMaxSteps {
+		return companyMinMaxSteps
 	}
 	return def
 }

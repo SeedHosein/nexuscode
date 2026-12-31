@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current source: **v1.8.29** — Provider HTTP 400 responses are retried like 429/5xx; after retries are exhausted the call is treated as a transport failure so the fallback provider chain runs. [Download v1.8.29](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.29). See [QA report](qa-1.8.29.md).
+Current source: **v1.8.30** — Company DSML recovery at high context and a 100-step floor for Company node engines. [Download v1.8.30](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.30). See [QA report](qa-1.8.30.md).
 
 ## Shipped since v1.6
 

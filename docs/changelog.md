@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.8.30 (2026-12-31)
+
+- Company agents no longer drop into raw DSML markup at high context (around 200k tokens). The DSML tool-call parser now recovers the malformed variants seen in real runs: single-bar or missing-leading-bar markers (`<DSML｜ …>`, `<DSML｜｜…>`), missing spaces, closing tags with attributes, inline JSON arguments (`name="args":{"path":…}` or `name="read","args":{…}}`), and tags truncated before `>`. If markup is still unreadable, the reply becomes a `parse_error` tool result with correction guidance and the model gets another step, instead of pinning DSML text as the final answer. Company node summaries and chat history also strip DSML/tool spans.
+- Company node engines now enforce a minimum loop limit of 100 steps. Previously a node inherited the global `max_steps` (or the engine fallback of 25), so employees could stop after roughly 10–27 steps even when the run needed more work. An agent persona's own positive `max_steps` still takes precedence.
+
 ## v1.8.29 (2026-12-30)
 
 - HTTP 400 responses from a provider are now retried with the same exponential backoff as 429 and 5xx (0.5s, 1s, 2s, …), for both OpenAI-compatible and Anthropic adapters. Some gateways (for example OmniRoute's `omniroute-free`) return `400 content-blocked` for otherwise valid requests; retrying lets a transient block recover without failing the run.
