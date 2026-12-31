@@ -25,3 +25,8 @@
 - No live provider call at 200k context was made; the behavior is verified with deterministic engine/parser tests and the real saved company snapshots above.
 - Orphan markup that has lost its `invoke name` cannot be executed; it is surfaced as `parse_error` for the model to retry.
 - Windows/macOS runtime behavior was not exercised (cross-compilation only).
+
+## Release verification
+
+- Source commit `392078023d7960e431d078c5f2f9cd6c63e3fff4`, tag `v1.8.30`. GitHub Actions `release` run 53021920304 succeeded and published 11 platform binaries plus `SHA256SUMS`.
+- All 11 assets were downloaded and matched their SHA-256 entries in `SHA256SUMS`; the published native `nexuscode-v1.8.30-linux-amd64` reports `nexuscode 1.8.30 (linux/amd64, go1.27.5)`.
