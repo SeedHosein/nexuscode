@@ -2,7 +2,7 @@
 
 **nexuscode** is a portable, single-binary, plugin-extensible AI coding agent that runs in the terminal and behind headless protocol surfaces. One static Go binary embeds the engine, tools, registries and TUI; all model inference, MCP servers, LSP servers, plugin tools and browsers are external processes or endpoints the binary orchestrates. The core is dependency-free and plugin-agnostic: any optional capability lives inside a plugin and disappears when the plugin is removed.
 
-Current source: **v1.8.30** — Company mode no longer drops into raw DSML markup at high context: malformed or single-bar DSML tool calls are recovered, and unreadable markup becomes a retriable parse error instead of the final answer. Company node engines also enforce a floor of 100 steps so employees are not cut off at the configured 10–25 step limit. [Download v1.8.30](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.30). See [changes](docs/changelog.md) and [QA report](docs/qa-1.8.30.md).
+Current source: **v1.8.31** — An explicit allow rule that matches the whole shell command now runs it without an approval prompt even when the analyzer cannot classify it (chained `cd … && …`, `pnpm -r test`, `node -e …`, recursive `grep`). Deny and ask rules, protected paths, and outside-workspace checks still apply. [Download v1.8.31](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.31). See [changes](docs/changelog.md) and [QA report](docs/qa-1.8.31.md).
 
 [Documentation](https://seedhosein.github.io/nexuscode/) · [Command reference](https://seedhosein.github.io/nexuscode/docs/cli/commands.html) · [Releases and downloads](https://github.com/SeedHosein/nexuscode/releases) · [MIT license](LICENSE)
 
@@ -181,7 +181,7 @@ runs, not exhaustive assurance: read-only modes voluntarily refused edits, and
 JSON-output/persona-mode fixes have deterministic regression coverage but await
 a post-fix live CLI rerun. All 11 v1.8.13 downloads matched SHA256SUMS; the downloaded Linux amd64 binary reports `1.8.13`. See the [v1.8.13 verification scope](docs/qa-1.8.13.md).
 
-See [v1.8.30 QA](docs/qa-1.8.30.md).
+See [v1.8.31 QA](docs/qa-1.8.31.md).
 
 ## Development
 

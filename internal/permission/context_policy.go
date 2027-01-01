@@ -122,5 +122,9 @@ func (r *Review) Shell(e *Engine, root, command string, c ShellContext) {
 			r.Needs = true
 		}
 	}
-	r.Needs = r.Needs || !c.Stable || (!allowed && !automatic)
+	// An explicit allow rule that matches the whole command is the user's
+	// decision to run it, so analyzer opacity alone must not turn it back into
+	// a prompt. Deny and ask rules, protected paths and the external-scope
+	// checks above still apply.
+	r.Needs = r.Needs || (!allowed && (!c.Stable || !automatic))
 }

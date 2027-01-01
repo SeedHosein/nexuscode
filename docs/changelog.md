@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.8.31 (2027-01-01)
+
+- An explicit `allow` rule that matches the whole shell command now runs it without an approval prompt even when the shell analyzer cannot classify the command. Previously any command whose analysis was not provably stable was forced back into a prompt regardless of the allowlist, so ordinary work such as `pnpm -r typecheck && pnpm -r test`, chained `cd <dir> && …`, `node -e '…'`, `npx tsx --test …`, recursive `grep`, or scripts invoked through a wrapper kept asking for approval in Company workspaces even with `bash:**` allowed and `permission: auto`.
+- The relaxation is limited to commands that already matched an allow rule in full. `deny` and `ask` rules, protected paths, writes, and reads above or outside the workspace are still evaluated first and still prompt or block exactly as before; the `bypassPermissions` mode keeps its existing safety checks unchanged.
+
 ## v1.8.30 (2026-12-31)
 
 - Company agents no longer drop into raw DSML markup at high context (around 200k tokens). The DSML tool-call parser now recovers the malformed variants seen in real runs: single-bar or missing-leading-bar markers (`<DSML｜ …>`, `<DSML｜｜…>`), missing spaces, closing tags with attributes, inline JSON arguments (`name="args":{"path":…}` or `name="read","args":{…}}`), and tags truncated before `>`. If markup is still unreadable, the reply becomes a `parse_error` tool result with correction guidance and the model gets another step, instead of pinning DSML text as the final answer. Company node summaries and chat history also strip DSML/tool spans.

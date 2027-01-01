@@ -1,6 +1,6 @@
 # nexuscode roadmap
 
-Current source: **v1.8.30** — Company DSML recovery at high context and a 100-step floor for Company node engines. [Download v1.8.30](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.30). See [QA report](qa-1.8.30.md).
+Current source: **v1.8.31** — Allow rules now cover opaque shell commands (whole-command match runs without a prompt; deny, ask, protected paths and outside-workspace checks still apply). [Download v1.8.31](https://github.com/SeedHosein/nexuscode/releases/tag/v1.8.31). See [QA report](qa-1.8.31.md).
 
 ## Shipped since v1.6
 
